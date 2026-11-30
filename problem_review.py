@@ -20,6 +20,7 @@ from medications import visible
 from fen_gi import effective_section, group_for as gi_group
 from lab_windows import clock, eligible_time, measured
 from ecg import long_qtc, format_ecg
+from note_medication_rules import is_inhaled_tobramycin
 
 TITLE = 'Problems'
 STATUSES = ('review', 'confirmed', 'dismissed')
@@ -223,7 +224,8 @@ def suggestions(sheet: dict, as_of: datetime | None = None) -> list[dict]:
                     'status':decision['status'] if applies else 'review'})
     meds = [r for r in sheet.get('medications', []) if _medication_active(r, now)]
     if 'b' not in sheet.get('import_warnings', {}):
-        id_meds = [r for r in meds if effective_section(r) == 'Infectious Disease']
+        id_meds = [r for r in meds if effective_section(r) == 'Infectious Disease'
+                   and not is_inhaled_tobramycin(r)]
         if id_meds:
             names = list(dict.fromkeys(r['name'] for r in id_meds))
             add('sepsis', 'ID-mapped medication: ' + ', '.join(names),

@@ -182,8 +182,8 @@ def test_no_new_age_cutoffs_etiology_or_acid_base_causes_are_invented():
                        ("CK", "500 (H)", TODAY), ("CO2", "14 (L)", TODAY), ("FIB", "600 (H)", TODAY),
                        ("ANTI-XA", "0.8 (H)", TODAY))
     result = candidates(sheet)
-    assert result["candidates"] == []
-    assert any("cause" in warning and "CO2" in warning for warning in result["warnings"])
+    assert [row["id"] for row in result["candidates"]] == ["metabolic_acidosis"]
+    assert result["warnings"] == []
 
 
 @pytest.mark.parametrize("component,older,newer,expected", [

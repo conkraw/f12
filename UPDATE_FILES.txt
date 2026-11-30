@@ -1,27 +1,79 @@
-PICU Handoff 6.109
-Baseline: installed version 6.108
+PICU Handoff 6.121
+Baseline: installed version 6.120
 
-Fix: show the HC percentile beside the measurement in Labs / Vitals.
+Apply all files in this package together at the app repository root.
+Preserve the templates and tests directory structure. Do not upload app.py
+alone. This package includes the 6.120 note utility files and the changed
+6.121 modules. It requires the rest of the existing 6.120 application.
 
-Replace these two runtime files together:
+Keep existing Streamlit Secrets and the encryption key. Reboot the app,
+confirm Version 6.121, and generate a fresh handoff and note.
+
+Open Utilities > Epic phrase settings to enter the exact general metabolic
+acidosis SmartPhrase name. The field saves names in uppercase. Until it is
+configured, the plan uses the editable METABOLIC ACIDOSIS line.
+
+Included Python application files:
+admin_access.py
 app.py
+capd.py
+categories.py
+clinical_style.py
+diagnostic_triggers.py
+electrolyte_evidence.py
 error_store.py
+exports.py
+fen_gi.py
+lab_calculations.py
+lab_layout.py
+lab_windows.py
+labs.py
+medication_groups.py
+models.py
+mrsa.py
+note_cardiovascular.py
+note_fengi.py
+note_findings.py
+note_generator.py
+note_medication_rules.py
+note_medications.py
+note_neuro.py
+note_respiratory.py
+note_settings.py
+note_utility.py
+note_word.py
+observations.py
+problem_review.py
 
-Upload the included files to conkraw/f12 and commit.
-Reboot Streamlit and confirm Version 6.109.
-Paste the complete current SmartPhrase again to refresh the patient snapshot.
+Included templates:
+templates/attending_attestation.docx
+templates/cv_art.docx
+templates/cv_art_cvl.docx
+templates/cv_art_cvl_ecls.docx
+templates/cv_art_cvl_pacemaker.docx
+templates/cv_cvl.docx
+templates/cv_none.docx
+templates/fengi_age_2_plus.docx
+templates/fengi_under_2.docx
+templates/neuro_ct_patient.docx
+templates/neuro_extubated.docx
+templates/neuro_icp_monitoring.docx
+templates/neuro_intubated.docx
+templates/neuro_none.docx
+templates/neuro_status_epilepticus.docx
+templates/neuro_tbi.docx
+templates/picu_progress_note.docx
+templates/resp_avaps.docx
+templates/resp_bpap.docx
+templates/resp_hfnc.docx
+templates/resp_home_vent.docx
+templates/resp_nava.docx
+templates/resp_none.docx
+templates/resp_pc.docx
+templates/resp_prvc.docx
 
-The Labs / Vitals circumference line now uses the same calculated percentile
-as the handoff and its exports. The existing WHO calculation, HC Age override,
-approximate-age marker and IBW behavior are unchanged.
+The package also contains regression tests, installation notes and a build
+manifest. See V6121_README.md for all eleven changes and calculation details.
+See VALIDATION_PENDING_6121.txt for the verification record.
 
-For a dated HC, the current Age and explicit sex are sufficient when freshly
-imported. An extra HC Age is optional. It is useful for undated measurements,
-older saved records, or a clinician-selected corrected age.
-
-This update assumes version 6.108 and its reference tables are already present.
-It does not replace the data directory. The prior upload's complete manifest
-and WHO head circumference reference were checked and matched the release.
-
-See VALIDATION_HC_DISPLAY_6109.txt for the checks and BUILD_MANIFEST_6109.json
-for the exact included file hashes. No actual patient source is included.
+This release was built and tested locally. It has not been deployed.

@@ -56,8 +56,8 @@ FORMATS = [
 @pytest.mark.parametrize('body,expected',FORMATS)
 def test_new_range_and_last_formats(body,expected):
     s=imported(body)
-    assert expected in automatic_vitals(s)['Neurologic']
-    assert 'Avg:' not in automatic_vitals(s)['Neurologic']
+    assert expected in automatic_vitals(s).get('Neurologic', '')
+    assert 'Avg:' not in automatic_vitals(s).get('Neurologic', '')
     validate_sheet(s)
 
 @pytest.mark.parametrize('body',[
@@ -82,7 +82,7 @@ def test_bad_new_fields_reject_without_printing_retained_last(body):
     result=import_sections(original,block(body)+'\n'+block('Diagnoses:\n1. SYNTHETIC updated','a'),new_vault()['settings'])
     assert result.errors and result.sheet['import_warnings'].get('m')
     assert result.sheet['neuro_vitals']['m']==original['neuro_vitals']['m']
-    assert 'ICP:' not in automatic_vitals(result.sheet)['Neurologic']
+    assert 'ICP:' not in automatic_vitals(result.sheet).get('Neurologic', '')
     assert result.sheet['fields']['Diagnoses']=='SYNTHETIC updated' and original==before
 
 @pytest.mark.parametrize('body',[
@@ -93,20 +93,20 @@ def test_bad_new_fields_reject_without_printing_retained_last(body):
 def test_missing_values_do_not_invent_pressures(body):
     s=imported(body)
     assert not s['neuro_vitals']['m']
-    assert 'ICP:' not in automatic_vitals(s)['Neurologic']
-    assert 'CAPD: None' in automatic_vitals(s)['Neurologic']
+    assert 'ICP:' not in automatic_vitals(s).get('Neurologic', '')
+    assert 'CAPD:' not in automatic_vitals(s).get('Neurologic', '')
 
 
 def test_equal_repeated_endpoints_and_last_do_not_duplicate():
     s=imported('ICP Range: 1-22\nICP Range: 1.0-22.0\nLast ICP: 10\nLast ICP: 10.0')
     assert len(s['neuro_vitals']['m'])==2
-    assert automatic_vitals(s)['Neurologic'].count('ICP:')==1
+    assert automatic_vitals(s).get('Neurologic', '').count('ICP:')==1
 
 
 def test_no_average_substitution_for_missing_last():
     s=imported('ICP Range: ICP Mean (mmHg) Avg: 9 Min: 1 Max: 22\nLast ICP:')
-    assert 'ICP: 1-22 mm Hg' in automatic_vitals(s)['Neurologic']
-    assert '[' not in automatic_vitals(s)['Neurologic']
+    assert 'ICP: 1-22 mm Hg' in automatic_vitals(s).get('Neurologic', '')
+    assert '[' not in automatic_vitals(s).get('Neurologic', '')
 
 
 def test_import_omission_preserves_empty_clears_and_recovery_clears_warning():
@@ -118,7 +118,7 @@ def test_import_omission_preserves_empty_clears_and_recovery_clears_warning():
     bad=import_sections(s,block('ICP Range: 22-1'),new_vault()['settings']).sheet
     corrected=imported('ICP Range: 2-9\nLast ICP: 4',bad)
     assert 'm' not in corrected['import_warnings']
-    assert 'ICP: 2-9 [4 mm Hg]' in automatic_vitals(corrected)['Neurologic']
+    assert 'ICP: 2-9 [4 mm Hg]' in automatic_vitals(corrected).get('Neurologic', '')
 
 
 def test_older_single_reading_stored_values_unchanged():
@@ -132,9 +132,9 @@ def test_older_single_reading_stored_values_unchanged():
 def test_excluded_range_or_last_not_resurrected():
     s=imported('ICP Range: 1-22\nLast ICP: 10')
     s['neuro_vitals']['m'][0]['include']=False
-    assert 'ICP: 10 mm Hg' in automatic_vitals(s)['Neurologic']
+    assert 'ICP: 10 mm Hg' in automatic_vitals(s).get('Neurologic', '')
     s['neuro_vitals']['m'][1]['include']=False
-    assert 'ICP:' not in automatic_vitals(s)['Neurologic']
+    assert 'ICP:' not in automatic_vitals(s).get('Neurologic', '')
 
 
 GROUPS=[('group:dvt','Hematology','DVT Prophylaxis','enoxaparin'),
@@ -273,7 +273,7 @@ def test_callback_import_edit_and_room_switch_save_range(app):
     app.create_handoff();s=ss['drafts']['P4102'];assert not ss.get('paste')
     key='synthetic_neuro_change';ss[key]='12 mm Hg'
     app.neuro_row_change('P4102','m',1,'value',key)
-    assert 'ICP: 1-22 [12 mm Hg]' in automatic_vitals(ss['drafts']['P4102'])['Neurologic']
+    assert 'ICP: 1-22 [12 mm Hg]' in automatic_vitals(ss['drafts']['P4102']).get('Neurologic', '')
     app.save_room(None)
     assert ss['vault']['rooms']['P4102']['neuro_vitals']['m'][1]['value']=='12 mm Hg'
     open_room(app,'P4104');assert not ss['drafts']['P4104']['neuro_vitals']['m']

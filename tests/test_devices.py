@@ -131,7 +131,7 @@ def test_status_and_security_merge_for_identical_device_only():
 @pytest.mark.parametrize('status', ['Clamped','Open','Draining','Open to drain at 10 cm H2O'])
 def test_evd_status_prints_in_neuro_and_not_in_footer(status):
     s=imported(block(EVD.replace('Clamped',status),'v'))
-    assert automatic_vitals(s)['Neurologic']=='CAPD: None\nEVD: '+status
+    assert automatic_vitals(s)['Neurologic']=='EVD: '+status
     assert 'EVD: '+status in fields_with_medications(s)['Neurologic']
     assert not devices_text(s)
     assert 'EVD: '+status in without_style_tags(handoff_html(s))
@@ -142,7 +142,8 @@ def test_evd_below_neuro_observations_before_infusion_notes():
     s['fields']['Neurologic']='NEURO NOTE'
     text=fields_with_medications(s)['Neurologic']
     assert 'Target Arousal' not in text
-    assert text.index('CAPD:') < text.index('ICP Mean') < text.index('EVD: Clamped') < text.index('NEURO NOTE')
+    assert 'CAPD:' not in text
+    assert text.index('ICP Mean') < text.index('EVD: Clamped') < text.index('NEURO NOTE')
     html=without_style_tags(handoff_html(s));assert html.index('EVD: Clamped')<html.index('NEURO NOTE')
 
 

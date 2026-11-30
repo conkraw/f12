@@ -71,7 +71,7 @@ def test_sbs_valid_scores_and_target_separation(value):
     source='Target Arousal Level:\nTarget Arousal Level (SBS): SBS -3\nLast SBS: SBS '+str(value)+' ['+timestamp(-1)+']'
     s=imported(block('k',source))
     with display_clock(NOW):
-        assert automatic_vitals(s)['Neurologic'].startswith('SBS: '+str(value)+'\nCAPD: None')
+        assert automatic_vitals(s)['Neurologic'].startswith('Sedation Monitoring\nSBS: '+str(value))
     assert s['neuro_vitals']['k'][0]['value']=='SBS -3'
 
 @pytest.mark.parametrize('source',[
@@ -136,7 +136,7 @@ def test_sbs_omitted_preserves_empty_k_clears_and_last_is_before_capd_wat():
     s=imported(block('m',ICP),s)
     with display_clock(NOW):
         text=fields_with_medications(s)['Neurologic']
-        assert text.index('SBS: 0')<text.index('CAPD: 4')<text.index('WAT-1')<text.index('ICP:')
+        assert text.index('SBS: 0')<text.index('WAT-1')<text.index('Neurobehavioral Monitoring')<text.index('CAPD: 4')<text.index('ICP:')
     s=imported(block('k','Target Arousal Level:'),s)
     assert not sbs_display_rows(s,NOW)
 

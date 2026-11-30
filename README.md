@@ -1,4 +1,14 @@
-# PICU Handoff 6.109
+# PICU Handoff 6.121
+
+The current release implements the pending PICU handoff and note-generator updates.
+Read [V6121_README.md](V6121_README.md) for the changes, installation instructions,
+calculation rules and the general metabolic acidosis SmartPhrase setting.
+Use UPDATE_FILES.txt and BUILD_MANIFEST_6121.json for this release.
+
+## Historical release notes, 6.109 and earlier
+
+The instructions below describe earlier releases. Use V6121_README.md when
+installing the current update.
 
 ## HC percentile beside the measurement in Labs / Vitals
 

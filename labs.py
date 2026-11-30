@@ -2,7 +2,8 @@
 
 The paste has no specimen IDs and often no collection times. A tree is never
 claimed to be a same-draw panel. Same-date ties retain the supplied row order.
-No lab value, unit, reference range, missing result or lactate is calculated.
+Source rows remain unchanged. Calculated gaps use separately checked pairing,
+with date-only pairing and conventional-unit assumptions disclosed.
 """
 from __future__ import annotations
 from collections import defaultdict
@@ -183,6 +184,7 @@ class LabResult:
 
 
 def parse_labs(block: str) -> LabResult:
+    from lab_calculations import toxicology_row_match
     out = LabResult()
     group = 'Other labs'
     for number, raw in enumerate(block.replace('\r\n', '\n').replace('\r', '\n').splitlines(), 1):
@@ -222,6 +224,7 @@ def parse_labs(block: str) -> LabResult:
                 endocrine = None  # Do not absorb a different assay such as TSH receptor antibody.
             match = (re.match(r'^(MRSADNA|MRSANPADM)(?:\s*:\s*|\s+)(.+)$', body, re.I)
                      or endocrine
+                     or toxicology_row_match(body)
                      or re.match(r'^(.*?)\s+([<>≤≥]?\s*[-+]?\d.*)$', body)) if tail else None
             if not match:
                 out.error = f'Lab block line {number} could not be separated into component, value and date. Nothing was imported.'
@@ -276,6 +279,7 @@ def result_cards(data: dict, include_id_panels: bool = True, blood_gas: dict | N
     """
     from aed_levels import aed_component, LABELS as AED_LABELS
     from lysis_labs import lysis_component
+    from lab_calculations import anion_gap, toxicology_component
     # Filter only these requested identities before ordering so an untimed
     # pending row cannot change the ordering of timed actual measurements.
     candidates = {'rows': [row for row in data['rows']
@@ -296,6 +300,9 @@ def result_cards(data: dict, include_id_panels: bool = True, blood_gas: dict | N
                 'notes': []}
     aed_groups = ordered_components(aed_data)
     consumed.update(key for key in groups if aed_component(key))
+    toxicology = data.get('_toxicology_card')
+    if toxicology:
+        consumed.update(key for key in groups if toxicology_component(key))
     for name, components, count, kind in (('BMP', BMP, 2, 'bmp'),):
         if not any(key in groups for key in components):
             continue
@@ -303,8 +310,12 @@ def result_cards(data: dict, include_id_panels: bool = True, blood_gas: dict | N
             rows = {k: groups[k][index] for k in components if len(groups.get(k, [])) > index}
             if rows:
                 cards.append({'title': name + (' | latest per component' if index == 0 else ' | preceding per component'),
-                              'kind': kind, 'rows': rows})
+                              'kind': kind, 'rows': rows,
+                              'anion_gap': anion_gap(rows, data.get('_calculation_rows', data['rows']),
+                                                     data.get('_calculations_allowed', True))})
         consumed.update(components)
+    if toxicology:
+        cards.append(toxicology)
     for name, components in PANELS.items():
         if name in ('CBC', 'BMP'):
             continue
@@ -441,6 +452,11 @@ def labs_text(data: dict, include_id_panels: bool = True, blood_gas: dict | None
             lines.append(card['title'].split(' | ', 1)[0])
         for row in card['rows'].values():
             lines.append(display_component(row['component']) + ': ' + row['value'] + (' [' + row['date'] + ']' if row['date'] else ''))
+        if card['kind'] == 'bmp':
+            gap = card['anion_gap']
+            lines.append('Anion gap: ' + gap['value'] + (' (' + gap['note'] + ')' if gap['note'] else ''))
+        elif card['kind'] == 'toxicology' and card.get('note'):
+            lines.append(card['note'])
     notes = printable_source_notes(data['notes'])
     if notes:
         lines.extend(['Source notes:'] + notes)

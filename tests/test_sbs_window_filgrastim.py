@@ -39,7 +39,7 @@ def text_at(sheet, now=NOW):
 
 def test_exact_user_k_structure_empty_recent_never_uses_historical_target():
     sheet = imported(SOURCE)
-    assert text_at(sheet).startswith('SBS: None\nCAPD: None')
+    assert text_at(sheet).startswith('Sedation Monitoring\nSBS: None')
     assert sheet['neuro_vitals']['k'] == []
     assert sheet['sbs_observations']['readings'] == []
     assert 'SBS -1' not in json.dumps(sheet['sbs_observations'])
@@ -53,7 +53,7 @@ def test_historical_values_are_never_read_even_when_current_date_is_attached(old
 @pytest.mark.parametrize('wrapper', ['', 'SBS: ', 'State Behavioral Scale (SBS): '])
 def test_single_scoped_value_needs_no_invented_observation_time(value, wrapper):
     s = imported('Target Arousal Level:\nSBS Last 24 Hours: ' + wrapper + str(value) + '\nLast SBS Ever: SBS 2')
-    assert text_at(s).startswith('SBS: ' + str(value) + '\nCAPD: None')
+    assert text_at(s).startswith('Sedation Monitoring\nSBS: ' + str(value))
     data = s['sbs_observations']
     assert data['readings'] == []
     assert data['source_window']['value'] == str(value)
@@ -72,23 +72,23 @@ def test_missing_current_value_clears_old_snapshot(missing):
 @pytest.mark.parametrize('header', ['SBS Last 24 Hours:', 'SBS last 24 hours:', 'SBS Past 24 Hrs:', 'Last 24 Hours SBS:', 'SBS Last 24 Hours：'])
 def test_recent_header_forms_and_multiline_content(header):
     s = imported('Target Arousal Level:\n' + header + '\nSBS: 0\nLast SBS Ever:\nSBS: -3')
-    assert text_at(s).startswith('SBS: 0\n')
+    assert text_at(s).startswith('Sedation Monitoring\nSBS: 0')
 
 
 def test_same_line_historical_boundary():
     s = imported('SBS Last 24 Hours: 0 Last SBS Ever: SBS -3')
-    assert text_at(s).startswith('SBS: 0\n')
+    assert text_at(s).startswith('Sedation Monitoring\nSBS: 0')
 
 
 def test_ever_only_does_not_refresh_timed_old_reading():
     old = imported('SBS: 1 [11/09/26 10:00]')
     s = imported('Last SBS Ever: SBS 1 [11/09/26 10:00]', old)
-    assert text_at(s).startswith('SBS: None\n')
+    assert text_at(s).startswith('Sedation Monitoring\nSBS: None')
 
 @pytest.mark.parametrize('label', ['Target Arousal Level (SBS): ', 'Target SBS: ', 'Goal SBS: '])
 def test_explicit_target_in_current_window_keeps_target_label(label):
     s = imported('SBS Last 24 Hours: ' + label + 'SBS -1\nLast SBS Ever: SBS 0')
-    assert text_at(s).startswith('SBS target: -1\nCAPD: None')
+    assert text_at(s).startswith('Sedation Monitoring\nSBS target: -1')
     assert 'SBS: -1' not in text_at(s)
 
 
@@ -96,20 +96,20 @@ def test_scoped_timed_readings_choose_latest_not_first_and_ignore_ever():
     body = ('SBS Last 24 Hours:\nSBS: -2 [11/09/26 1200]\nSBS: 0 [11/09/26 1000]\n'
             'SBS: 1 [11/08/26 0800]\nLast SBS Ever: SBS 2 [11/09/26 1210]')
     s = imported(body)
-    assert text_at(s).startswith('SBS: -2\n')
+    assert text_at(s).startswith('Sedation Monitoring\nSBS: -2')
     assert len(s['sbs_observations']['readings']) == 3
 
 @pytest.mark.parametrize('hours, result', [(-24, '0'), (-24.02, 'None'), (-2, '0'), (0, '0'), (.02, 'None')])
 def test_timed_source_scoped_observations_still_enforce_actual_24h(hours, result):
     when = (NOW + timedelta(hours=hours)).strftime('%m/%d/%Y %H:%M')
     s = imported('SBS Last 24 Hours: SBS 0 [' + when + ']\nLast SBS Ever: SBS -1')
-    assert text_at(s).startswith('SBS: ' + result + '\n')
+    assert text_at(s).startswith('Sedation Monitoring\nSBS: ' + result)
 
 @pytest.mark.parametrize('hours, result', [(0, '0'), (23.99, '0'), (24, '0'), (24.01, 'None'), (-1, 'None')])
 def test_report_snapshot_expiry_is_separate_from_observation_time(hours, result):
     s = imported('SBS Last 24 Hours: 0\nLast SBS Ever: SBS -1')
     before = deepcopy(s)
-    assert text_at(s, NOW + timedelta(hours=hours)).startswith('SBS: ' + result + '\n')
+    assert text_at(s, NOW + timedelta(hours=hours)).startswith('Sedation Monitoring\nSBS: ' + result)
     assert s == before
 
 
@@ -134,7 +134,7 @@ def test_source_scope_survives_unrelated_updates_but_explicit_empty_k_clears():
     with display_clock(NOW + timedelta(hours=1)):
         result = import_sections(old, block('y', 'CAPD: 9'), new_vault()['settings'])
     assert result.sheet['sbs_observations'] == old['sbs_observations']
-    assert 'SBS: 0\nCAPD: 9' in text_at(result.sheet)
+    assert 'SBS: 0\n------\nNeurobehavioral Monitoring\nCAPD: 9' in text_at(result.sheet)
     empty = imported('Target Arousal Level:', result.sheet)
     assert sbs_display_rows(empty, NOW) == []
 
@@ -161,7 +161,7 @@ def test_multiple_identical_untimed_values_are_one_score():
 
 def test_date_only_scoped_reading_does_not_bypass_timestamp_requirement():
     s = imported('SBS Last 24 Hours: SBS -1 [11/08/26]\nLast SBS Ever: SBS 0')
-    assert text_at(s).startswith('SBS: None\n')
+    assert text_at(s).startswith('Sedation Monitoring\nSBS: None')
     assert s['sbs_observations']['readings'][0]['recorded_at'] == '11/08/26'
 
 @pytest.mark.parametrize('value', ['', '0', '-1'])
@@ -174,7 +174,7 @@ def test_output_paths_have_no_historical_fallback_and_keep_order(value):
                 for pdf in [handoff_pdf(s, NOW), handoffs_pdf([s], NOW)]]
     for output in outputs:
         assert expected in output
-        assert output.index(expected) < output.index('CAPD: 9') < output.index('WAT-1')
+        assert output.index(expected) < output.index('WAT-1') < output.index('Neurobehavioral Monitoring') < output.index('CAPD: 9')
         assert 'Last SBS Ever' not in output and 'SBS: 2' not in output
     assert s == before
 
@@ -233,7 +233,7 @@ def test_scoped_snapshot_encrypted_roundtrip_does_not_reset_age():
     v = new_vault(); v['rooms']['P4102'] = imported('SBS Last 24 Hours: 0\nLast SBS Ever: SBS -1')
     key = generate_key(); restored = open_vault(seal_vault(v, key), key)
     assert restored == v
-    assert text_at(restored['rooms']['P4102'], NOW + timedelta(hours=25)).startswith('SBS: None\n')
+    assert text_at(restored['rooms']['P4102'], NOW + timedelta(hours=25)).startswith('Sedation Monitoring\nSBS: None')
 
 
 def test_window_edit_callback_preserves_report_time_and_guards_rooms(app):
@@ -259,4 +259,4 @@ def test_manual_timed_observation_replaces_source_window_provenance(app):
     app.sbs_add_reading('P4102', 'score_key', 'time_key')
     s = ss['drafts']['P4102']
     assert 'source_window' not in s['sbs_observations']
-    assert text_at(s).startswith('SBS: 0\n')
+    assert text_at(s).startswith('Sedation Monitoring\nSBS: 0')

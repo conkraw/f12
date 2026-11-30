@@ -43,13 +43,15 @@ def validate_neuro(data: dict) -> None:
 
 
 def neuro_rows(data: dict) -> list[dict]:
-    """Target arousal, CAPD (always), WAT-1, then ICP/CPP before medications."""
+    """Included neurologic observations without a fabricated missing CAPD row."""
     validate_neuro(data)
     from capd import capd_display_row
     result = []
     for key in NEURO_SECTIONS:
         if key == "y":
-            result.append(capd_display_row(data.get("y", [])))
+            rows = data.get("y", [])
+            if rows and rows[0]["include"]:
+                result.append(capd_display_row(rows))
         elif key == "m":
             from icp_cpp import display_icp_cpp_rows
             result.extend(display_icp_cpp_rows(data[key]))

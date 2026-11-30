@@ -247,10 +247,10 @@ def test_ct_scan_chd_historical_or_requested_cardiac_context_does_not_select_ct(
 
 
 @pytest.mark.parametrize("kind", ["y","l"])
-def test_nonintubated_monitoring_uses_extubated_section_with_zero_scores_preserved(kind):
+def test_only_sedation_or_withdrawal_monitoring_supports_extubated_section(kind):
     sheet = with_niv(handoff())
     sheet["neuro_vitals"][kind] = [{"label":"CAPD" if kind=="y" else "WAT-1","value":"0","include":True,"section":"Neurologic"}]
-    assert select(sheet) == "extubated"
+    assert select(sheet) == ("none" if kind == "y" else "extubated")
     sheet["neuro_vitals"][kind][0]["include"] = False
     assert select(sheet) == "none"
     sheet["neuro_vitals"][kind][0]["include"] = True
@@ -260,8 +260,33 @@ def test_nonintubated_monitoring_uses_extubated_section_with_zero_scores_preserv
 
 def test_not_currently_intubated_is_not_positive_intubation_and_does_not_create_a_conflict():
     result = select_neuro_variant(handoff(neuro="CAPD: 0",respiratory="Not currently intubated"))
-    assert result["variant"] == "extubated"
+    assert result["variant"] == "none"
     assert not result["warning"]
+
+
+@pytest.mark.parametrize("neuro", [
+    "Sedation Monitoring\nCAPD: 4",
+    "Sedation Monitoring:\nCAPD: 0",
+    "SEDATION MONITORING: CAPD: 4",
+    "Sedation Monitoring\nCornell Assessment of Pediatric Delirium Score: 4",
+    "Sedation Monitoring\n\nCAPD: 0",
+    "Sedation Monitoring\r\nCAPD: 4",
+    "Sedation Monitoring\nCAPD: 0\nSBS: None",
+    "Sedation Monitoring\nCAPD: 0\nRASS: None",
+])
+def test_legacy_capd_heading_alone_does_not_supply_extubated_sedation_evidence(neuro):
+    assert select(handoff(neuro=neuro, respiratory="Room air")) == "none"
+
+
+@pytest.mark.parametrize("neuro", [
+    "Sedation Monitoring\nCAPD: 4\nWAT-1: 0",
+    "Sedation Monitoring\nCAPD: 4\nSBS: 0",
+    "Sedation Monitoring\nCAPD: 4\nRASS: 0",
+    "Sedation Monitoring\nCAPD: 4\nOngoing sedation wean",
+    "Sedation monitoring ongoing.",
+])
+def test_legacy_capd_heading_does_not_remove_independent_sedation_evidence(neuro):
+    assert select(handoff(neuro=neuro, respiratory="Room air")) == "extubated"
 
 
 def test_score_or_niv_alone_does_not_assert_extubation():

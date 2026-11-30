@@ -23,6 +23,10 @@ def mrsa_screen_text(sheet: dict, as_of: datetime | None = None) -> str:
             and eligible_time(row, now)]
     results = ordered(rows)
     if not results:
-        return ""
+        # An excluded/future result is not evidence that screening never
+        # happened. Reserve this label for an absent source test.
+        has_screen = any(canonical(row.get("component", "")) in MRSA_COMPONENTS
+                         for row in sheet.get("labs", {}).get("rows", []))
+        return "" if has_screen else "MRSA Screen: NOT TESTED"
     latest = results[0]
     return "MRSA Screen: " + latest["value"] + " [" + latest["date"] + "]"

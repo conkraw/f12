@@ -257,7 +257,7 @@ def test_hidden_new_observations_and_weight_not_printed():
     for rows in sheet['neuro_vitals'].values():
         for row in rows:row['include']=False
     fields=fields_with_medications(sheet)
-    assert fields['Neurologic']=='CAPD: None\n-----\nFever Control: None' and fields['Diagnoses']=='Dosing weight: none'
+    assert fields['Neurologic']=='Fever Control: None' and fields['Diagnoses']=='Dosing weight: none'
     assert sheet['nutrition']['weight']=='15.3 kg'
 
 

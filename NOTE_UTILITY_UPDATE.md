@@ -1,6 +1,21 @@
-# PICU Handoff 6.120
+# PICU Handoff 6.121
 
 ## New in this update
+
+The note generator now applies the requested toxidrome, brain hemorrhage and
+nonaccidental trauma references. Electrolyte plans require matching laboratory
+or active replacement evidence. Heparin flush does not select the central-line
+occlusion reference. Inhaled tobramycin selects @ACKZCHRPSEUDOMONASCOLON@.
+
+CAPD has its own Neurobehavioral Monitoring section and does not independently
+select the extubated examination. Low serum CO2 selects a general metabolic
+acidosis entry. Enter its exact SmartPhrase name under Epic phrase settings.
+Until supplied, the draft uses an editable METABOLIC ACIDOSIS plan line.
+
+See V6121_README.md for all handoff and note changes, including the calculated
+anion gap and conditional toxicology panel.
+
+## Features retained from 6.120
 
 The note utility recognizes seven additional diagnosis references:
 

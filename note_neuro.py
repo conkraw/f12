@@ -43,7 +43,7 @@ _PATTERNS = {
     "intubated": r"\b(?:intubated|re[- ]?intubated|invasive\s+(?:mechanical\s+)?ventilation|mechanically\s+ventilated|endotracheal\s+tube(?:\s+in\s+place)?)\b",
     "nonintubated": r"\b(?:non[- ]?intubated|not\s+(?:currently\s+)?intubated|without\s+(?:endotracheal\s+)?intubation|room\s+air|HFNC|nasal\s+cannula|BiPAP|NIV|NIPPV|CPAP\s+NIV)\b",
     "extubated": r"\b(?:extubated|post[- ]?extubation|after\s+extubation)\b",
-    "monitoring": r"\b(?:CAPD|WAT(?:[- ]?1)?|withdrawal\s+(?:monitoring|assessment)|sedation\s+(?:monitoring|wean)|opioid\s+(?:withdrawal|wean)|benzodiazepine\s+(?:withdrawal|wean))\b",
+    "monitoring": r"\b(?:WAT(?:[- ]?1)?|withdrawal\s+(?:monitoring|assessment)|sedation\s+(?:monitoring|wean)|opioid\s+(?:withdrawal|wean)|benzodiazepine\s+(?:withdrawal|wean))\b",
 }
 _PATTERNS = {key: re.compile(pattern, re.I) for key, pattern in _PATTERNS.items()}
 _MISSING = {"", "none", "unknown", "unk", "--", "-", "n/a", "not recorded", "not documented", "not assessed", "no data recorded"}
@@ -54,6 +54,22 @@ _CURRENT = re.compile(r"\b(?:now|currently|current|new\s+onset|ongoing|active|to
 _STOP_DEVICE = re.compile(r"\b(?:removed|discontinued|extubated|decannulated|absent|not\s+(?:(?:currently|now)\s+)?(?:in\s+place|present|in\s+use)|no\s+longer\s+(?:in\s+place|present|in\s+use)|no\s+(?:EVD|ETT|ICP\s+monitor|trach)|planned|requested|awaiting|pending\s+(?:placement|insertion)|to\s+be\s+(?:placed|inserted))\b", re.I)
 _TRIAL_MODE = re.compile(r"\b(?:PS\s*[- /]?\s*CPAP|pressure\s+support\s*-\s*continuous\s+positive\s+airway\s+pressure|CPAP\s+trial)\b", re.I)
 _NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)"
+
+
+def _without_legacy_capd_heading(value: str) -> str:
+    """A legacy CAPD-only heading is not evidence of sedation monitoring.
+
+    Retain headings with independent SBS/RASS content. WAT, active sedation
+    statements and medications continue to supply their own existing evidence.
+    """
+    value = value.replace("\r\n", "\n").replace("\r", "\n")
+    if re.search(r"\b(?:SBS|RASS)(?:[ \t]+(?:score|target))?[ \t]*[:=]?[ \t]*" + _NUMBER, value, re.I):
+        return value
+    return re.sub(
+        r"(?im)^[ \t]*sedation[ \t]+monitoring[ \t]*(?::[ \t]*|$)"
+        r"(?:\n[ \t]*)*(?=(?:CAPD|Cornell\s+Assessment\s+of\s+Pediatric\s+Delirium)\b)",
+        "", value,
+    )
 
 
 def _statements(sheet: dict, settings: dict | None) -> list[str]:
@@ -69,6 +85,7 @@ def _statements(sheet: dict, settings: dict | None) -> list[str]:
         value = fields.get(key, "")
         if not isinstance(value, str) or (key in diagnosis_keys and "a" in warnings):
             continue
+        value = _without_legacy_capd_heading(value)
         historical_context = False
         for raw in value.splitlines():
             heading = re.fullmatch(r"\s*([^:]+):\s*", raw)
@@ -254,7 +271,7 @@ def _monitoring(sheet: dict, evidence: dict, medications: dict | None) -> bool:
         return True
     neuro = sheet.get("neuro_vitals") or {}
     warnings = sheet.get("import_warnings") or {}
-    for section in ("y", "l"):
+    for section in ("l",):
         if section in warnings:
             continue
         for row in neuro.get(section, []):
@@ -325,5 +342,5 @@ def select_neuro_variant(sheet: dict, *, settings: dict | None = None,
     if support["extubated"]:
         return _result("extubated", "Current handoff explicitly documents extubation.", warnings)
     if support["nonintubated"] and _monitoring(sheet, evidence, medications):
-        return _result("extubated", "Nonintubated support with sedation, delirium, or withdrawal monitoring is documented.", warnings)
+        return _result("extubated", "Nonintubated support with sedation or withdrawal monitoring is documented.", warnings)
     return _result("none", "No more specific current neurologic findings are documented.", warnings)

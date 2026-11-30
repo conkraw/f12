@@ -108,8 +108,8 @@ def test_failed_y_import_does_not_color_retained_high_value():
     result = import_sections(sheet, block('y', 'CAPD: invalid'), new_vault()['settings'])
     assert result.errors
     assert result.sheet['neuro_vitals']['y'][0]['value'] == '11'
-    assert 'CAPD: None' in automatic_vitals(result.sheet)['Neurologic']
-    assert 'CAPD: 11' not in automatic_vitals(result.sheet)['Neurologic']
+    assert 'CAPD:' not in automatic_vitals(result.sheet).get('Neurologic', '')
+    assert 'CAPD: 11' not in automatic_vitals(result.sheet).get('Neurologic', '')
 
 @pytest.mark.parametrize('name', [
     'racepinephrine (Asthmanefrin) 2.25 % nebulizer solution',

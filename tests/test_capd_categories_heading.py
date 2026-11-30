@@ -47,17 +47,17 @@ def test_explicit_recorded_total_formats(source,expected):
     assert not parsed.error and parsed.rows[0]['value']==expected
     sheet=imported(block('y',source))
     assert sheet['neuro_vitals']['y'][0]['value']==expected
-    assert 'CAPD: '+expected in automatic_vitals(sheet)['Neurologic']
+    assert 'CAPD: '+expected in automatic_vitals(sheet).get('Neurologic', '')
     validate_sheet(sheet)
 
 
 @pytest.mark.parametrize('source',['','CAPD:','CAPD:\nNone','CAPD: No data recorded',
     'CAPD: Cornell Assessment of Pediatric Delirium Score:', 'CAPD: Unable to assess',
     'Cornell Assessment of Pediatric Delirium Score:\nNot assessed','CAPD (0-32):'])
-def test_empty_or_unassessed_is_none_not_zero(source):
+def test_empty_or_unassessed_does_not_create_a_capd_section(source):
     s=imported(block('y',source))
     assert s['neuro_vitals']['y']==[]
-    assert automatic_vitals(s)['Neurologic']=='CAPD: None'
+    assert automatic_vitals(s).get('Neurologic', '')==''
 
 
 @pytest.mark.parametrize('source',['CAPD: -1','CAPD: 33','CAPD: 2.5','CAPD: 9 to 12',
@@ -70,13 +70,13 @@ def test_unreadable_or_conflicting_y_does_not_represent_stale_score(source):
     assert old==before and out.sheet['neuro_vitals']['y']==old['neuro_vitals']['y']
     text=handoff_text(out.sheet)
     assert out.sheet['neuro_vitals']['k'][0]['value']=='SBS 0'
-    assert 'SBS 0' not in text and 'CAPD: None' in text and 'CAPD: 8' not in text
+    assert 'SBS 0' not in text and 'CAPD:' not in text
     assert 'IMPORT REVIEW' not in text
     assert out.diagnostics[0]['section']=='y'
     assert '24 at' not in str(out.diagnostics) and '<script>' not in str(out.diagnostics)
 
 
-def test_order_sbs_capd_wat_before_medications_in_all_exports():
+def test_sedation_wat_and_separate_capd_before_medications_in_all_exports():
     source='\n'.join([block('k','Target Arousal Level:\nTarget Arousal Level (SBS): SBS 0'),
                      block('l','WAT Score:\nWAT-1 total score (0-12): 3'),
                      block('y','CAPD: Cornell Assessment of Pediatric Delirium Score: 24')])
@@ -87,18 +87,18 @@ def test_order_sbs_capd_wat_before_medications_in_all_exports():
     before=deepcopy(s)
     outputs=[handoff_text(s), without_style_tags(handoff_html(s)), '\n'.join(p.extract_text() for p in PdfReader(BytesIO(handoff_pdf(s))).pages)]
     for text in outputs:
-        assert text.index('SBS: 0') < text.index('CAPD: 24') < text.index('WAT-1') < text.index('midazolam test infusion')
+        assert text.index('SBS: 0') < text.index('WAT-1') < text.index('Neurobehavioral Monitoring') < text.index('CAPD: 24') < text.index('midazolam test infusion')
         assert text.count('CAPD: 24')==1
     assert s==before
 
 
-def test_default_capd_always_on_old_and_blank_records():
+def test_no_capd_section_on_old_and_blank_records():
     s=new_sheet('P4102')
     assert 'y' not in s['neuro_vitals']
     for text in (handoff_text(s), without_style_tags(handoff_html(s))):
-        assert text.count('CAPD: None')==1
+        assert 'CAPD:' not in text and 'Neurobehavioral Monitoring' not in text
     rows=neuro_rows(empty_neuro())
-    assert rows==[{'label':'CAPD','value':'None','section':'Neurologic','include':True}]
+    assert rows==[]
 
 
 def test_omitted_y_preserves_but_empty_y_clears_score():
@@ -106,14 +106,14 @@ def test_omitted_y_preserves_but_empty_y_clears_score():
     s=imported(block('k','Target Arousal Level:\nSBS 0'),s)
     assert 'CAPD: 24' in handoff_text(s)
     s=imported(block('y','CAPD:'),s)
-    assert 'CAPD: None' in handoff_text(s) and 'CAPD: 24' not in handoff_text(s)
+    assert 'CAPD:' not in handoff_text(s)
 
 
 def test_zero_distinct_from_none_and_excluded_score():
     s=imported(block('y','CAPD: 0'))
     assert 'CAPD: 0' in handoff_text(s)
     s['neuro_vitals']['y'][0]['include']=False
-    assert 'CAPD: None' in handoff_text(s)
+    assert 'CAPD:' not in handoff_text(s)
 
 
 def test_y_error_clears_only_after_successful_y_reimport():
@@ -248,11 +248,11 @@ def test_save_roundtrip_preserves_capd_and_existing_other_fields():
     assert restored==v and 'CAPD: 24' in handoff_text(restored['rooms']['P4102'])
 
 
-def test_print_all_has_one_capd_per_room():
+def test_print_all_has_capd_only_for_a_documented_score():
     first=imported(block('y','CAPD: 24'));second=new_sheet('P4104')
     pdf=PdfReader(BytesIO(handoffs_pdf([first,second])))
     text='\n'.join(p.extract_text() for p in pdf.pages)
-    assert text.count('CAPD: 24')==1 and text.count('CAPD: None')==1
+    assert text.count('CAPD: 24')==1 and 'CAPD: None' not in text
 
 
 def test_capd_import_edit_autosave_callbacks(app):
@@ -265,7 +265,7 @@ def test_capd_import_edit_autosave_callbacks(app):
     assert ss['drafts']['P4102']['neuro_vitals']['y'][0]['value']=='0'
     store=Store();ss['room_choice']='P4104';app.room_changed(store)
     assert store.calls[0][0]['rooms']['P4102']['neuro_vitals']['y'][0]['value']=='0'
-    assert 'CAPD: None' in handoff_text(ss['drafts']['P4104'])
+    assert 'CAPD:' not in handoff_text(ss['drafts']['P4104'])
 
 
 def test_placeholder_does_not_make_unused_rooms_printable():
@@ -284,7 +284,7 @@ def test_y_missing_closing_divider_keeps_other_successful_sections():
     out=import_sections(old,text,new_vault()['settings'])
     assert out.sheet and out.errors and 'y' in out.sheet['import_warnings']
     assert out.sheet['neuro_vitals']['k'][0]['value']=='SBS -1'
-    assert 'SBS -1' not in handoff_text(out.sheet) and 'CAPD: None' in handoff_text(out.sheet)
+    assert 'SBS -1' not in handoff_text(out.sheet) and 'CAPD:' not in handoff_text(out.sheet)
 
 
 def test_repeated_y_pairs_reject_cross_patient_paste():

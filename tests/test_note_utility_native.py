@@ -14,7 +14,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from note_utility import (
-    ADDITIONAL_KEY, DRAFT_KEY, EDITOR_KEY, INVASIVE_KEY, PREFIX, REVOKE_KEY,
+    ACIDOSIS_KEY, ADDITIONAL_KEY, DRAFT_KEY, EDITOR_KEY, INVASIVE_KEY, PREFIX, REVOKE_KEY,
     ROOM_KEY, SELECTION_KEY, STYLE_KEY, TYPE_KEY,
 )
 
@@ -294,9 +294,15 @@ def test_note_type_switch_clears_both_downloads_without_generating(native):
 
 def test_real_engine_renders_template_and_updates_plan_in_native_runtime():
     """One integration case catches interface drift between UI and engine."""
+    from lab_windows import clock
+    from labs import parse_labs
+
     at = AppTest.from_string(SOURCE, default_timeout=10).run()
     sources = deepcopy(at.session_state["sources"])
     sources["P4102"]["fields"]["Diagnoses"] = "Hypokalemia"
+    sources["P4102"]["labs"] = parse_labs(
+        "K\t2.9 mmol/L (L)\t" + clock().strftime("%m/%d/%Y %H:%M")
+    ).data
     at.session_state["sources"] = sources
     at.run()
     generate(at)
@@ -315,6 +321,38 @@ def test_real_engine_renders_template_and_updates_plan_in_native_runtime():
     assert "@ACKZATRISKFORGASTRICULCERS@" in at.text_area(key=EDITOR_KEY).value
     assert set(at.multiselect(key=SELECTION_KEY).value) == {"hypokalemia", "gastric_ulcer_risk"}
     assert at.session_state["sources"] == sources
+
+
+def test_general_acidosis_phrase_saves_uppercase_and_reuses_after_settings_reload():
+    from lab_windows import clock
+    from labs import parse_labs
+
+    at = AppTest.from_string(SOURCE, default_timeout=10).run()
+    sources = deepcopy(at.session_state["sources"])
+    sources["P4102"]["labs"] = parse_labs(
+        "CO2\t18 mmol/L (L)\t" + clock().strftime("%m/%d/%Y %H:%M")
+    ).data
+    at.session_state["sources"] = sources
+    at.run()
+    at.text_input(key=ACIDOSIS_KEY).set_value("@ackzsyntheticacidosis@").run()
+    at.button(key=PREFIX + "save_settings").click().run()
+    assert not at.exception and not at.error
+    saved = deepcopy(at.session_state["saved_settings"][-1])
+    assert saved["phrase_overrides"]["metabolic_acidosis"] == "ACKZSYNTHETICACIDOSIS"
+    assert not at.text_area
+
+    restored_source = SOURCE.replace('ss["settings"] = None', 'ss["settings"] = ' + repr(saved))
+    reloaded = AppTest.from_string(restored_source, default_timeout=10).run()
+    reloaded.session_state["sources"] = deepcopy(sources)
+    reloaded.run()
+    assert reloaded.text_input(key=ACIDOSIS_KEY).value == "ACKZSYNTHETICACIDOSIS"
+    generate(reloaded)
+    assert "@ACKZSYNTHETICACIDOSIS@" in reloaded.text_area(key=EDITOR_KEY).value
+    with ZipFile(BytesIO(downloads(reloaded)["word"]["handle"]())) as package:
+        document = package.read("word/document.xml")
+    assert b"@ACKZSYNTHETICACIDOSIS@" in document
+    assert b"ackzsyntheticacidosis" not in document
+    assert reloaded.session_state["sources"] == sources
 
 
 def test_real_attestation_word_omits_medications_and_keeps_selected_plan_reference():
@@ -373,7 +411,7 @@ def test_handoff_change_reselects_neuro_template_only_after_generate_is_pressed(
 
     generate(at)
     neuro = section(tree(downloads(at)["word"]["handle"]()), "NEUROLOGY")
-    assert "CAPD:" in text(neuro) and "SBS Score:" not in text(neuro)
+    assert "WAT-1:" in text(neuro) and "CAPD:" not in text(neuro) and "SBS Score:" not in text(neuro)
     assert at.session_state[DRAFT_KEY]["result"]["neuro_variant"] == "extubated"
     assert any("Neurology section: ACKNEXTUBATED" in caption.value for caption in at.caption)
     assert at.text_area(key=EDITOR_KEY).value.count("Clobazam 100 mg Q12H") == 1

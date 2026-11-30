@@ -10,6 +10,9 @@ from __future__ import annotations
 import re
 
 from medication_groups import automatic_system_group
+from iv_fluids import is_iv_fluid
+from pn_orders import parenteral_kind
+from diagnostic_triggers import ELECTROLYTE_IDS
 
 
 _SEDATION = "_sedation"
@@ -101,6 +104,8 @@ _LOCAL_ROUTE = re.compile(r"topical|ophthalm|\beyes?\b|otic|irrigation|apply ext
 _LOCAL_FORM = re.compile(r"\b(?:ophthalmic|otic|ointment|cream)\b", re.I)
 _NEGATIVE_LABEL = re.compile(r"\b(?:no|not|without|ruled out|history of|previous|resolved)\b", re.I)
 _MILRINONE = re.compile(r"(?<![A-Za-z0-9_-])milrinone(?=$|[\s(,])", re.I)
+_INHALED_ROUTE = re.compile(r"\b(?:inhal(?:ed|ation|ational)?|nebuliz(?:ed|ation|er)?|nebulis(?:ed|ation|er)?|nebs?|respiratory tract|aerosol)\b", re.I)
+_TOBRAMYCIN = re.compile(r"\b(?:tobramycin|TOBI|Bethkis|Kitabis)\b", re.I)
 
 _NAME_RULES = (
     (r"\b(?:pantoprazole|Protonix|omeprazole|esomeprazole|lansoprazole|famotidine)\b", "gastric_ulcer_risk"),
@@ -146,11 +151,61 @@ _REVIEWS = {
     "tracheobronchomalacia": "Review tracheobronchomalacia and the airway medication indication.",
     "arrhythmia": "Review the rhythm diagnosis and antiarrhythmic medication indication.",
     "heart_failure": "Review the heart failure diagnosis and medication indication.",
+    "chronic_pseudomonas_colonization": "Inhaled tobramycin is mapped to prophylaxis/chronic Pseudomonas colonization.",
 }
 
 
 def _text(value: object) -> str:
     return re.sub(r"\s+", " ", value).strip() if isinstance(value, str) else ""
+
+
+def is_inhaled_tobramycin(entry: dict) -> bool:
+    """Recognize the requested inhaled formulation without assuming a route.
+
+    Accept both raw medication rows and formatted note entries. A contradictory
+    explicit IV, eye, ear or topical route always takes precedence over brand
+    wording. The caller remains responsible for active/visible order checks.
+    """
+    if not isinstance(entry, dict):
+        return False
+    name = _text(entry.get("source_name") or entry.get("name"))
+    if not _TOBRAMYCIN.search(name):
+        return False
+    route = _text(entry.get("route"))
+    if route and route.casefold() not in {"unk", "unknown", "n/a", "--", "-"}:
+        return bool(_INHALED_ROUTE.search(route))
+    return bool(_INHALED_ROUTE.search(name) or re.search(r"\b(?:TOBI|Bethkis|Kitabis)\b", name, re.I))
+
+
+def is_heparin_flush(entry: dict) -> bool:
+    """A routine heparin line flush/lock is not an occlusion-risk trigger."""
+    name = _text(entry.get("source_name") or entry.get("name"))
+    if not re.search(r"\b(?:heparin|hep[- ]?lock)\b", name, re.I):
+        return False
+    path = entry.get("category_path") or {}
+    category = _text(path.get("name")) if isinstance(path, dict) else ""
+    indication = " ".join((name, _text(entry.get("route")), _text(entry.get("frequency")), category))
+    return bool(re.search(r"\b(?:flush(?:es)?|lock|hep[- ]?lock|line care)\b", indication, re.I))
+
+
+def _routine_electrolyte_source(entry: dict) -> bool:
+    """Do not mistake fluid additives or routine PN for targeted repletion."""
+    name = _text(entry.get("source_name") or entry.get("name"))
+    route = _text(entry.get("route"))
+    row = dict(entry, name=name)
+    if parenteral_kind(name, route) or is_iv_fluid(row):
+        return True
+    path = entry.get("category_path") or {}
+    if isinstance(path, dict) and any(path.get(key) in {"gi:tpn", "gi:iv_fluids"} for key in ("id", "parent_id")):
+        return True
+    if re.search(r"\b(?:TPN|PPN|parenteral nutrition|maintenance (?:fluid|electrolyte)s?)\b", name, re.I):
+        return True
+    # EPIC also spells a maintenance bag as a base fluid with an additive,
+    # which differs from the narrow display classifier's canonical forms.
+    return bool(re.search(r"^(?:dextrose\b|D(?:2\.5|5|10)(?:W|NS|LR)?\b|normal saline\b|"
+                          r"sodium chloride\s+(?:0?\.9|0?\.45|0?\.225)\s*%|lactated ringer|plasma[- ]?lyte)", name, re.I)
+                and re.search(r"\b(?:potassium|KCl|phosphate|magnesium|calcium)\b", name, re.I)
+                and route.casefold() in {"iv", "intravenous"})
 
 
 def _normalize(value: str) -> str:
@@ -214,7 +269,8 @@ def _resolve(ids, entry: dict, support: dict) -> list[str]:
 
 def _local_antibiotic(entry: dict) -> bool:
     return bool(_LOCAL_ROUTE.search(_text(entry.get("route")))
-                or _LOCAL_FORM.search(_text(entry.get("source_name"))))
+                or _LOCAL_FORM.search(_text(entry.get("source_name")))
+                or is_inhaled_tobramycin(entry))
 
 
 def _category_ids(entry: dict, support: dict, aliases: dict) -> list[str] | None:
@@ -270,8 +326,8 @@ def _fallback_ids(entry: dict, support: dict) -> list[str]:
         r"\b(?:fentanyl|midazolam|dexmedetomidine|morphine|hydromorphone|ketamine|pentobarbital|propofol)\b", name, re.I
     ):
         ids.extend(_sedation_ids(entry, support))
-    if re.search(r"\bheparin\b", name, re.I):
-        ids.append("central_line_occlusion_risk" if re.search(r"\b(?:flush|lock)\b", name, re.I) else "dvt_risk")
+    if re.search(r"\bheparin\b", name, re.I) and not is_heparin_flush(entry):
+        ids.append("dvt_risk")
     return list(dict.fromkeys(key for key in ids if key != "sepsis" or not _local_antibiotic(entry)))
 
 
@@ -314,11 +370,22 @@ def medication_note_candidates(medications: dict, *, support: dict, catalog=None
         mapped = ids is not None
         if ids is None:
             ids = _fallback_ids(entry, support)
+        # These explicit requested exceptions apply after saved categories as
+        # well as name fallbacks, so an older mapping cannot revive the error.
+        if is_heparin_flush(entry):
+            ids = [key for key in ids if key not in {"central_line_occlusion_risk", "dvt_risk"}]
+        inhaled_tobramycin = is_inhaled_tobramycin(entry)
+        if inhaled_tobramycin:
+            ids = [key for key in ids if key != "sepsis"]
+        if _routine_electrolyte_source(entry):
+            ids = [key for key in ids if key not in ELECTROLYTE_IDS]
         # This explicit user-requested medication rule supplements its saved
         # category rather than replacing it. Other drug/category precedence
         # remains unchanged, and inactive entries were already excluded above.
         requested = (["heart_failure"] if _MILRINONE.search(
             _text(entry.get("source_name") or entry.get("name"))) else [])
+        if inhaled_tobramycin:
+            requested.append("chronic_pseudomonas_colonization")
         for key in dict.fromkeys(ids + requested):
             if allowed is not None and key not in allowed:
                 continue

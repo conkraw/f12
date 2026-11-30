@@ -1,0 +1,63 @@
+PICU Handoff 6.121 validation
+Date: November 30, 2026
+Baseline: recovered 6.120 application source
+
+Status
+Implemented and tested locally. Live deployment has not been performed.
+The exact general metabolic acidosis SmartPhrase identifier remains a user
+configuration item. Until entered, the plan contains METABOLIC ACIDOSIS.
+
+Final calculation, phrase and export checks
+Command:
+python -m pytest tests/test_pending_updates_integration.py tests/test_note_pending_updates.py tests/test_calculated_gaps_toxicology.py tests/test_neurobehavioral_monitoring.py -q
+Result: 207 passed in 3.49 seconds.
+
+Final neuro selection and native utility checks
+Command:
+python -m pytest tests/test_note_neuro.py tests/test_note_neuro_integration.py tests/test_note_utility_native.py tests/test_pending_updates_integration.py -q
+Result: 209 passed in 10.51 seconds.
+These two groups overlap and their counts should not be added.
+
+The final runs reported an existing anyio pytest deprecation warning. There
+were no test failures. Earlier relevant regression batches also passed,
+including note findings, medication rules, plan ordering, settings, original
+Word-template preservation, laboratory parsing and native utility access.
+
+Coverage
+- Absent MRSA, retained pending/results, import failure, bold HTML/PDF styling.
+- Text and ICD-10 triggers for toxidrome, intracranial hemorrhage and NAT.
+- Negation, uncertainty, current versus historical findings, code intent,
+  explicit spinal/peripheral sites and without-loss-of-consciousness wording.
+- Corresponding laboratory or targeted replacement evidence for electrolyte
+  diagnoses. Normal values during replacement. Display-only handoff filtering
+  with preservation of the original source.
+- Heparin flush and lock exceptions, including saved medication mappings.
+- Inhaled tobramycin route identification and exclusion from medication-only
+  sepsis evidence, with independent evidence preserved.
+- General metabolic acidosis fallback plus native saved uppercase phrase
+  configuration and reuse in both text and DOCX output.
+- Anion gap and osmolal gap arithmetic, units, missing values, censored values,
+  collection pairing, dates, pending results and assay identity.
+- CAPD zero, hidden or failed-import scores, all seven neuro template variants,
+  independent WAT/SBS/RASS evidence and legacy CAPD-only sedation headings.
+- Text, HTML, PDF and DOCX output, no stored patient-source mutation, and
+  prepared-note invalidation across the release change.
+
+Visual review
+A synthetic one-page handoff PDF was rendered and inspected. The BMP shows
+anion gap 18 for Na 140, chloride 104 and CO2 18. The toxicology panel shows
+osmolal gap 10 for measured osmolality 310, sodium 140, glucose 90, BUN 14 and
+ethanol 46, using the documented formula. The toxicology panel fits below
+the BMP. NOT TESTED is bold and stays together.
+
+All five pages of a generated synthetic progress note were rendered and
+inspected, along with a three-page focused intubated/CAPD template example.
+Neurobehavioral Monitoring has its own shaded heading and CAPD row. Existing
+Word table formatting, Epic fields, page layout and other system sections
+remain intact. The plain METABOLIC ACIDOSIS fallback appears in the plan.
+
+Packaging
+The update includes the 6.120 package files plus all changed and new 6.121
+application, test and release files. Package hashes are in
+BUILD_MANIFEST_6121.json. Generated QA examples, caches and actual patient
+records are not included. No production credential file was added.

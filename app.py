@@ -1,4 +1,4 @@
-"""PICU Handoff v6.120: additional note diagnoses and latest endocrine labs."""
+"""PICU Handoff v6.121: clinical triggers, laboratory gaps and CAPD monitoring."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -871,12 +871,12 @@ def sbs_editor(sheet: dict) -> None:
 
 def neuro_weight_editor(sheet: dict) -> None:
     st.subheader("Neurologic observations")
-    st.caption("K: recent SBS first, last available only with a recognized ventilator mode. Y: CAPD, L: WAT-1, M: ICP/CPP. Targets remain editable but do not print as observed scores. CAPD always prints between SBS and WAT-1. None means no available score, not a zero score. ICP/CPP show the documented range and Last reading in brackets. Range and Last fields can be edited separately.")
+    st.caption("K: recent SBS first, last available only with a recognized ventilator mode. Y: CAPD, L: WAT-1, M: ICP/CPP. CAPD has its own Neurobehavioral Monitoring section and does not select an extubated examination. The section appears only when an included score is available. Targets remain editable but do not print as observed scores. ICP/CPP show the documented range and Last reading in brackets.")
     sbs_editor(sheet)
     present = False
     for source, title in NEURO_SECTIONS.items():
         if source == "y" and not sheet["neuro_vitals"].get("y"):
-            st.caption("CAPD: None. Paste a Y section to add the recorded score.")
+            st.caption("Neurobehavioral Monitoring: paste a Y section to add the recorded CAPD score.")
         for index, row in enumerate(sheet["neuro_vitals"].get(source, [])):
             present = True
             key = "neuro_" + sheet["id"] + "_" + source + "_" + str(index)

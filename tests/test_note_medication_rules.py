@@ -160,7 +160,7 @@ def test_unknown_support_keeps_existing_dexmedetomidine_review_fallback():
     ("Ceftriaxone", "sepsis"), ("Polyethylene glycol", "constipation"),
     ("Potassium chloride", "hypokalemia"), ("Sodium phosphate", "hypophosphatemia"),
     ("Magnesium sulfate", "hypomagnesemia"), ("Calcium gluconate", "hypocalcemia"),
-    ("Heparin flush", "central_line_occlusion_risk"), ("Methadone", "opioid_dependence"),
+    ("Methadone", "opioid_dependence"),
     ("Pantoprazole", "gastric_ulcer_risk"),
 ])
 def test_known_name_fallbacks_remain_available(name, key):

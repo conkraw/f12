@@ -32,6 +32,8 @@ def ascii_text(s: str) -> str:
 
 def styled_runs(value, font):
     """Keep generated labels bold, values normal, and explicit flags colored."""
+    if value.startswith('Anion gap: '):
+        return [('Anion gap: ', 'Times-Bold', None), (value[len('Anion gap: '):], font, None)]
     return [(text, 'Times-Bold' if bold else font, color)
             for text, bold, color in clinical_runs(value)]
 
@@ -50,6 +52,23 @@ def draw_styled_text(c, x, y, value, size, font, align):
         c.drawString(x, y, text)
         x += stringWidth(text, face, size)
     c.setFillColor(HexColor('#000000'))
+
+
+def bmp_footer_lines(card: dict) -> list[tuple[str, float]]:
+    """Keep the calculated gap directly below its BMP, before minor ions."""
+    from labs import canonical
+    values = []
+    gap = card.get('anion_gap')
+    if gap:
+        values.append(('Anion gap: ' + gap['value'], 6.8))
+        if gap.get('note'):
+            values.append((gap['note'], 5.8))
+    for key in ('CALCIUM', 'MG', 'PHOS'):
+        row = card['rows'].get(key)
+        if row:
+            label = {'CALCIUM': 'Ca', 'MG': 'Mg', 'PHOS': 'Phos'}[canonical(row['component'])]
+            values.append((label + ': ' + row['value'] + ' [' + short_date(row['date']) + ']', 6.5))
+    return values
 
 
 def card_plan(card: dict, width: float) -> tuple[float, list]:
@@ -95,19 +114,17 @@ def card_plan(card: dict, width: float) -> tuple[float, list]:
             value = short + ': ' + row['value'] + (' [' + short_date(row['date']) + ']' if row['date'] else '')
             text(6,6+8*(len(extras)-i-1),value,6.5)
     elif kind == 'bmp':
-        extras = [rows[key] for key in ('CALCIUM', 'MG', 'PHOS') if key in rows]
-        height = 84 + len(extras)*8
-        offset = len(extras)*8
+        footer = bmp_footer_lines(card)
+        height = 84 + len(footer)*8
+        offset = len(footer)*8
         for key,x,y in (('NA',22,66),('K',22,28),('CL',65,66),('CO2',65,28),('BUN',108,66),('CREATININE',108,28),('GLUCOSE',158,48)):
             node(key,x,y+offset)
         line(3,48+offset,137,48+offset)
         for x in (44,87):
             line(x,17+offset,x,77+offset)
         line(130,77+offset,140,48+offset);line(140,48+offset,130,17+offset)
-        for index, row in enumerate(extras):
-            from labs import canonical
-            label = {'CALCIUM': 'Ca', 'MG': 'Mg', 'PHOS': 'Phos'}[canonical(row['component'])]
-            text(6, 6+8*(len(extras)-index-1), label+': '+row['value']+' ['+short_date(row['date'])+']', 6.5)
+        for index, (value, size) in enumerate(footer):
+            text(6, 6+8*(len(footer)-index-1), value, size)
     else:
         # Labelled branches for hepatic, coagulation, gases and other results.
         lines = []
@@ -146,6 +163,10 @@ def tree_text_fits(card: dict, width: float) -> bool:
             text = row['component'] + ': ' + row['value'] + (' [' + short_date(row['date']) + ']' if row['date'] else '')
             if styled_width(ascii_text(text), 'Times-Roman', 6.5) > width-12:
                 return False
+    if card['kind'] == 'bmp':
+        if any(styled_width(ascii_text(text), 'Times-Roman', size) > width-12
+               for text, size in bmp_footer_lines(card)):
+            return False
     return True
 
 
@@ -186,6 +207,25 @@ def horizontal_card_markup(card: dict) -> str:
     An ordinary Paragraph wraps naturally, so long edits are not truncated.
     """
     rows = list(card['rows'].values())
+    if card['kind'] == 'toxicology':
+        dated = [row for row in rows if row.get('date')]
+        dates = {short_date(row['date']) for row in dated}
+        shared = len(dates) == 1
+        heading = '<b>Toxicology' + (' [' + escape(next(iter(dates))) + ']' if shared else '') + '</b>'
+        def item(key):
+            row = card['rows'][key]
+            value = ('<b>NOT TESTED</b>' if row['value'] == 'NOT TESTED'
+                     else value_markup(row['value']))
+            rendered = '<b>' + escape(row['component']) + ':</b> ' + value
+            if row.get('date') and not shared:
+                rendered += ' [' + escape(short_date(row['date'])) + ']'
+            return rendered
+        lines = [heading,
+                 ' | '.join(item(key) for key in ('OSMOLALITY', 'OSMOLAL_GAP')),
+                 ' | '.join(item(key) for key in ('ACETAMINOPHEN', 'SALICYLATE', 'ETHANOL'))]
+        if card.get('note'):
+            lines.append('<i>' + escape(card['note']) + '</i>')
+        return '<br/>'.join(lines)
     if card['kind'] == 'aed':
         # Each drug keeps its own source date even when the dates happen to match.
         # Keep the heading and results inline, allowing ordinary column wrapping.
@@ -206,7 +246,13 @@ def horizontal_card_markup(card: dict) -> str:
         if not same_date and row['date']:
             value += ' [' + escape(short_date(row['date'])) + ']'
         values.append(value)
-    return ('<b>' + title + ':</b> ' if title else '') + ' | '.join(values)
+    markup = ('<b>' + title + ':</b> ' if title else '') + ' | '.join(values)
+    if card['kind'] == 'bmp' and card.get('anion_gap'):
+        gap = card['anion_gap']
+        markup += '<br/><b>Anion gap:</b> ' + escape(gap['value'])
+        if gap.get('note'):
+            markup += ' <i>(' + escape(gap['note']) + ')</i>'
+    return markup
 
 
 def laboratory_flowables(data: dict, width: float, font_size: float = 7.2, include_id_panels: bool = False, blood_gas: dict | None = None, cbc: dict | None = None) -> list:
@@ -259,11 +305,14 @@ def laboratory_html(data: dict, include_id_panels: bool = False, blood_gas: dict
                     '" fill="' + (color or '#000000') + '">' + escape(text) + '</tspan>'
                     for text, face, color in styled_runs(value, font))
                 body.append(f'<text x="{x}" y="{height-y}" font-family="Times New Roman,serif" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}">{spans}</text>')
-        pieces.append(f'<svg class="labcard" role="img" aria-label="{escape("Dated laboratory values" if card["kind"] in ("cbc", "bmp") else card["title"], quote=True)}" viewBox="0 0 180 {height}" xmlns="http://www.w3.org/2000/svg">' + ''.join(body) + '</svg>')
+        formula = card.get('anion_gap', {}).get('formula', '')
+        tooltip = '<title>' + escape(formula) + '</title>' if formula else ''
+        pieces.append(f'<svg class="labcard" role="img" aria-label="{escape("Dated laboratory values" if card["kind"] in ("cbc", "bmp") else card["title"], quote=True)}" viewBox="0 0 180 {height}" xmlns="http://www.w3.org/2000/svg">' + tooltip + ''.join(body) + '</svg>')
     pieces.append('</div>')
     for card in cards:
         if card['kind'] not in ('cbc', 'bmp'):
-            pieces.append('<div class="lab-summary">' + horizontal_card_markup(card) + '</div>')
+            tooltip = (' title="' + escape(card['formula'], quote=True) + '"') if card.get('formula') else ''
+            pieces.append('<div class="lab-summary"' + tooltip + '>' + horizontal_card_markup(card) + '</div>')
     for text in printable_source_notes(data['notes']):
         pieces.append('<div class="labnote">Source: ' + escape(text) + '</div>')
     return ''.join(pieces)

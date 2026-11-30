@@ -21,7 +21,7 @@ VARIANTS = (
     ("status_epilepticus", "ACKNSTATUSEPI", "PERTINENT ELECTROENCEPHALOGRAM DATA"),
     ("ct_patient", "ACKNCTPATIENT", "CEREBRAL OXIMETRY MONITORING"),
     ("intubated", "ACKNINTUBATED", "SBS Score:"),
-    ("extubated", "ACKNEXTUBATED", "CAPD:"),
+    ("extubated", "ACKNEXTUBATED", "WAT-1:"),
     ("none", "ACKNNONE", "PHYSICAL EXAMINATION"),
 )
 

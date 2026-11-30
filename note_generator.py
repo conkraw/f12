@@ -20,6 +20,9 @@ from note_cardiovascular import CV_TEMPLATE_FILES, select_cardiovascular_variant
 from note_medications import build_note_medications
 from note_medication_rules import medication_note_candidates
 from note_findings import clinical_note_candidates
+from diagnostic_triggers import ELECTROLYTE_IDS, diagnosis_trigger_records
+from electrolyte_evidence import electrolyte_supported_ids
+from capd import has_current_capd
 from ventilation import mode_rule
 from ventilator_modes import spec
 
@@ -32,7 +35,7 @@ _RULES = (
     ("acute_hypoxemic_noninvasive", "Acute hypoxemic respiratory failure with noninvasive support", "ACKZACUTEHYPOXEMICRESPIRATORYFAILURENONINVASIVE", ""),
     ("acute_liver_failure", "Acute liver failure", "ACKZACUTELIVERFAILURE", r"acute (?:liver|hepatic) failure"),
     ("acute_pain", "Acute pain", "ACKZACUTEPAIN", r"acute pain"),
-    ("acute_poisoning", "Acute poisoning", "ACKZACUTEPOISONING", r"acute poisoning|toxic ingestion|drug overdose"),
+    ("acute_poisoning", "Acute poisoning", "ACKZACUTEPOISONING", ""),
     ("acute_renal_failure", "Acute renal failure or acute kidney injury", "ACKZACUTERENALFAILURE", r"acute (?:renal failure|kidney (?:failure|injury))|AKI"),
     ("adenovirus", "Adenovirus", "ACKZADENOVIRUS", r"adenovirus|adenoviral infection"),
     ("adrenal_insufficiency", "Adrenal insufficiency", "ACKZADRENALINSUFFICIENCY", r"adrenal insufficiency|adrenal crisis"),
@@ -54,6 +57,7 @@ _RULES = (
     ("benzodiazepine_dependence", "Benzodiazepine dependence", "ACKZBENZODIAZEPINEDEPENDENCE", r"benzodiazepine dependence|benzodiazepine withdrawal"),
     ("cardiogenic_shock", "Cardiogenic shock", "ACKZCARDIOGENICSHOCK", r"cardiogenic shock"),
     ("chylous_effusion", "Chylothorax or chylous pleural effusion", "ACKZCHYLOUSEFFUSION", r"chylothorax|(?<!non-)(?<!non )chylous (?:pleural )?effusion|pleural effusion\s*[,(-]\s*chylous"),
+    ("chronic_pseudomonas_colonization", "Chronic Pseudomonas colonization", "ACKZCHRPSEUDOMONASCOLON", r"(?:chronic )?(?:airway )?Pseudomonas(?: aeruginosa)? colonization|(?:chronic )?(?:airway )?colonization (?:with|by) Pseudomonas(?: aeruginosa)?"),
     ("central_diabetes_insipidus", "Central diabetes insipidus", "ACKZCENTRALDIABETESINSIPIDUS", r"central diabetes insipidus|central DI"),
     ("coagulopathy", "Coagulopathy", "ACKZCOAGULOPATHY", r"coagulopathy"),
     ("constipation", "Constipation", "ACKZCONSTIPATION", r"constipation"),
@@ -87,9 +91,11 @@ _RULES = (
     ("influenza", "Influenza", "ACKZINFLUENZA", r"influenza(?: [AB])?"),
     ("insomnia", "Insomnia", "ACKZINSOMNIA", r"insomnia"),
     ("lymphopenia", "Lymphopenia", "ACKZLYMPHOPENIA", r"lymphopenia|lymphocytopenia"),
+    ("metabolic_acidosis", "Metabolic acidosis", "", r"metabolic acidosis"),
     ("metabolic_acidosis_respiratory_distress", "Metabolic acidosis due to respiratory distress", "ACKZMETABOLICACIDOSISRESPIRATORYDISTRESS", r"metabolic acidosis (?:due to|from|secondary to|in the setting of) (?:decreased perfusion (?:from|due to) )?respiratory distress"),
     ("metabolic_acidosis_shock", "Metabolic acidosis due to shock", "ACKZMETABOLICACIDOSISSHOCK", r"metabolic acidosis (?:due to|from|secondary to|in the setting of) (?:\w+ )?shock"),
     ("metachromatic_leukodystrophy", "Metachromatic leukodystrophy", "ACKZMETACHROMATICLEUKODYSTROPHY", r"metachromatic[- ]leu[ck]odystrophy|MLD"),
+    ("nat", "Nonaccidental trauma or child abuse", "ACKZNAT", ""),
     ("neurogenic_shock", "Neurogenic shock", "ACKZNEUROGENICSHOCK", r"neurogenic shock"),
     ("neutropenia", "Neutropenia", "ACKZNEUTROPENIA", r"(?<!febrile )neutropenia"),
     ("opioid_dependence", "Opioid dependence", "ACKZOPIOIDDEPENDENCE", r"opioid dependence|opioid withdrawal"),
@@ -113,8 +119,9 @@ _RULES = (
     ("stress_hyperglycemia", "Stress hyperglycemia", "ACKZSTRESSHYPERGLYCEMIA", r"stress[- ](?:induced )?hyperglyc(?:ae|e)mia"),
     ("supraventricular_tachycardia", "Supraventricular tachycardia", "ACKZSUPRAVENTRICULARTACHYCARDIA", r"supraventricular tachycardia|SVT"),
     ("siadh", "Syndrome of inappropriate ADH secretion", "ACKZSYNDROMEOFINAPPROPRIATEADHSECRETION", r"syndrome of inappropriate (?:ADH|antidiuretic hormone) secretion|SIADH"),
-    ("tbi", "Traumatic brain injury", "ACKZTBI", r"traumatic brain injury|TBI"),
+    ("tbi", "Brain hemorrhage or traumatic brain injury", "ACKZTBI", ""),
     ("thrombocytopenia", "Thrombocytopenia", "ACKZTHROMBOCYTOPENIA", r"thrombocytopenia"),
+    ("toxidrome", "Toxidrome or overdose", "ACKZTOXIDROME", ""),
     ("tracheobronchomalacia", "Tracheobronchomalacia", "ACKZTRACHEOBRONCHOMALACIA", r"tracheobronchomalacia|tracheomalacia|bronchomalacia"),
     ("tracheostomy", "Tracheostomy", "ACKZTRACHEOSTOMY", r"tracheostomy(?: dependence| status)?|trach dependence"),
     ("transaminitis", "Transaminitis", "ACKZTRANSAMINITIS", r"transaminitis"),
@@ -134,8 +141,8 @@ _PLAN_GROUPS = (
     ("Neurologic", (
         "agitation_intubated", "agitation_nonintubated", "acute_pain",
         "opioid_dependence", "benzodiazepine_dependence", "delirium", "insomnia",
-        "seizure_risk", "status_epilepticus", "encephalopathy", "tbi", "metachromatic_leukodystrophy",
-        "acute_poisoning", "central_diabetes_insipidus", "siadh",
+        "seizure_risk", "status_epilepticus", "encephalopathy", "tbi", "nat", "metachromatic_leukodystrophy",
+        "toxidrome", "acute_poisoning", "central_diabetes_insipidus", "siadh",
         "exposure_keratopathy", "pressure_injury_risk",
         "prematurity", "trisomy13", "trisomy18", "trisomy21",
     )),
@@ -155,7 +162,7 @@ _PLAN_GROUPS = (
     )),
     ("FEN / GI", (
         "malnutrition_risk", "hypoalbuminemia", "refeeding_risk", "dysphagia", "gastric_ulcer_risk",
-        "constipation", "upper_gi_bleeding", "acute_renal_failure",
+        "constipation", "upper_gi_bleeding", "acute_renal_failure", "metabolic_acidosis",
         "acute_liver_failure", "transaminitis", "rhabdomyolysis",
         "hyperkalemia", "hypokalemia", "hypernatremia", "hyponatremia",
         "hypocalcemia", "hypomagnesemia", "hypophosphatemia", "hypoglycemia",
@@ -167,7 +174,7 @@ _PLAN_GROUPS = (
         "deep_vein_thrombosis", "dvt_risk", "central_line_occlusion_risk",
     )),
     ("Infectious Disease", (
-        "sepsis", "septic_shock", "bacterial_pneumonia", "bacterial_meningitis",
+        "sepsis", "septic_shock", "bacterial_pneumonia", "bacterial_meningitis", "chronic_pseudomonas_colonization",
         "febrile_neutropenia", "fungal_infection_risk", "pneumocystis_risk",
         "varicella_risk", "herpes_simplex_encephalitis", "adenovirus", "covid19",
         "influenza", "parainfluenza", "rhinovirus", "rsv",
@@ -182,7 +189,8 @@ _PLAN_SYSTEM = {key: system for system, keys in _PLAN_GROUPS for key in keys}
 
 PHRASE_CATALOG = tuple(
     {"id": key, "label": label, "phrase": phrase, "verified": bool(phrase),
-     "system": _PLAN_SYSTEM[key]}
+     "system": _PLAN_SYSTEM[key],
+     "inline_plan": "METABOLIC ACIDOSIS" if key == "metabolic_acidosis" else ""}
     for key, label, phrase, _ in sorted(_RULES, key=lambda row: _PLAN_POSITION[row[0]])
 )
 
@@ -451,6 +459,12 @@ def _suggestions(sheet: dict, medications: dict, catalog: list[dict], settings: 
     assertions: dict[str, set[str]] = {}
     warnings: list[str] = []
     support = _current_support(sheet)
+    medication_candidates = medication_note_candidates(medications, support=support, catalog=catalog)
+    findings = clinical_note_candidates(sheet, settings=settings, medications=medications)
+    corroborated_electrolytes = electrolyte_supported_ids(
+        sheet, medications, medication_candidates=medication_candidates,
+        finding_candidates=findings["candidates"],
+    )
 
     def record(key: str, state: str, reason: str, *, include: bool = True) -> None:
         assertions.setdefault(key, set()).add(state)
@@ -458,6 +472,8 @@ def _suggestions(sheet: dict, medications: dict, catalog: list[dict], settings: 
             add(key, reason, selected=include)
 
     def add(key: str, reason: str, selected: bool = True) -> None:
+        if key in ELECTROLYTE_IDS and key not in corroborated_electrolytes:
+            return
         states = assertions.get(key, set())
         if states and states <= {"negative", "history", "risk"}:
             return
@@ -466,7 +482,11 @@ def _suggestions(sheet: dict, medications: dict, catalog: list[dict], settings: 
         item = found[key]
         if reason not in item["reasons"]:
             item["reasons"].append(reason)
-        item["selected"] = bool((item["selected"] or selected) and item["phrase"])
+        item["selected"] = bool((item["selected"] or selected) and (item["phrase"] or item.get("inline_plan")))
+
+    for trigger in diagnosis_trigger_records(sheet, settings):
+        reason = ("Uncertain diagnosis in handoff: " if trigger["state"] == "uncertain" else "Documented diagnosis: ") + trigger["line"]
+        record(trigger["id"], trigger["state"], reason)
 
     for line in _diagnosis_lines(sheet, settings):
         for key, pattern in _PATTERNS.items():
@@ -550,10 +570,9 @@ def _suggestions(sheet: dict, medications: dict, catalog: list[dict], settings: 
     if isinstance(ecls, dict) and ecls.get("mode") in ("VA", "VV"):
         add("ecls_status", "Current handoff ECLS settings document " + ecls["mode"] + " support.", selected=True)
 
-    for candidate in medication_note_candidates(medications, support=support, catalog=catalog):
+    for candidate in medication_candidates:
         if candidate["id"] in by_id:
             add(candidate["id"], candidate["reason"])
-    findings = clinical_note_candidates(sheet, settings=settings, medications=medications)
     for candidate in findings["candidates"]:
         if candidate["id"] in by_id:
             add(candidate["id"], candidate["reason"])
@@ -563,9 +582,16 @@ def _suggestions(sheet: dict, medications: dict, catalog: list[dict], settings: 
     # Other suggestions are included for editing, without a confirmation step.
     for key, item in found.items():
         states = assertions.get(key, set())
-        if states & {"negative", "history"}:
+        historical_only = "history" in states and not (
+            key in {"toxidrome", "nat", "tbi"} and states & {"positive", "uncertain"})
+        if "negative" in states or historical_only:
             item["selected"] = False
             item["reasons"].append("The diagnosis text also contains a negative or historical qualifier. Resolve this before selecting it.")
+    if "metabolic_acidosis" in found and any(
+        found.get(key, {}).get("selected") for key in
+        ("metabolic_acidosis_shock", "metabolic_acidosis_respiratory_distress")
+    ):
+        found["metabolic_acidosis"]["selected"] = False
     return [found[row["id"]] for row in catalog if row["id"] in found], warnings
 
 
@@ -638,8 +664,9 @@ PLAN
 def _selected_plan_tokens(suggestions: list[dict], phrase_style: str) -> list[str]:
     phrases = []
     for row in suggestions:
-        if row["selected"] and row["phrase"]:
-            token = ("@" + row["phrase"] + "@") if phrase_style == "at" else ("." + row["phrase"])
+        if row["selected"] and (row["phrase"] or row.get("inline_plan")):
+            phrase = row["phrase"].upper()
+            token = (("@" + phrase + "@") if phrase_style == "at" else ("." + phrase)) if phrase else row["inline_plan"]
             if token not in phrases:
                 phrases.append(token)
     return phrases
@@ -675,10 +702,21 @@ def _template_section_rows(template_path) -> list[list[str]]:
 
 
 def _template_section_text(template_path, medication_lines: str, section_name: str,
-                           *, pacemaker_template=None) -> str:
+                           *, pacemaker_template=None,
+                           neurobehavioral_monitoring: bool | None = None) -> str:
     """Use the same supplied section table as Word for the plain-text preview."""
     try:
         row_lines = _template_section_rows(template_path)
+        if neurobehavioral_monitoring is not None:
+            capd_rows = [lines for lines in row_lines if any(re.fullmatch(r"CAPD\s*:", line.strip(), re.I) for line in lines)]
+            row_lines = [lines for lines in row_lines if lines not in capd_rows]
+            if neurobehavioral_monitoring:
+                if not capd_rows:
+                    capd_rows = [lines for lines in _template_section_rows(NEURO_TEMPLATE_FILES["intubated"])
+                                 if any(re.fullmatch(r"CAPD\s*:", line.strip(), re.I) for line in lines)]
+                heading = next(index for index, lines in enumerate(row_lines)
+                               if [line.strip() for line in lines if line.strip()] == ["MEDICATIONS"])
+                row_lines[heading:heading] = [["Neurobehavioral Monitoring"]] + capd_rows
         medication_headers = [index for index, lines in enumerate(row_lines)
                               if [line.strip() for line in lines if line.strip()] == ["MEDICATIONS"]]
         if len(medication_headers) != 1:
@@ -700,7 +738,7 @@ def _template_section_text(template_path, medication_lines: str, section_name: s
             medication_index += 2
         row_lines[medication_index] = medication_lines.splitlines()
         return "\n".join(line for lines in row_lines for line in lines if line.strip())
-    except (OSError, BadZipFile, ET.ParseError, KeyError, ValueError):
+    except (OSError, BadZipFile, ET.ParseError, KeyError, ValueError, StopIteration):
         raise ValueError(f"The {section_name} template could not be read. Restore the supplied template files and generate the note again.") from None
 
 
@@ -708,7 +746,8 @@ def _render_note(medications: dict, suggestions: list[dict], phrase_style: str,
                  note_type: str = "progress", fengi_variant: str | None = None,
                  neuro_variant: str | None = None, respiratory_variant: str | None = None,
                  cardiovascular_variant: str | None = None,
-                 cardiovascular_include_pacemaker: bool = False) -> str:
+                 cardiovascular_include_pacemaker: bool = False,
+                 include_capd: bool = False) -> str:
     phrases = _selected_plan_tokens(suggestions, phrase_style)
     if note_type == "attestation":
         return _ATTESTATION_TEMPLATE + ("\n".join(phrases) + "\n" if phrases else "")
@@ -722,7 +761,8 @@ def _render_note(medications: dict, suggestions: list[dict], phrase_style: str,
     for section, token in _SYSTEM_ANCHORS:
         meds = _medication_lines(sections.get(section))
         if section == "Neurologic" and neuro_variant is not None:
-            blocks.append(_template_section_text(NEURO_TEMPLATE_FILES[neuro_variant], meds, "neurologic"))
+            blocks.append(_template_section_text(NEURO_TEMPLATE_FILES[neuro_variant], meds, "neurologic",
+                                                neurobehavioral_monitoring=include_capd))
             continue
         if section == "Respiratory" and respiratory_variant is not None:
             blocks.append(_template_section_text(RESP_TEMPLATE_FILES[respiratory_variant], meds, "respiratory"))
@@ -781,7 +821,8 @@ def generate_note(
 
     ``selected_ids=None`` includes the suggested plans automatically. An explicit collection
     replaces those defaults and can add any catalog entry. Missing phrase names
-    remain omitted, even when selected. ``note_type`` chooses the progress or
+    remain omitted, except the explicit generic metabolic-acidosis text fallback.
+    ``note_type`` chooses the progress or
     attestation template. Attestation text never contains medication lists,
     although medications still provide reviewable plan suggestions internally.
     Inputs are never mutated.
@@ -820,19 +861,23 @@ def generate_note(
                 present[row["id"]] = dict(row, reasons=["Added during note review."], selected=False)
         suggestions = [present[row["id"]] for row in catalog if row["id"] in present]
         for row in suggestions:
-            row["selected"] = bool(row["id"] in chosen and row["phrase"])
-        if any(row["id"] in chosen and not row["phrase"] for row in suggestions):
+            row["selected"] = bool(row["id"] in chosen and (row["phrase"] or row.get("inline_plan")))
+        if any(row["id"] in chosen and not (row["phrase"] or row.get("inline_plan")) for row in suggestions):
             warning = "A selected diagnosis has no configured phrase name and was omitted from the plan."
             if warning not in warnings:
                 warnings.append(warning)
+    if any(row["id"] == "metabolic_acidosis" and row["selected"] and not row["phrase"] for row in suggestions):
+        warnings.append("Enter the exact general metabolic acidosis SmartPhrase in Note settings. Until then, the plan contains an editable METABOLIC ACIDOSIS line.")
+    include_capd = note_type == "progress" and has_current_capd(sheet)
     return {
         "text": _render_note(medications, suggestions, phrase_style, note_type, fengi["variant"], neuro["variant"],
-                             respiratory["variant"], cardiovascular["variant"], cardiovascular["include_pacemaker"]),
+                             respiratory["variant"], cardiovascular["variant"], cardiovascular["include_pacemaker"], include_capd),
         "suggestions": suggestions, "warnings": warnings, "medications": medications,
         "note_type": note_type, "phrase_style": phrase_style,
         "fengi_variant": fengi["variant"],
         "neuro_variant": neuro["variant"], "neuro_phrase": neuro["phrase"],
         "neuro_label": neuro["label"], "neuro_reason": neuro["reason"],
+        "neurobehavioral_monitoring": include_capd,
         "respiratory_variant": respiratory["variant"], "respiratory_phrase": respiratory["phrase"],
         "respiratory_label": respiratory["label"], "respiratory_reason": respiratory["reason"],
         "cardiovascular_variant": cardiovascular["variant"], "cardiovascular_phrase": cardiovascular["phrase"],

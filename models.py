@@ -512,6 +512,8 @@ def apply_medications(sheet: dict, rows: list[dict]) -> dict:
 def fields_with_medications(sheet: dict, include_lab_text: bool = True) -> dict[str, str]:
     validate_sheet(sheet)
     result = dict(sheet["fields"])
+    from electrolyte_evidence import filtered_electrolyte_diagnoses
+    result["Diagnoses"] = filtered_electrolyte_diagnoses(sheet, result["Diagnoses"])
     for row in sheet["medications"]:
         if not visible(row):
             continue
@@ -640,7 +642,22 @@ def automatic_vitals(sheet: dict) -> dict[str, str]:
     # A target in the old E section is not an observed, timestamped SBS.
     unrelated_vitals = [r for r in sheet["vitals"]
         if not re.search(r"\bSBS\b|target arousal", r["label"], re.I)]
-    result = text_by_system(neuro_rows(neuro) + unrelated_vitals)
+    rows = neuro_rows(neuro)
+    sedation_rows = [row for row in rows if re.match(r"^(?:SBS|RASS|WAT(?:[- ]?1)?)\b", row["label"], re.I)]
+    behavior_rows = [row for row in rows if row["label"] == "CAPD"]
+    other_rows = [row for row in rows if row not in sedation_rows and row not in behavior_rows]
+    result = text_by_system(other_rows + unrelated_vitals)
+    groups = []
+    sedation_text = text_by_system(sedation_rows).get("Neurologic", "")
+    if sedation_text:
+        groups.append("Sedation Monitoring\n" + sedation_text)
+    behavior_text = text_by_system(behavior_rows).get("Neurologic", "")
+    if behavior_text:
+        groups.append("Neurobehavioral Monitoring\n" + behavior_text)
+    if result.get("Neurologic"):
+        groups.append(result["Neurologic"])
+    if groups:
+        result["Neurologic"] = "\n------\n".join(groups)
     lumbar = lumbar_drain_text(sheet)
     if lumbar:
         lines = result.get("Neurologic", "").splitlines()

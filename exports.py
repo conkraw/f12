@@ -272,6 +272,8 @@ def _queue_height(queue, width: float) -> float:
 
 def _clinical_markup(text: str) -> str:
     value = escape(_pdf_text(text))
+    if text == "NOT TESTED":
+        return "NOT&#160;TESTED"
     # Keep short score/value pairs together at a line boundary. This changes
     # layout only, never the underlying score or stored text.
     if "Pacemaker:" in text:

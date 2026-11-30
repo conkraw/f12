@@ -187,7 +187,8 @@ def test_exact_template_tokens_and_medications_stay_in_their_main_sections():
 
 
 def test_known_positive_diagnoses_use_exact_phrase_names_once():
-    result = generate_note(sheet_with(diagnoses="1. Sepsis\n2. Anemia\n3. Hypokalemia\n4. Sepsis\n5. Pulmonary hypertension"))
+    result = generate_note(sheet_with(order("Potassium chloride", "10 mEq", section="FEN / GI"),
+                                      diagnoses="1. Sepsis\n2. Anemia\n3. Hypokalemia\n4. Sepsis\n5. Pulmonary hypertension"))
     rows = indexed(result)
     assert {key for key, value in rows.items() if value["selected"]} == {"sepsis", "anemia", "hypokalemia", "pulmonary_hypertension"}
     assert result["text"].count("@ACKZSEPSIS@") == 1
@@ -408,7 +409,8 @@ def test_alternate_diagnoses_destination_is_supported_without_scanning_all_notes
 
 def test_catalog_is_independent_and_invalid_names_cannot_insert_arbitrary_note_text():
     catalog = get_phrase_catalog()
-    assert sum(row["verified"] for row in catalog) == 96
+    assert sum(row["verified"] for row in catalog) == 99
+    assert next(row for row in catalog if row["id"] == "metabolic_acidosis")["verified"] is False
     assert len({row["id"] for row in catalog}) == len(catalog)
     original_phrase = catalog[0]["phrase"]
     catalog[0]["phrase"] = "MUTATED"

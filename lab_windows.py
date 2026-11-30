@@ -238,6 +238,8 @@ def laboratory_data(sheet: dict, as_of: datetime | None = None) -> dict:
     """Filter system-specific G rows without changing stored laboratory data."""
     from aed_levels import aed_component, aed_lab_rows
     from lysis_labs import lysis_component
+    from diagnostic_triggers import toxidrome_evidence
+    from lab_calculations import toxicology_card, toxicology_component
     now = clock(as_of)
     data = deepcopy(sheet['labs'])
     aed_fallback = {row['id']: row for row in aed_lab_rows(sheet, now)}
@@ -276,6 +278,20 @@ def laboratory_data(sheet: dict, as_of: datetime | None = None) -> dict:
             row['panel'] = 'CK (last 24h)'
         out.append(row)
     data['rows'] = out
+    # Derived cards belong only to this display copy, never the saved schema.
+    # Exclude future results from calculations while preserving the existing
+    # source-faithful lower-lab display and its editing behavior.
+    calculation_rows = [row for row in data['rows']
+                        if row.get('include', True) and eligible_time(row, now)]
+    allowed = 'g' not in sheet.get('import_warnings', {})
+    data['_calculation_rows'] = calculation_rows
+    data['_calculations_allowed'] = allowed
+    data['_toxicology_card'] = toxicology_card(
+        sheet, calculation_rows, bool(toxidrome_evidence(sheet)), allowed)
+    if not data['_toxicology_card']:
+        for row in data['rows']:
+            if toxicology_component(row['component']):
+                row['panel'] = 'Other labs'
     return data
 
 

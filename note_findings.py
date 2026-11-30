@@ -30,6 +30,7 @@ _LOW_RULES = {
     "PHOS": ("hypophosphatemia", "Phosphorus"),
     "ALBUMIN": ("hypoalbuminemia", "Albumin"),
     "CALCIUM": ("hypocalcemia", "Calcium"),
+    "CO2": ("metabolic_acidosis", "Serum CO2"),
     "GLUCOSE": ("hypoglycemia", "Glucose"),
     "ANC": ("neutropenia", "Absolute neutrophil count"),
     "ALC": ("lymphopenia", "Absolute lymphocyte count"),
@@ -169,9 +170,6 @@ def _add_labs(sheet: dict, now: datetime, add, warn) -> None:
     fibrinogen = latest.get("FIB")
     if _valid_result(fibrinogen) and LOW.search(fibrinogen["value"]):
         add("coagulopathy", _lab_reason(fibrinogen, "Fibrinogen", "source marked low") + " Confirm the coagulation disorder before using this plan.")
-    co2 = latest.get("CO2")
-    if _valid_result(co2) and LOW.search(co2["value"]):
-        warn("Low serum CO2 alone does not identify the cause of an acid-base disorder. The supplied acidosis phrases require a documented cause and were not selected from this result alone.")
     # The catalog only contains stress hyperglycemia, acute renal failure and
     # acute liver failure. Isolated glucose/creatinine/bilirubin flags do not
     # establish those specific causes or acuity, so no such rule is invented.

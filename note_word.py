@@ -221,9 +221,57 @@ def _load_fengi_source(variant: str, progress: ZipFile) -> bytes:
                                 heading=_FENGI_HEADING, description="age-specific FEN/GI")
 
 
-def _load_neuro_source(variant: str, progress: ZipFile) -> bytes:
-    return _load_section_source(variant, progress, template_files=NEURO_TEMPLATE_FILES,
-                                heading=_NEURO_HEADING, description="neurologic")
+def _neurobehavioral_source(source: bytes, include_capd: bool, donor_source: bytes | None = None) -> bytes:
+    """Move only the CAPD row into its own section, preserving its Epic link."""
+    table = _table(_parse_xml(source), _NEURO_HEADING)
+    rows = [node for node in table.children if node.name == _W + "tr"]
+    capd_rows = [row for row in rows if _text(row).strip().startswith("CAPD:")]
+    old_headings = [row for row in rows if _text(row).strip().casefold() == "neurobehavioral monitoring"]
+    if len(capd_rows) > 1 or len(old_headings) > 1:
+        raise NoteWordError("The neurologic Word template contains repeated CAPD sections.")
+    edits = [(row.start, row.end, b"") for row in capd_rows + old_headings]
+    if not include_capd:
+        return _apply_edits(source, edits)
+    if capd_rows:
+        row = capd_rows[0]
+        capd_content = source[row.start:row.end]
+    elif donor_source is not None:
+        donor = _table(_parse_xml(donor_source), _NEURO_HEADING)
+        candidates = [row for row in donor.children
+                      if row.name == _W + "tr" and _text(row).strip().startswith("CAPD:")]
+        if len(candidates) != 1:
+            raise NoteWordError("The neurologic Word template is missing its CAPD row.")
+        row = candidates[0]
+        capd_content = donor_source[row.start:row.end]
+        capd_content = re.sub(rb'\s+w14:(?:paraId|textId)="[^"]*"', b"", capd_content)
+    else:
+        raise NoteWordError("The neurologic Word template is missing its CAPD row.")
+    medication_heading, _ = _medication_rows(table)
+    heading = next((row for row in rows if _text(row).strip() == "SEDATION MONITORING"), medication_heading)
+    heading_content = source[heading.start:heading.end]
+    text_nodes = list(_nodes(heading, "t"))
+    if not text_nodes:
+        raise NoteWordError("The neurologic Word template is missing a section heading.")
+    heading_content = _apply_edits(heading_content, [
+        (node.open_end - heading.start, node.close_start - heading.start,
+         b"Neurobehavioral Monitoring" if index == 0 else b"")
+        for index, node in enumerate(text_nodes)
+    ])
+    heading_content = re.sub(rb'\s+w14:(?:paraId|textId)="[^"]*"', b"", heading_content)
+    edits.append((medication_heading.start, medication_heading.start, heading_content + capd_content))
+    return _apply_edits(source, edits)
+
+
+def _load_neuro_source(variant: str, progress: ZipFile, *, include_capd: bool | None = None) -> bytes:
+    source = _load_section_source(variant, progress, template_files=NEURO_TEMPLATE_FILES,
+                                  heading=_NEURO_HEADING, description="neurologic")
+    if include_capd is None:
+        return source
+    donor = None
+    if include_capd and variant == "none":
+        donor = _load_section_source("intubated", progress, template_files=NEURO_TEMPLATE_FILES,
+                                    heading=_NEURO_HEADING, description="neurologic")
+    return _neurobehavioral_source(source, include_capd, donor)
 
 
 def _load_respiratory_source(variant: str, progress: ZipFile) -> bytes:
@@ -391,7 +439,10 @@ def _table_heading_edits(table: _Node, source: bytes) -> list[tuple[int, int, by
         if len(cells) != 1:
             continue
         paragraphs = [node for node in _nodes(cells[0], "p") if _text(node).strip()]
-        if len(paragraphs) != 1 or not _TABLE_HEADING_TEXT.fullmatch(_text(paragraphs[0]).strip()):
+        if len(paragraphs) != 1:
+            continue
+        heading_text = _text(paragraphs[0]).strip()
+        if not (_TABLE_HEADING_TEXT.fullmatch(heading_text) or heading_text == "Neurobehavioral Monitoring"):
             continue
         edits.extend(_keep_with_next_edits(paragraphs[0], source))
     return edits
@@ -515,7 +566,8 @@ def _plan_tokens(result: dict) -> list[str]:
         raise NoteWordError("The selected note plan phrases are invalid.")
     tokens = []
     for token in supplied:
-        if not isinstance(token, str) or not re.fullmatch(r"(?:@[A-Z][A-Z0-9_]{0,119}@|\.[A-Z][A-Z0-9_]{0,119})", token):
+        if not isinstance(token, str) or (token != "METABOLIC ACIDOSIS" and not re.fullmatch(
+                r"(?:@[A-Z][A-Z0-9_]{0,119}@|\.[A-Z][A-Z0-9_]{0,119})", token)):
             raise NoteWordError("A selected plan item is not a valid Epic phrase token.")
         if token not in tokens:
             tokens.append(token)
@@ -611,7 +663,8 @@ def render_note_docx(result: dict, *, note_type: str = "progress") -> bytes:
             if note_type == "progress" and result.get("fengi_variant") is not None:
                 fengi_source = _load_fengi_source(result["fengi_variant"], original)
             if note_type == "progress" and result.get("neuro_variant") is not None:
-                neuro_source = _load_neuro_source(result["neuro_variant"], original)
+                neuro_source = _load_neuro_source(result["neuro_variant"], original,
+                                                  include_capd=result.get("neurobehavioral_monitoring"))
             if note_type == "progress" and result.get("respiratory_variant") is not None:
                 respiratory_source = _load_respiratory_source(result["respiratory_variant"], original)
             if note_type == "progress" and result.get("cardiovascular_variant") is not None:

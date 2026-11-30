@@ -50,6 +50,18 @@ def capd_display_row(rows: list[dict]) -> dict:
         value += " (H)"
     return {"label": "CAPD", "value": value, "section": "Neurologic", "include": True}
 
+
+def has_current_capd(sheet: dict) -> bool:
+    """Whether an included recorded CAPD total is available, including zero."""
+    if not isinstance(sheet, dict) or "y" in (sheet.get("import_warnings") or {}):
+        return False
+    rows = (sheet.get("neuro_vitals") or {}).get("y", [])
+    try:
+        validate_capd_rows(rows)
+    except (ValueError, TypeError, KeyError):
+        return False
+    return bool(rows and rows[0]["include"])
+
 def parse_capd(block: str) -> CapdResult:
     out = CapdResult()
     totals = []

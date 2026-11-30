@@ -64,15 +64,15 @@ def test_full_import_places_six_hyphens_and_lumbar_status_after_wat_in_every_exp
     sheet = imported(lumbar_source())
     before = deepcopy(sheet)
     neuro = fields_with_medications(sheet)["Neurologic"]
-    assert "WAT-1 total score (0-12): 2\n------\nLumbar Drain: Clamped\nICP" in neuro
+    assert "WAT-1 total score (0-12): 2\n------\nLumbar Drain: Clamped" in neuro
 
     text = render(sheet)
 
     assert text.count("Lumbar Drain: Clamped") == 1
-    neuro_output = text[text.index("CAPD: 4"):text.index(MEDICINE)]
-    assert len(re.findall(r"(?m)^------$", neuro_output)) == 1
+    neuro_output = text[text.index("Sedation Monitoring"):text.index(MEDICINE)]
+    assert len(re.findall(r"(?m)^------$", neuro_output)) == 3
     assert "------\nLumbar Drain: Clamped" in neuro_output
-    assert text.index("CAPD: 4") < text.index("WAT-1") < text.index("------")
+    assert text.index("WAT-1") < text.index("Lumbar Drain: Clamped") < text.index("Neurobehavioral Monitoring") < text.index("CAPD: 4")
     assert text.index("------") < text.index("Lumbar Drain: Clamped") < text.index("ICP Mean")
     assert text.index("ICP Mean") < text.index("CPP:") < text.index("EVD: Open to drain") < text.index(MEDICINE)
     assert "Lumbar" not in devices_text(sheet)
@@ -81,7 +81,7 @@ def test_full_import_places_six_hyphens_and_lumbar_status_after_wat_in_every_exp
 
 
 @pytest.mark.parametrize("wat", [None, "", "excluded"], ids=["absent", "blank", "excluded"])
-def test_no_displayed_wat_uses_capd_position_without_inventing_a_score(wat):
+def test_no_displayed_wat_shows_drain_without_inventing_a_score(wat):
     source = block("v", "Intracranial Pressure Monitor:\n" + LUMBAR)
     source += "\n" + block("m", "ICP Trends:\nICP Mean (mmHg): 7 mmHg\nCPP: 61 mmHg")
     if wat is not None:
@@ -91,17 +91,17 @@ def test_no_displayed_wat_uses_capd_position_without_inventing_a_score(wat):
     if wat == "excluded":
         sheet["neuro_vitals"]["l"][0]["include"] = False
 
-    neuro = automatic_vitals(sheet)["Neurologic"]
+    neuro = automatic_vitals(sheet).get('Neurologic', '')
 
-    assert neuro.startswith("CAPD: None\n------\nLumbar Drain: Clamped\nICP Mean")
+    assert neuro.startswith("Lumbar Drain: Clamped\nICP Mean")
     assert "WAT" not in neuro
-    assert len(re.findall(r"(?m)^------$", neuro)) == 1
+    assert len(re.findall(r"(?m)^------$", neuro)) == 0
 
 
 def test_lumbar_follows_last_reported_wat_line():
     sheet = imported(lumbar_source("WAT-1 total score (0-12): 2\nWAT Score: 3"))
 
-    neuro = automatic_vitals(sheet)["Neurologic"]
+    neuro = automatic_vitals(sheet).get('Neurologic', '')
 
     assert "WAT Score: 3\n------\nLumbar Drain: Clamped" in neuro
     assert neuro.rindex("WAT") < neuro.index("------") < neuro.index("ICP Mean")
@@ -127,7 +127,7 @@ def test_saved_lumbar_status_survives_encrypted_reload_without_schema_change(leg
     saved = restored["rooms"]["P4102"]
     assert lumbar_drain_text(saved) == "Lumbar Drain: Clamped"
     assert "Lumbar" not in devices_text(saved)
-    assert automatic_vitals(saved)["Neurologic"] == "CAPD: None\n------\nLumbar Drain: Clamped"
+    assert automatic_vitals(saved).get('Neurologic', '') == "Lumbar Drain: Clamped"
     assert "Lumbar Drain: Clamped" in pdf_text(saved)
 
 
@@ -156,7 +156,7 @@ def test_device_status_and_include_edits_update_lumbar_display_and_saved_record(
     app.save_room(None)
     saved = ss["vault"]["rooms"]["P4102"]
     assert not lumbar_drain_text(saved)
-    assert automatic_vitals(saved)["Neurologic"] == "CAPD: None"
+    assert automatic_vitals(saved).get('Neurologic', '') == ""
     assert "Lumbar" not in handoff_text(saved)
     assert saved["neuro_devices"]["rows"][0]["status"] == "Clamped after review"
 
@@ -177,8 +177,8 @@ def test_empty_removed_or_absent_v_clears_previous_lumbar_status(body):
     assert not result.errors
     assert result.sheet["neuro_devices"] is None
     assert not lumbar_drain_text(result.sheet)
-    neuro = automatic_vitals(result.sheet)["Neurologic"]
-    assert "Lumbar" not in neuro and "------" not in neuro
+    neuro = automatic_vitals(result.sheet).get('Neurologic', '')
+    assert "Lumbar" not in neuro and "Neurobehavioral Monitoring" in neuro
     assert "WAT-1" in neuro and "ICP Mean" in neuro
     assert lumbar_drain_text(old) == "Lumbar Drain: Clamped"
 
@@ -195,7 +195,7 @@ def test_failed_v_hides_retained_lumbar_in_all_exports_and_after_reload():
     vault = save_sheet_in(new_vault(), result.sheet)
     key = generate_key()
     saved = open_vault(seal_vault(vault, key), key)["rooms"]["P4102"]
-    assert "------" not in automatic_vitals(saved)["Neurologic"]
+    assert "Lumbar" not in automatic_vitals(saved).get('Neurologic', '')
     for text in (handoff_text(saved), without_style_tags(handoff_html(saved)), pdf_text(saved)):
         assert "Lumbar" not in text
         assert "WAT-1" in text and "ICP Mean" in text
@@ -222,7 +222,7 @@ def test_whole_paste_replacement_without_v_cannot_restore_old_lumbar_from_widget
     assert saved["neuro_devices"] is None
     assert "OLD_LUMBAR_WIDGET" not in json.dumps(saved)
     assert "Lumbar" not in handoff_text(saved)
-    assert "------" not in automatic_vitals(saved)["Neurologic"]
+    assert "------" not in automatic_vitals(saved).get('Neurologic', '')
 
 
 def test_evd_icp_and_other_drains_are_not_relabelled_lumbar():
@@ -235,7 +235,7 @@ def test_evd_icp_and_other_drains_are_not_relabelled_lumbar():
     assert "Intraparenchymal ICP monitor" in devices_text(sheet)
     assert "Drain Right surgical site | Suction" in devices_text(sheet)
     assert "Lumbar" not in handoff_text(sheet)
-    assert "------" not in automatic_vitals(sheet)["Neurologic"]
+    assert "------" not in automatic_vitals(sheet).get('Neurologic', '')
 
 
 @pytest.mark.parametrize("body", ["Lumbar puncture culture collected",
@@ -245,7 +245,7 @@ def test_lumbar_puncture_or_culture_mentions_do_not_create_a_lumbar_drain(body):
 
     assert not lumbar_drain_text(sheet)
     assert "Lumbar Drain:" not in handoff_text(sheet)
-    assert automatic_vitals(sheet)["Neurologic"] == "CAPD: None"
+    assert automatic_vitals(sheet).get('Neurologic', '') == ""
 
 
 def test_lumbar_only_handoff_remains_available_to_print_all():

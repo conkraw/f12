@@ -17,10 +17,12 @@ SELECTION_KEY = PREFIX + "selected"
 ADDITIONAL_KEY = PREFIX + "additional"
 STYLE_KEY = PREFIX + "style"
 INVASIVE_KEY = PREFIX + "invasive_phrase"
+ACIDOSIS_KEY = PREFIX + "metabolic_acidosis_phrase"
 ROOM_KEY = PREFIX + "room"
 TYPE_KEY = PREFIX + "type"
 REVOKE_KEY = PREFIX + "revocation"
 MAX_NOTE_LENGTH = 200_000
+NOTE_FORMAT_VERSION = "6.121"
 NOTE_TYPES = {"progress": "Progress note", "attestation": "Attending attestation"}
 WORD_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 DEFAULT_INVASIVE_PHRASE = "ACKZACUTEHYPOXEMICRESPIRATORYFAILUREINVASIVE"
@@ -41,7 +43,7 @@ def clear_note_draft(state, *, all_values: bool = False) -> None:
 def source_signature(sheet: dict) -> str:
     clinical = {key: value for key, value in sheet.items()
                 if key not in ("created_at", "updated_at")}
-    payload = json.dumps(clinical, sort_keys=True, ensure_ascii=False,
+    payload = json.dumps({"format": NOTE_FORMAT_VERSION, "clinical": clinical}, sort_keys=True, ensure_ascii=False,
                          separators=(",", ":"), allow_nan=False)
     return sha256(payload.encode("utf-8")).hexdigest()
 
@@ -177,12 +179,16 @@ def render_note_utility(st, *, authorize, get_sources, stored_settings,
     options = normalize_note_settings(stored_settings)
     ss.setdefault(STYLE_KEY, options["phrase_style"])
     ss.setdefault(INVASIVE_KEY, options["phrase_overrides"].get("acute_hypoxemic_invasive", DEFAULT_INVASIVE_PHRASE))
+    ss.setdefault(ACIDOSIS_KEY, options["phrase_overrides"].get("metabolic_acidosis", ""))
     with st.expander("Epic phrase settings", expanded=False):
         st.radio("Plan reference format", ("at", "dot"), key=STYLE_KEY,
                  format_func=lambda value: "Template references (@NAME@)" if value == "at" else "Dot phrases (.NAME)")
         st.text_input("Invasive respiratory failure phrase name", key=INVASIVE_KEY,
                       max_chars=122,
                       help="Uses the exact phrase name you provided. Change this only if the name in Epic changes.")
+        st.text_input("General metabolic acidosis SmartPhrase", key=ACIDOSIS_KEY,
+                      max_chars=122,
+                      help="Enter your existing general metabolic acidosis phrase. Names are saved in uppercase. Until supplied, the draft includes an editable METABOLIC ACIDOSIS line.")
         st.caption("Invasive and noninvasive respiratory plans use your supplied ACKZ names. Confirm that the chosen references expand in your Epic setup.")
         if st.button("Save phrase settings", key=PREFIX + "save_settings"):
             if authorize():
@@ -292,5 +298,6 @@ def render_note_utility(st, *, authorize, get_sources, stored_settings,
 def _widget_options(state, base: dict) -> dict:
     overrides = dict(base.get("phrase_overrides", {}))
     overrides["acute_hypoxemic_invasive"] = state.get(INVASIVE_KEY, "")
+    overrides["metabolic_acidosis"] = state.get(ACIDOSIS_KEY, base.get("phrase_overrides", {}).get("metabolic_acidosis", ""))
     return normalize_note_settings({"phrase_style": state.get(STYLE_KEY, "at"),
                                     "phrase_overrides": overrides})

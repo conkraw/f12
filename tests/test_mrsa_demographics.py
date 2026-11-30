@@ -61,12 +61,12 @@ def test_screen_appears_once_in_demographics_with_original_date_and_not_lab_card
 
 
 def test_included_results_only_and_no_unprovided_negative():
-    assert mrsa_screen_text(new_sheet("P4102"), NOW) == ""
+    assert mrsa_screen_text(new_sheet("P4102"), NOW) == "MRSA Screen: NOT TESTED"
     sheet = imported("MRSADNA\tNegative\t11/10/2026")
     sheet["labs"]["rows"][0]["include"] = False
     assert mrsa_screen_text(sheet, NOW) == ""
     other = imported("MRSA_OTHER\tPositive\t11/10/2026")
-    assert mrsa_screen_text(other, NOW) == ""
+    assert mrsa_screen_text(other, NOW) == "MRSA Screen: NOT TESTED"
 
 
 def test_future_result_not_displayed_before_collection():
@@ -88,7 +88,7 @@ def test_successful_reimport_clears_absent_screen_without_changing_manual_notes(
     sheet = imported("MRSADNA\tNegative\t11/09/2026")
     sheet["fields"]["Demographics / Weight"] = "Manual note"
     sheet = imported("NA\t140\t11/10/2026", sheet)
-    assert mrsa_screen_text(sheet, NOW) == ""
+    assert mrsa_screen_text(sheet, NOW) == "MRSA Screen: NOT TESTED"
     assert sheet["fields"]["Demographics / Weight"] == "Manual note"
     validate_sheet(deepcopy(sheet))
     assert set(sheet) == set(new_sheet("P4102"))
