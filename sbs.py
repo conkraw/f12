@@ -1,12 +1,11 @@
 """Observed State Behavioral Scale readings, separate from prescribed targets.
 
-Timestamped observations are filtered to a rolling 24-hour window. The explicit
-Epic field "SBS Last 24 Hours" is a separately stored, source-filtered snapshot.
-Its report time is NOT a measurement time. A separately retained last-available
-value is used only with a recognized documented ventilator mode when recent
-readings are unavailable. Historical values stay labelled as last available.
-An explicitly labelled target keeps a target label. UTC arithmetic makes the
-rolling window independent of daylight-saving transitions.
+The dated K-section value displays with its source recording date and time.
+Values through 48 hours old are eligible. Older values require a documented
+current invasive ventilator mode. Noninvasive modes cannot enable that
+exception. An explicitly labelled target keeps a target label. Import time and
+legacy snapshot time are never substituted for a source recording time.
+UTC arithmetic makes the rolling window independent of daylight-saving changes.
 
 Scale reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC1626525/
 Time handling: https://docs.python.org/3/library/datetime.html
@@ -27,8 +26,9 @@ TIME = r'(?:\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?|\d{4}(?!\d))'
 STAMP = re.compile(r'(?P<date>' + DATE + r')(?:[ T\t]+(?P<time>' + TIME + r'))?')
 MISSING = re.compile(r'^(?:|none|--+|-|no data(?: recorded)?|not (?:recorded|documented|assessed)|n/?a|uta|unable to assess|<\s*>)\.?$', re.I)
 ERROR = 'An observed SBS entry could not be read. Supply the recorded score with its source date and time.'
-NO_TIME = 'SBS readings without a recording date and time are retained for editing but do not print as last-24-hour observations.'
+NO_TIME = 'SBS entries without a source recording date are retained for editing but do not print. The paste time is not the recording time.'
 TARGET_NOTE = 'The K section contains a target, not an observed SBS with a recording time. No measured score was inferred.'
+RECENT_HOURS = 48
 
 @dataclass
 class SBSResult:
@@ -222,7 +222,7 @@ def _parse_legacy_sbs(block: str) -> SBSResult:
                     continue
                 raise ValueError(ERROR)
         validate_sbs(out.data)
-        if any(not r['recorded_at'] or not date_parts(r['recorded_at'])[1] for r in out.data['readings']):
+        if any(not r['recorded_at'] for r in out.data['readings']):
             out.data['notes'].append(NO_TIME)
             out.issues.append(NO_TIME)
         if out.targets and not out.data['readings']:
@@ -238,7 +238,7 @@ def latest_sbs(data: dict | None, as_of: datetime | None = None) -> dict | None:
     if data is None:
         return None
     now = clock(as_of).astimezone(timezone.utc)
-    cutoff = now - timedelta(hours=24)
+    cutoff = now - timedelta(hours=RECENT_HOURS)
     candidates = []
     for row in data['readings']:
         if not row['include'] or not row['recorded_at']:
@@ -283,15 +283,17 @@ def validate_sbs_vent_mode(value: str) -> None:
 
 
 def recognized_vent_mode(sheet: dict) -> str:
-    """Owner-specified mode-presence gate, not a bedside airway diagnosis.
+    """Current invasive-mode condition for displaying SBS older than 48 hours.
 
     A successful C/D import retains its explicit mode independently of whether
     there are enough settings to render a device. Oxygen delivery alone is not
-    a mode. A failed respiratory import cannot authorize historical SBS output.
+    a mode. A failed respiratory import cannot authorize older SBS output.
+    The generic Invasive Ventilation heading may contain explicitly NIV modes.
     """
     if 'cd' in sheet.get('import_warnings', {}):
         return ''
-    from ventilator_modes import spec
+    if (sheet.get('ventilation') or {}).get('mode_history', {}).get('latest_confirmed') is False:
+        return ''
     from ventilation import mode_rule
     if 'sbs_vent_mode' in sheet:
         mode = sheet['sbs_vent_mode']
@@ -300,7 +302,7 @@ def recognized_vent_mode(sheet: dict) -> str:
         # mode from a nasal-cannula label, a tracheostomy, or pressure-only BiPAP.
         mode = (sheet.get('ventilation') or {}).get('mode', '')
     validate_sbs_vent_mode(mode)
-    return mode if mode and (spec(mode) is not None or mode_rule(mode) == 'included') else ''
+    return mode if mode and mode_rule(mode) == 'included' else ''
 
 
 def _pick_historical(readings: list[dict], kind: str,
@@ -369,6 +371,54 @@ def latest_available_sbs(sheet: dict, as_of: datetime | None = None) -> dict | N
     return None
 
 
+def _latest_dated_value(rows: list[dict], as_of: datetime | None = None) -> dict | None:
+    """Select one included source-dated value without inventing a timestamp."""
+    now = clock(as_of).astimezone(timezone.utc)
+    candidates = []
+    for row in rows:
+        if not row.get('include', True) or not row.get('recorded_at'):
+            continue
+        recorded, timed = date_parts(row['recorded_at'])
+        a = recorded.replace(tzinfo=EASTERN, fold=0)
+        b = recorded.replace(tzinfo=EASTERN, fold=1)
+        if a.utcoffset() != b.utcoffset() or a.astimezone(timezone.utc) > now:
+            continue
+        candidates.append((a.astimezone(timezone.utc), timed, row))
+    if not candidates:
+        return None
+    newest = max(instant for instant, _, _ in candidates)
+    choices = [row for instant, _, row in candidates if instant == newest]
+    identities = {(score(row['value']), row.get('kind', 'score')) for row in choices}
+    if len(identities) != 1:
+        return None
+    chosen = max(choices, key=lambda row: date_parts(row['recorded_at'])[1])
+    # A date without a time cannot be ordered against a different score on that
+    # same date. Keep the ambiguity from becoming an invented latest value.
+    chosen_date = date_parts(chosen['recorded_at'])[0].date()
+    for _, timed, row in candidates:
+        if not timed and date_parts(row['recorded_at'])[0].date() == chosen_date:
+            if (score(row['value']), row.get('kind', 'score')) not in identities:
+                return None
+    return chosen
+
+
+def _dated_sbs_entries(sheet: dict, as_of: datetime | None = None) -> list[dict]:
+    data = sheet.get('sbs_observations') or {'readings': [], 'notes': []}
+    kind = (data.get('source_window') or {}).get('kind', 'score')
+    rows = [dict(row, kind=kind) for row in data['readings']]
+    historical = data.get('last_available')
+    if historical is not None:
+        rows.append(historical)
+    if not data.get('source_window') and not rows:
+        legacy = sheet.get('neuro_vitals', {}).get('k', [])
+        body = '\n'.join(row['label'] + ': ' + row['value']
+                         for row in legacy if row.get('include', True))
+        previous = _parse_historical_body(body, as_of) if body else None
+        if previous:
+            rows.append(previous)
+    return rows
+
+
 def sbs_display_rows(sheet: dict, as_of: datetime | None = None) -> list[dict]:
     if 'k' in sheet.get('import_warnings', {}):
         return []
@@ -377,27 +427,21 @@ def sbs_display_rows(sheet: dict, as_of: datetime | None = None) -> list[dict]:
     window = (data or {}).get('source_window')
     if window is not None and not window['include']:
         return []
-    row = latest_sbs(data, as_of)
-    label = 'SBS target' if window and window['kind'] == 'target' else 'SBS'
-    value = ''
+    # Untouched room placeholders must remain empty for print-all selection.
+    if data is None and not sheet.get('neuro_vitals', {}).get('k'):
+        return []
+    label, value = 'SBS', 'None'
+    row = _latest_dated_value(_dated_sbs_entries(sheet, as_of), as_of)
     if row:
-        value = score(row['value'])
-    elif window is not None:
-        reported = datetime.fromisoformat(window['reported_as_of']).astimezone(timezone.utc)
-        now = clock(as_of).astimezone(timezone.utc)
-        if timedelta(0) <= now - reported <= timedelta(hours=24):
-            value = window['value']
-    if not value and recognized_vent_mode(sheet):
-        previous = latest_available_sbs(sheet, as_of)
-        if previous:
-            label = 'SBS target' if previous['kind'] == 'target' else 'SBS'
-            value = previous['value'] + ' (last available)'
-            if previous['recorded_at']:
-                value += ' [' + previous['recorded_at'] + ']'
-    if not value:
-        if window is None:
-            return []
-        label, value = 'SBS', 'None'
+        recorded, timed = date_parts(row['recorded_at'])
+        instant = recorded.replace(tzinfo=EASTERN).astimezone(timezone.utc)
+        age = clock(as_of).astimezone(timezone.utc) - instant
+        # For date-only values midnight is the earliest possible source time,
+        # used conservatively for the cutoff, never printed as a known time.
+        if age <= timedelta(hours=RECENT_HOURS) or recognized_vent_mode(sheet):
+            label = 'SBS target' if row.get('kind') == 'target' else 'SBS'
+            stamp = recorded.strftime('%m/%d/%Y %H:%M' if timed else '%m/%d/%Y')
+            value = score(row['value']) + ' [' + stamp + ']'
     return [{'label': label, 'value': value, 'section': 'Neurologic', 'include': True}]
 
 
@@ -461,10 +505,91 @@ def _parse_historical_body(body: str, as_of: datetime | None = None) -> dict | N
     return _pick_historical(parsed.data['readings'], kind, as_of)
 
 
+FLOW_SBS_LABEL = re.compile(
+    r'^(?:Target Arousal Level\s*\(SBS\)|(?:Target|Goal|Desired)\s+SBS|'
+    + LABEL + r')\s*:?$', re.I)
+
+
+def _flow_cells(raw: str) -> list[str]:
+    # Preserve empty Epic table columns so a score cannot borrow a nearby date.
+    if '\t' in raw:
+        return [cell.strip() for cell in raw.strip(' ').split('\t')]
+    return [cell.strip() for cell in re.split(r' {2,}', raw.strip())]
+
+
+def _parse_dated_k_table(source: str) -> SBSResult | None:
+    """Read the dated horizontal SBS table in Epic's K section."""
+    lines = source.splitlines()
+    flow_rows = [cells for line in lines
+                 if len(cells := _flow_cells(line)) >= 2 and FLOW_SBS_LABEL.fullmatch(cells[0])]
+    if not flow_rows:
+        return None
+    # Earlier source forms include SBS/score/date on one row and Lab/Units
+    # matrices with split date/time headings. Their dedicated parser owns them.
+    if any(re.match(r'^\s*Lab\s+Units\b', line, re.I) for line in lines):
+        return None
+    has_date_header = False
+    for line in lines:
+        cells = _flow_cells(line)
+        header = cells[1:] if cells and not cells[0] else cells
+        if (header and any(STAMP.fullmatch(cell.strip('[]')) for cell in header)
+                and all(MISSING.fullmatch(cell) or STAMP.fullmatch(cell.strip('[]'))
+                        for cell in header)):
+            has_date_header = True
+            break
+    if not has_date_header and not any(TARGET.search(cells[0]) for cells in flow_rows):
+        return None
+    out = SBSResult()
+    dates = None
+    rows = []
+    try:
+        for raw in lines:
+            cells = _flow_cells(raw)
+            header = cells[1:] if cells and not cells[0] else cells
+            if (header and any(STAMP.fullmatch(cell.strip('[]')) for cell in header)
+                    and all(MISSING.fullmatch(cell) or STAMP.fullmatch(cell.strip('[]'))
+                            for cell in header)):
+                dates = [_stamp(cell.strip('[]')) if not MISSING.fullmatch(cell) else ''
+                         for cell in header]
+                continue
+            if not cells or not FLOW_SBS_LABEL.fullmatch(cells[0]):
+                continue
+            values = cells[1:]
+            if not dates or len(values) != len(dates):
+                raise ValueError('The SBS table values do not match the source date columns.')
+            kind = 'target' if TARGET.search(cells[0]) else 'score'
+            for when, value in zip(dates, values):
+                missing_value = re.sub(r'^SBS\s*:?\s*', '', value, flags=re.I)
+                if MISSING.fullmatch(missing_value):
+                    continue
+                if not when:
+                    raise ValueError('A reported SBS table value has no source date.')
+                row = dict(value=score(value), recorded_at=when, kind=kind, include=True)
+                recorded, timed = date_parts(when)
+                for previous in rows:
+                    prev_recorded, prev_timed = date_parts(previous['recorded_at'])
+                    if (recorded == prev_recorded and timed == prev_timed
+                            and (row['value'], kind) != (previous['value'], previous['kind'])):
+                        raise ValueError('Conflicting SBS values share a recording date and time.')
+                if row not in rows:
+                    rows.append(row)
+        latest = _latest_dated_value(rows)
+        if latest:
+            out.data['last_available'] = latest
+        validate_sbs(out.data)
+    except (ValueError, TypeError, IndexError):
+        out.error = 'The dated SBS table could not be read. Copy its complete date header and SBS row.'
+        out.data = {'readings': [], 'notes': []}
+    return out
+
+
 def parse_sbs(block: str, *, window_as_of: datetime | None = None,
               window_reference: str = 'import') -> SBSResult:
-    """Keep recent and historical K values separate. Display checks the mode gate."""
-    source = block.replace('\r\n', '\n').replace('\r', '\n').replace('：', ':')
+    """Read the dated K table while retaining earlier saved source formats."""
+    source = block.replace('\r\n', '\n').replace('\r', '\n').replace('：', ':').replace('\u00a0', ' ')
+    dated_table = _parse_dated_k_table(source)
+    if dated_table is not None:
+        return dated_table
     recent = list(RECENT_FIELD.finditer(source))
     ever = EVER_FIELD.search(source)
     if not recent and not ever:

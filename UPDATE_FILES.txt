@@ -1,12 +1,21 @@
-PICU Handoff 6.122
-Baseline: installed version 6.120 or 6.121
+PICU Handoff 6.123
+Baseline: installed version 6.120, 6.121, or 6.122
 
 Apply every file in this package at the existing app repository root.
 Preserve the templates and tests folder structure. Upload all included
-Python files together. This cumulative update includes the 6.121 changes.
+Python files together. This cumulative update includes the 6.122 changes.
 
 Keep the current Streamlit Secrets and encryption key. Restart the app and
-confirm Version 6.122. Generate a fresh handoff and note.
+confirm Version 6.123. Paste the current full Epic handoff to import the dated
+SBS table in section K, then generate a fresh handoff.
+
+The handoff displays the latest dated SBS through 48 hours. Older SBS values
+require a current invasive mode. Noninvasive modes cannot enable that exception.
+The displayed date belongs to the source SBS entry. Missing, undated, or
+age-ineligible values display SBS: None. Targets retain the SBS target label.
+
+Application files changed for the SBS update are app.py, error_store.py,
+importing.py, and sbs.py. Archive schema and runtime dependencies are unchanged.
 
 Metabolic acidosis uses @ACKZMETABOLICACIDOSIS@ automatically. There is no
 metabolic acidosis setup field and no phrase-settings step is needed.
@@ -26,6 +35,7 @@ electrolyte_evidence.py
 error_store.py
 exports.py
 fen_gi.py
+importing.py
 lab_calculations.py
 lab_layout.py
 lab_windows.py
@@ -46,9 +56,10 @@ note_utility.py
 note_word.py
 observations.py
 problem_review.py
+sbs.py
 
 Templates and regression tests are included in their original folders.
-See V6122_README.md for behavior, VALIDATION_PENDING_6122.txt for test results
-and BUILD_MANIFEST_6122.json for file hashes.
+See V6123_README.md for behavior, VALIDATION_SBS_6123.txt for test results
+and BUILD_MANIFEST_6123.json for file hashes.
 
 This update was built and tested locally. It has not been deployed.

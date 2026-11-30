@@ -411,10 +411,12 @@ def import_sections(sheet: dict, text: str, settings: dict, *, respiratory_first
                     out.errors.append(observation.error)
                     continue
                 candidate["neuro_vitals"]["k"] = observation.targets
-                if observation.data["readings"] or "source_window" in observation.data or "sbs_observations" in candidate:
-                    candidate["sbs_observations"] = observation.data
+                # A dated target can contain only last_available. An explicitly
+                # empty K block must also clear old SBS and display None.
+                candidate["sbs_observations"] = observation.data
                 out.notices.extend(observation.issues)
-                out.imported.append("SBS observations" if observation.data["readings"] else "SBS display cleared")
+                has_sbs = bool(observation.data["readings"] or observation.data.get("last_available"))
+                out.imported.append("Dated SBS" if has_sbs else "SBS display cleared")
             elif letter in "lmy":
                 observations = parse_neuro(parsed.blocks[letter], letter)
                 if observations.error:

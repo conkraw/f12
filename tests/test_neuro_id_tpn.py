@@ -1,5 +1,5 @@
 from style_assert_helpers import without_style_tags
-"""6.45 regression coverage with synthetic inputs, no live repository or patient data."""
+"""Neuro/ID/TPN regressions, including the 6.123 dated SBS rules. Synthetic inputs only."""
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
@@ -71,7 +71,7 @@ def test_sbs_valid_scores_and_target_separation(value):
     source='Target Arousal Level:\nTarget Arousal Level (SBS): SBS -3\nLast SBS: SBS '+str(value)+' ['+timestamp(-1)+']'
     s=imported(block('k',source))
     with display_clock(NOW):
-        assert automatic_vitals(s)['Neurologic'].startswith('Sedation Monitoring\nSBS: '+str(value))
+        assert automatic_vitals(s)['Neurologic'].startswith('Sedation Monitoring\nSBS: '+str(value)+' [11/09/2026 11:00]')
     assert s['neuro_vitals']['k'][0]['value']=='SBS -3'
 
 @pytest.mark.parametrize('source',[
@@ -87,25 +87,28 @@ def test_timestamped_sbs_formats(source):
     p=parse_sbs(source);assert not p.error
     latest=latest_sbs(p.data,NOW);assert latest and latest['value']=='-1'
     s=imported(block('k',source))
-    assert sbs_display_rows(s,NOW)[0]['value']=='-1'
+    assert sbs_display_rows(s,NOW)[0]['value']=='-1 [11/09/2026 11:00]'
 
-@pytest.mark.parametrize('hours,printed',[(-24,True),(-24.02,False),(0,True),(0.02,False),(-2,True),(-48,False)])
-def test_sbs_strict_24h_and_no_future(hours,printed):
+@pytest.mark.parametrize('hours,printed',[(-24,True),(-24.02,True),(0,True),(0.02,False),(-2,True),(-48,True),(-48.02,False)])
+def test_sbs_inclusive_48_hour_window_and_no_future(hours,printed):
     data={'readings':[{'value':'0','recorded_at':timestamp(hours),'include':True}],'notes':[]}
     assert bool(latest_sbs(data,NOW))==printed
 
-@pytest.mark.parametrize('source',[
- 'Target Arousal Level:\nTarget Arousal Level (SBS): SBS -1',
- 'Target Arousal Level:\nSBS -1',
- 'SBS: -1', 'SBS: 0 [11/09/2026]',
- 'Target Arousal Level:', '', 'SBS observations:\nNo data recorded',
+@pytest.mark.parametrize('source,expected',[
+ ('Target Arousal Level:\nTarget Arousal Level (SBS): SBS -1','None'),
+ ('Target Arousal Level:\nSBS -1','None'),
+ ('SBS: -1','None'), ('SBS: 0 [11/09/2026]','0 [11/09/2026]'),
+ ('Target Arousal Level:','None'), ('','None'), ('SBS observations:\nNo data recorded','None'),
 ])
-def test_untimed_targets_never_become_current_sbs(source):
+def test_missing_or_undated_sbs_is_none_and_date_only_does_not_invent_a_time(source,expected):
     p=parse_sbs(source);assert not p.error
     assert latest_sbs(p.data,NOW) is None
     s=imported(block('k',source))
-    assert sbs_display_rows(s,NOW)==[]
-    with display_clock(NOW): assert 'SBS:' not in fields_with_medications(s)['Neurologic']
+    assert sbs_display_rows(s,NOW)[0]['value']==expected
+    with display_clock(NOW):
+        text=fields_with_medications(s)['Neurologic']
+        assert 'SBS: '+expected in text
+        assert '00:00' not in text
 
 @pytest.mark.parametrize('source',[
  'SBS: -4 [11/09/26 1100]', 'SBS: 3 [11/09/26 1100]', 'SBS: 1.5 [11/09/26 1100]',
@@ -126,8 +129,9 @@ def test_bad_sbs_does_not_block_other_import_or_refresh_old_reading(source):
 def test_sbs_unsorted_readings_select_latest_and_expire_after_save():
     s=imported(block('k','SBS: -1 ['+timestamp(-20)+']\nSBS: 0 ['+timestamp(-2)+']\nSBS: 2 ['+timestamp(-10)+']'))
     before=deepcopy(s)
-    assert sbs_display_rows(s,NOW)[0]['value']=='0'
-    assert sbs_display_rows(s,NOW+timedelta(hours=23))==[]
+    assert sbs_display_rows(s,NOW)[0]['value']=='0 [11/09/2026 10:00]'
+    assert sbs_display_rows(s,NOW+timedelta(hours=46))[0]['value']=='0 [11/09/2026 10:00]'
+    assert sbs_display_rows(s,NOW+timedelta(hours=47))[0]['value']=='None'
     assert s==before
 
 
@@ -138,7 +142,7 @@ def test_sbs_omitted_preserves_empty_k_clears_and_last_is_before_capd_wat():
         text=fields_with_medications(s)['Neurologic']
         assert text.index('SBS: 0')<text.index('WAT-1')<text.index('Neurobehavioral Monitoring')<text.index('CAPD: 4')<text.index('ICP:')
     s=imported(block('k','Target Arousal Level:'),s)
-    assert not sbs_display_rows(s,NOW)
+    assert sbs_display_rows(s,NOW)[0]['value']=='None'
 
 
 def test_sbs_dst_ambiguous_time_is_not_guessed():
@@ -274,7 +278,7 @@ def test_sbs_encrypted_roundtrip_batch_and_no_mutation():
     assert restored==v
     with display_clock(NOW):assert 'P4102' in available_handoffs(v,{})
     text='\n'.join(pg.extract_text() for pg in PdfReader(BytesIO(handoffs_pdf([s],NOW))).pages)
-    assert 'SBS: 0' in text and v==before
+    assert 'SBS: 0 [11/09/2026 11:00]' in text and v==before
 
 
 def test_add_sbs_callback_and_room_guard(app):

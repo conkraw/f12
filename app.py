@@ -1,4 +1,4 @@
-"""PICU Handoff v6.122: automatic acidosis phrase and a simpler BMP display."""
+"""PICU Handoff v6.123: dated SBS with a 48-hour display window."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -822,12 +822,12 @@ def sbs_editor(sheet: dict) -> None:
         st.caption("24-hour snapshot time: " + window["reported_as_of"] + ". This is not an individual observation's recording time.")
     elif latest:
         st.caption("Recorded at: " + latest["recorded_at"])
-    with st.expander("Observed SBS / recording time"):
-        st.caption("Recent SBS takes priority. When no recent value is available, Last SBS Ever can display only with a recognized documented ventilator mode. It is labelled last available. Explicit targets keep a target label.")
+    with st.expander("SBS / recording date and time"):
+        st.caption("The latest dated SBS displays with its source date and time for 48 hours. Older values display only with a current invasive ventilator mode. Missing or undated values display None. Epic targets retain the SBS target label.")
         mode = recognized_vent_mode(sheet)
-        st.caption("Fallback mode: " + mode if mode else "No qualifying ventilator mode for historical SBS fallback.")
+        st.caption("Mode allowing SBS older than 48 hours: " + mode if mode else "No current invasive mode allows SBS older than 48 hours.")
         if window is not None:
-            for field, label in (("value", "SBS Last 24 Hours value (blank allows mode-gated fallback)"), ("include", "Include the imported 24-hour SBS field")):
+            for field, label in (("value", "Legacy SBS Last 24 Hours value (source date required to display)"), ("include", "Include imported SBS data")):
                 key = "sbs_window_" + sheet["id"] + "_" + field
                 if key not in st.session_state:
                     st.session_state[key] = window[field]
@@ -840,8 +840,8 @@ def sbs_editor(sheet: dict) -> None:
                 st.caption("Epic labelled this value as a target. It prints as SBS target, not as an observed score.")
         historical = (data or {}).get("last_available")
         if historical is not None:
-            st.caption("Last SBS Ever is a target." if historical["kind"] == "target" else "Last SBS Ever is a recorded score.")
-            for field, label in (("value", "Last SBS Ever value"), ("recorded_at", "Historical recording date / time (if supplied)"), ("include", "Allow this last-available value when ventilator mode qualifies")):
+            st.caption("The source reports an SBS target." if historical["kind"] == "target" else "The source reports an observed SBS score.")
+            for field, label in (("value", "Latest reported SBS"), ("recorded_at", "Source recording date and time"), ("include", "Include this dated SBS when eligible")):
                 key = "sbs_history_" + sheet["id"] + "_" + field
                 if key not in st.session_state:
                     st.session_state[key] = historical[field]
@@ -871,7 +871,7 @@ def sbs_editor(sheet: dict) -> None:
 
 def neuro_weight_editor(sheet: dict) -> None:
     st.subheader("Neurologic observations")
-    st.caption("K: recent SBS first, last available only with a recognized ventilator mode. Y: CAPD, L: WAT-1, M: ICP/CPP. CAPD has its own Neurobehavioral Monitoring section and does not select an extubated examination. The section appears only when an included score is available. Targets remain editable but do not print as observed scores. ICP/CPP show the documented range and Last reading in brackets.")
+    st.caption("K: dated SBS within 48 hours, or an older dated SBS with a current invasive mode. Y: CAPD, L: WAT-1, M: ICP/CPP. CAPD has its own Neurobehavioral Monitoring section. SBS targets retain their target label. ICP/CPP show the documented range and Last reading in brackets.")
     sbs_editor(sheet)
     present = False
     for source, title in NEURO_SECTIONS.items():

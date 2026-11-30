@@ -1,5 +1,5 @@
 from style_assert_helpers import without_style_tags
-"""6.46: source-scoped SBS boundaries and filgrastim placement. Synthetic data only."""
+"""6.123: dated SBS boundaries and retained filgrastim coverage. Synthetic data only."""
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
@@ -44,16 +44,17 @@ def test_exact_user_k_structure_empty_recent_never_uses_historical_target():
     assert sheet['sbs_observations']['readings'] == []
     assert 'SBS -1' not in json.dumps(sheet['sbs_observations'])
 
-@pytest.mark.parametrize('old', ['-3', '-1', '0', '2', '0 [11/09/2026 12:00]', '<script>1</script>'])
-def test_historical_values_are_never_read_even_when_current_date_is_attached(old):
+@pytest.mark.parametrize('old,expected', [('-3','None'), ('-1','None'), ('0','None'), ('2','None'),
+    ('0 [11/09/2026 12:00]','0 [11/09/2026 12:00]'), ('0 [11/06/2026 12:00]','None'), ('<script>1</script>','None')])
+def test_historical_field_requires_a_qualifying_source_date_without_invasive_mode(old,expected):
     body = 'SBS Last 24 Hours:\nLast SBS Ever: SBS ' + old
-    assert 'SBS: None' in text_at(imported(body))
+    assert 'SBS: '+expected in text_at(imported(body))
 
 @pytest.mark.parametrize('value', [-3, -2, -1, 0, 1, 2])
 @pytest.mark.parametrize('wrapper', ['', 'SBS: ', 'State Behavioral Scale (SBS): '])
-def test_single_scoped_value_needs_no_invented_observation_time(value, wrapper):
+def test_undated_source_snapshot_is_retained_but_never_given_a_recording_time(value, wrapper):
     s = imported('Target Arousal Level:\nSBS Last 24 Hours: ' + wrapper + str(value) + '\nLast SBS Ever: SBS 2')
-    assert text_at(s).startswith('Sedation Monitoring\nSBS: ' + str(value))
+    assert text_at(s).startswith('Sedation Monitoring\nSBS: None')
     data = s['sbs_observations']
     assert data['readings'] == []
     assert data['source_window']['value'] == str(value)
@@ -71,45 +72,47 @@ def test_missing_current_value_clears_old_snapshot(missing):
 
 @pytest.mark.parametrize('header', ['SBS Last 24 Hours:', 'SBS last 24 hours:', 'SBS Past 24 Hrs:', 'Last 24 Hours SBS:', 'SBS Last 24 Hours：'])
 def test_recent_header_forms_and_multiline_content(header):
-    s = imported('Target Arousal Level:\n' + header + '\nSBS: 0\nLast SBS Ever:\nSBS: -3')
-    assert text_at(s).startswith('Sedation Monitoring\nSBS: 0')
+    s = imported('Target Arousal Level:\n' + header + '\nSBS: 0 [11/09/26 1100]\nLast SBS Ever:\nSBS: -3')
+    assert text_at(s).startswith('Sedation Monitoring\nSBS: 0 [11/09/2026 11:00]')
 
 
 def test_same_line_historical_boundary():
-    s = imported('SBS Last 24 Hours: 0 Last SBS Ever: SBS -3')
-    assert text_at(s).startswith('Sedation Monitoring\nSBS: 0')
+    s = imported('SBS Last 24 Hours: 0 [11/09/26 1100] Last SBS Ever: SBS -3')
+    assert text_at(s).startswith('Sedation Monitoring\nSBS: 0 [11/09/2026 11:00]')
 
 
-def test_ever_only_does_not_refresh_timed_old_reading():
+def test_ever_only_preserves_recording_time_instead_of_refreshing_its_age():
     old = imported('SBS: 1 [11/09/26 10:00]')
     s = imported('Last SBS Ever: SBS 1 [11/09/26 10:00]', old)
-    assert text_at(s).startswith('Sedation Monitoring\nSBS: None')
+    assert text_at(s).startswith('Sedation Monitoring\nSBS: 1 [11/09/2026 10:00]')
+    assert text_at(s,NOW+timedelta(hours=49)).startswith('Sedation Monitoring\nSBS: None')
 
 @pytest.mark.parametrize('label', ['Target Arousal Level (SBS): ', 'Target SBS: ', 'Goal SBS: '])
 def test_explicit_target_in_current_window_keeps_target_label(label):
-    s = imported('SBS Last 24 Hours: ' + label + 'SBS -1\nLast SBS Ever: SBS 0')
-    assert text_at(s).startswith('Sedation Monitoring\nSBS target: -1')
+    s = imported('SBS Last 24 Hours: ' + label + 'SBS -1 [11/09/26 1100]\nLast SBS Ever: SBS 0')
+    assert text_at(s).startswith('Sedation Monitoring\nSBS target: -1 [11/09/2026 11:00]')
     assert 'SBS: -1' not in text_at(s)
 
 
-def test_scoped_timed_readings_choose_latest_not_first_and_ignore_ever():
+def test_dated_readings_choose_latest_including_the_ever_field():
     body = ('SBS Last 24 Hours:\nSBS: -2 [11/09/26 1200]\nSBS: 0 [11/09/26 1000]\n'
             'SBS: 1 [11/08/26 0800]\nLast SBS Ever: SBS 2 [11/09/26 1210]')
     s = imported(body)
-    assert text_at(s).startswith('Sedation Monitoring\nSBS: -2')
+    assert text_at(s).startswith('Sedation Monitoring\nSBS: 2 [11/09/2026 12:10]')
     assert len(s['sbs_observations']['readings']) == 3
 
-@pytest.mark.parametrize('hours, result', [(-24, '0'), (-24.02, 'None'), (-2, '0'), (0, '0'), (.02, 'None')])
-def test_timed_source_scoped_observations_still_enforce_actual_24h(hours, result):
+@pytest.mark.parametrize('hours, result', [(-48, '0'), (-48.02, 'None'), (-25, '0'), (-2, '0'), (0, '0'), (.02, 'None')])
+def test_timed_source_scoped_observations_enforce_actual_48_hours(hours, result):
     when = (NOW + timedelta(hours=hours)).strftime('%m/%d/%Y %H:%M')
     s = imported('SBS Last 24 Hours: SBS 0 [' + when + ']\nLast SBS Ever: SBS -1')
-    assert text_at(s).startswith('Sedation Monitoring\nSBS: ' + result)
+    suffix = ' [' + when + ']' if result == '0' else ''
+    assert text_at(s).startswith('Sedation Monitoring\nSBS: ' + result + suffix)
 
-@pytest.mark.parametrize('hours, result', [(0, '0'), (23.99, '0'), (24, '0'), (24.01, 'None'), (-1, 'None')])
-def test_report_snapshot_expiry_is_separate_from_observation_time(hours, result):
+@pytest.mark.parametrize('hours', [-1,0,23.99,24,24.01,48,49])
+def test_report_snapshot_time_never_substitutes_for_recording_time(hours):
     s = imported('SBS Last 24 Hours: 0\nLast SBS Ever: SBS -1')
     before = deepcopy(s)
-    assert text_at(s, NOW + timedelta(hours=hours)).startswith('Sedation Monitoring\nSBS: ' + result)
+    assert text_at(s, NOW + timedelta(hours=hours)).startswith('Sedation Monitoring\nSBS: None')
     assert s == before
 
 
@@ -120,6 +123,7 @@ def test_full_phrase_report_time_used_without_inventing_measurement_time():
     assert window['reference'] == 'smartphrase'
     assert window['reported_as_of'] == '2026-11-09T16:00:00+00:00'
     assert not s['sbs_observations']['readings']
+    assert text_at(s).startswith('Sedation Monitoring\nSBS: None')
 
 
 def test_snapshot_reference_prefers_s_and_does_not_use_last_data_filed():
@@ -130,13 +134,13 @@ def test_snapshot_reference_prefers_s_and_does_not_use_last_data_filed():
 
 
 def test_source_scope_survives_unrelated_updates_but_explicit_empty_k_clears():
-    old = imported('SBS Last 24 Hours: 0\nLast SBS Ever: SBS -1')
+    old = imported('SBS Last 24 Hours: 0 [11/09/26 1100]\nLast SBS Ever: SBS -1')
     with display_clock(NOW + timedelta(hours=1)):
         result = import_sections(old, block('y', 'CAPD: 9'), new_vault()['settings'])
     assert result.sheet['sbs_observations'] == old['sbs_observations']
-    assert 'SBS: 0\n------\nNeurobehavioral Monitoring\nCAPD: 9' in text_at(result.sheet)
+    assert 'SBS: 0 [11/09/2026 11:00]\n------\nNeurobehavioral Monitoring\nCAPD: 9' in text_at(result.sheet)
     empty = imported('Target Arousal Level:', result.sheet)
-    assert sbs_display_rows(empty, NOW) == []
+    assert sbs_display_rows(empty, NOW) == [{'label':'SBS','value':'None','section':'Neurologic','include':True}]
 
 @pytest.mark.parametrize('body', ['SBS: -4', 'SBS: 3', 'SBS: 0.5', 'SBS: -1\nSBS: 0',
     'SBS: 0 [11/09/26 1200]\nSBS: -1', 'SBS: 0 [11/09/26]\nSBS: -1',
@@ -154,21 +158,25 @@ def test_invalid_recent_value_does_not_fallback_or_block_capd(body):
     assert '<script>' not in str(result.diagnostics)
 
 
-def test_multiple_identical_untimed_values_are_one_score():
+def test_multiple_identical_untimed_values_remain_one_unprinted_snapshot():
     s = imported('SBS Last 24 Hours:\nSBS: 0\nSBS: 0\nLast SBS Ever: SBS -1')
-    assert text_at(s).count('SBS: 0') == 1
+    assert text_at(s).count('SBS: None') == 1
+    assert s['sbs_observations']['source_window']['value']=='0'
 
 
-def test_date_only_scoped_reading_does_not_bypass_timestamp_requirement():
-    s = imported('SBS Last 24 Hours: SBS -1 [11/08/26]\nLast SBS Ever: SBS 0')
-    assert text_at(s).startswith('Sedation Monitoring\nSBS: None')
-    assert s['sbs_observations']['readings'][0]['recorded_at'] == '11/08/26'
+@pytest.mark.parametrize('date,expected', [('11/08/26','-1 [11/08/2026]'),('11/07/26','None')])
+def test_date_only_reading_uses_conservative_age_without_inventing_a_time(date,expected):
+    s = imported('SBS Last 24 Hours: SBS -1 ['+date+']\nLast SBS Ever: SBS 0')
+    assert text_at(s).startswith('Sedation Monitoring\nSBS: '+expected)
+    assert '00:00' not in text_at(s)
+    assert s['sbs_observations']['readings'][0]['recorded_at'] == date
 
 @pytest.mark.parametrize('value', ['', '0', '-1'])
-def test_output_paths_have_no_historical_fallback_and_keep_order(value):
-    s = imported('SBS Last 24 Hours: ' + value + '\nLast SBS Ever: SBS 2', extra='\n' + block('y', 'CAPD: 9') + '\n' + block('l', 'WAT Score:\nWAT-1 total score (0-12): 1'))
+def test_output_paths_preserve_dated_value_or_none_and_keep_order(value):
+    supplied = value+' [11/09/26 1100]' if value else ''
+    s = imported('SBS Last 24 Hours: ' + supplied + '\nLast SBS Ever: SBS 2', extra='\n' + block('y', 'CAPD: 9') + '\n' + block('l', 'WAT Score:\nWAT-1 total score (0-12): 1'))
     before = deepcopy(s)
-    expected = 'SBS: ' + (value or 'None')
+    expected = 'SBS: ' + (value+' [11/09/2026 11:00]' if value else 'None')
     outputs = [handoff_text(s, NOW), without_style_tags(handoff_html(s, NOW))]
     outputs += ['\n'.join(pg.extract_text() for pg in PdfReader(BytesIO(pdf)).pages)
                 for pdf in [handoff_pdf(s, NOW), handoffs_pdf([s], NOW)]]
@@ -229,11 +237,12 @@ def test_migration_adds_group_without_overwriting_custom_settings_or_rooms():
     assert open_vault(seal_vault(restored, key), key) == restored
 
 
-def test_scoped_snapshot_encrypted_roundtrip_does_not_reset_age():
-    v = new_vault(); v['rooms']['P4102'] = imported('SBS Last 24 Hours: 0\nLast SBS Ever: SBS -1')
+def test_dated_sbs_encrypted_roundtrip_does_not_reset_age():
+    v = new_vault(); v['rooms']['P4102'] = imported('SBS Last 24 Hours: 0 [11/09/26 1200]\nLast SBS Ever: SBS -1')
     key = generate_key(); restored = open_vault(seal_vault(v, key), key)
     assert restored == v
-    assert text_at(restored['rooms']['P4102'], NOW + timedelta(hours=25)).startswith('Sedation Monitoring\nSBS: None')
+    assert text_at(restored['rooms']['P4102']).startswith('Sedation Monitoring\nSBS: 0 [11/09/2026 12:00]')
+    assert text_at(restored['rooms']['P4102'], NOW + timedelta(hours=49)).startswith('Sedation Monitoring\nSBS: None')
 
 
 def test_window_edit_callback_preserves_report_time_and_guards_rooms(app):
@@ -247,6 +256,7 @@ def test_window_edit_callback_preserves_report_time_and_guards_rooms(app):
     after = ss['drafts']['P4102']
     assert after['sbs_observations']['source_window']['value'] == '0'
     assert after['sbs_observations']['source_window']['reported_as_of'] == before['sbs_observations']['source_window']['reported_as_of']
+    assert text_at(after).startswith('Sedation Monitoring\nSBS: None')
     ss['edit_window'] = '9'
     app.sbs_window_change('P4102', 'value', 'edit_window')
     assert ss['drafts']['P4102'] == after
@@ -259,4 +269,4 @@ def test_manual_timed_observation_replaces_source_window_provenance(app):
     app.sbs_add_reading('P4102', 'score_key', 'time_key')
     s = ss['drafts']['P4102']
     assert 'source_window' not in s['sbs_observations']
-    assert text_at(s).startswith('Sedation Monitoring\nSBS: 0')
+    assert text_at(s).startswith('Sedation Monitoring\nSBS: 0 [11/09/2026 11:00]')

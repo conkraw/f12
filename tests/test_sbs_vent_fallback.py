@@ -1,5 +1,5 @@
 from style_assert_helpers import without_style_tags
-"""6.48: recent SBS priority and explicitly documented ventilator-mode fallback.
+"""6.123: dated SBS with a 48-hour window and invasive-mode exception.
 
 All source fragments and archive data in this module are synthetic.
 """
@@ -24,7 +24,7 @@ from test_callbacks import app, open_room
 
 NOW = datetime(2026, 11, 9, 16, 0, tzinfo=EASTERN)
 PC = 'Pressure Control - Intermittent Mandatory Ventilation'
-SAMPLE = 'Target Arousal Level:\nSBS Last 24 Hours:\nLast SBS Ever: Target Arousal Level (SBS): SBS -1'
+SAMPLE = 'Target Arousal Level:\nSBS Last 24 Hours:\nLast SBS Ever: Target Arousal Level (SBS): SBS -1 [11/06/2026 08:00]'
 
 
 def block(key, body):
@@ -51,20 +51,31 @@ def neuro(sheet, at=NOW):
 
 
 @pytest.mark.parametrize('mode', list(MODE_SPECS))
-def test_every_user_supplied_mode_allows_the_historical_target(mode):
+def test_only_invasive_user_supplied_modes_allow_a_target_older_than_48_hours(mode):
     sheet = imported(mode=mode)
-    assert recognized_vent_mode(sheet) == mode
-    assert neuro(sheet).startswith('Sedation Monitoring\nSBS target: -1 (last available)')
+    if MODE_SPECS[mode][2]:
+        assert recognized_vent_mode(sheet) == ''
+        assert neuro(sheet).startswith('Sedation Monitoring\nSBS: None')
+    else:
+        assert recognized_vent_mode(sheet) == mode
+        assert neuro(sheet).startswith('Sedation Monitoring\nSBS target: -1 [11/06/2026 08:00]')
     assert sheet['sbs_observations']['readings'] == []
     assert sheet['sbs_observations']['source_window']['value'] == ''
 
 
-@pytest.mark.parametrize('mode', sorted({v[0] for v in MODE_SPECS.values()} | {
+@pytest.mark.parametrize('mode', sorted({v[0] for v in MODE_SPECS.values() if not v[2]} | {
     'PC', 'VC', 'PC - IMV', 'PC - CMV', 'VC - IMV', 'VC - CMV', 'PS - CPAP',
     'Volume Targeted PC - IMV', 'Volume Targeted PC - CMV', 'Volume Targeted PC - PS',
     'Pressure Control', 'Volume Control', 'Pressure Regulated Volume Control'}))
 def test_display_abbreviations_and_existing_generic_families_are_supported(mode):
-    assert 'SBS target: -1 (last available)' in neuro(imported(mode=mode))
+    assert 'SBS target: -1 [11/06/2026 08:00]' in neuro(imported(mode=mode))
+
+
+@pytest.mark.parametrize('mode', ['BiLevel NIV', 'BiPAP', 'CPAP NIV', 'AVAPS NIV', 'NAVA NIV', 'Bubble CPAP', 'CPAP Therapeutic Intermittent'])
+def test_noninvasive_aliases_do_not_allow_a_target_older_than_48_hours(mode):
+    sheet = imported(mode=mode)
+    assert not recognized_vent_mode(sheet)
+    assert neuro(sheet).startswith('Sedation Monitoring\nSBS: None')
 
 
 @pytest.mark.parametrize('mode', ['', 'None', 'No data recorded', 'Unknown mode', 'HFNC', 'Nasal cannula', 'Room air', 'Off'])
@@ -88,7 +99,7 @@ def test_pressure_inferred_bipap_without_mode_cannot_enable_history():
 
 @pytest.mark.parametrize('mode', ['(S) ' + PC, '(s) PC - IMV'])
 def test_epic_changed_setting_marker_not_part_of_mode(mode):
-    assert '(last available)' in neuro(imported(mode=mode))
+    assert 'SBS target: -1 [11/06/2026 08:00]' in neuro(imported(mode=mode))
 
 
 @pytest.mark.parametrize('flag', ['No', 'Off', 'False'])
@@ -99,29 +110,30 @@ def test_explicit_ventilator_off_blocks_historical_score(flag):
 
 
 @pytest.mark.parametrize('value', [-3,-2,-1,0,1,2])
-def test_recent_snapshot_always_beats_history_even_without_vent(value):
+def test_recent_dated_value_displays_with_or_without_ventilation(value):
     for mode in (PC, ''):
-        s=imported(k=f'SBS Last 24 Hours: SBS {value}\nLast SBS Ever: SBS 2', mode=mode)
-        assert neuro(s).startswith(f'Sedation Monitoring\nSBS: {value}')
+        s=imported(k=f'SBS Last 24 Hours: SBS {value} [11/09/2026 15:00]\nLast SBS Ever: SBS 2 [11/06/2026 08:00]', mode=mode)
+        assert neuro(s).startswith(f'Sedation Monitoring\nSBS: {value} [11/09/2026 15:00]')
         assert '(last available)' not in neuro(s)
 
 
-def test_recent_timestamped_value_beats_even_newer_ever_field():
+def test_newer_dated_ever_field_wins_over_older_recent_field():
     s=imported(k='SBS Last 24 Hours: SBS 0 [11/09/2026 1500]\nLast SBS Ever: SBS -1 [11/09/2026 1530]')
-    assert neuro(s).startswith('Sedation Monitoring\nSBS: 0')
+    assert neuro(s).startswith('Sedation Monitoring\nSBS: -1 [11/09/2026 15:30]')
 
 
-@pytest.mark.parametrize('hours, expected', [(-24,'SBS: 0\n'),(-24.1,'SBS: -1 (last available)'),(0,'SBS: 0\n')])
-def test_actual_recent_timestamp_boundary_before_fallback(hours,expected):
+@pytest.mark.parametrize('hours, expected', [(-48,'0'),(-48.1,'None'),(0,'0')])
+def test_actual_recording_time_controls_48_hour_boundary_without_invasive_mode(hours,expected):
     stamp=(NOW+timedelta(hours=hours)).strftime('%m/%d/%Y %H:%M')
-    s=imported(k=f'SBS Last 24 Hours: SBS 0 [{stamp}]\nLast SBS Ever: SBS -1')
-    assert neuro(s).startswith('Sedation Monitoring\n' + expected.rstrip('\n'))
+    s=imported(k=f'SBS Last 24 Hours: SBS 0 [{stamp}]\nLast SBS Ever: SBS -1 [11/06/2026 08:00]', mode='')
+    suffix = ' [' + stamp + ']' if expected == '0' else ''
+    assert neuro(s).startswith('Sedation Monitoring\nSBS: ' + expected + suffix)
 
 
-def test_blank_recent_uses_zero_history_without_inventing_date():
-    s=imported(k='SBS Last 24 Hours:\nLast SBS Ever: SBS 0')
-    assert neuro(s).startswith('Sedation Monitoring\nSBS: 0 (last available)')
-    assert s['sbs_observations']['last_available']['recorded_at']==''
+def test_blank_recent_uses_dated_zero_history_for_invasive_mode():
+    s=imported(k='SBS Last 24 Hours:\nLast SBS Ever: SBS 0 [11/06/2026 08:00]')
+    assert neuro(s).startswith('Sedation Monitoring\nSBS: 0 [11/06/2026 08:00]')
+    assert s['sbs_observations']['last_available']['recorded_at']=='11/06/2026 08:00'
 
 
 def test_historical_target_preserved_separate_from_observed_sbs():
@@ -132,12 +144,12 @@ def test_historical_target_preserved_separate_from_observed_sbs():
 
 def test_history_keeps_recording_time_when_supplied():
     s=imported(k='SBS Last 24 Hours:\nLast SBS Ever: SBS -2 [11/07/2026 08:00]')
-    assert 'SBS: -2 (last available) [11/07/2026 08:00]' in neuro(s)
+    assert 'SBS: -2 [11/07/2026 08:00]' in neuro(s)
 
 
 def test_multiple_dated_historical_rows_select_newest_not_lowest_score():
     s=imported(k='SBS Last 24 Hours:\nLast SBS Ever:\nSBS -3 [11/07/26 0800]\nSBS 1 [11/08/26 0900]\nSBS -1 [11/06/26 0800]')
-    assert neuro(s).startswith('Sedation Monitoring\nSBS: 1 (last available) [11/08/26 0900]')
+    assert neuro(s).startswith('Sedation Monitoring\nSBS: 1 [11/08/2026 09:00]')
 
 
 @pytest.mark.parametrize('historical', ['SBS 0 [11/10/2026 1000]', 'SBS 7', 'SBS <script>0</script>', 'SBS -1\nSBS 0'])
@@ -147,8 +159,8 @@ def test_future_invalid_and_unordered_history_not_used(historical):
 
 
 def test_bad_historical_data_does_not_block_good_recent_value():
-    s=imported(k='SBS Last 24 Hours: 0\nLast SBS Ever: SBS <script>2</script>')
-    assert neuro(s).startswith('Sedation Monitoring\nSBS: 0')
+    s=imported(k='SBS Last 24 Hours: 0 [11/09/2026 15:00]\nLast SBS Ever: SBS <script>2</script>')
+    assert neuro(s).startswith('Sedation Monitoring\nSBS: 0 [11/09/2026 15:00]')
     assert '<script>' not in json.dumps(s)
 
 
@@ -169,48 +181,51 @@ def test_failed_respiratory_import_disables_fallback_but_not_recent_score():
     s=imported()
     s['import_warnings']['cd']=[{'bad': 'not used by the direct gate'}]
     assert sbs_display_rows(s,NOW)[0]['value']=='None'
-    s['sbs_observations']['source_window']['value']='0'
-    assert sbs_display_rows(s,NOW)[0]['value']=='0'
+    s['sbs_observations']['readings']=[{'value':'0','recorded_at':'11/09/2026 15:00','include':True}]
+    assert sbs_display_rows(s,NOW)[0]['value']=='0 [11/09/2026 15:00]'
 
 
 def test_clear_or_replace_c_d_removes_old_fallback_condition():
     original=imported()
-    assert '(last available)' in neuro(original)
+    assert 'SBS target: -1 [11/06/2026 08:00]' in neuro(original)
     cleared=imported(k=None,mode='',old=original)
     assert neuro(cleared).startswith('Sedation Monitoring\nSBS: None')
     d_only=imported(k=None,mode=None,d='O2 Delivery Method: High flow nasal cannula\nO2 Flow Rate (L/min): 10 L/min',old=original)
     assert neuro(d_only).startswith('Sedation Monitoring\nSBS: None')
-    assert '(last available)' in neuro(original)
+    assert 'SBS target: -1 [11/06/2026 08:00]' in neuro(original)
 
 
 def test_k_only_update_uses_existing_mode_and_explicit_empty_k_clears_history():
     original=imported()
-    s=imported(k='SBS Last 24 Hours:\nLast SBS Ever: SBS 0',mode=None,old=original)
-    assert neuro(s).startswith('Sedation Monitoring\nSBS: 0 (last available)')
+    s=imported(k='SBS Last 24 Hours:\nLast SBS Ever: SBS 0 [11/06/2026 08:00]',mode=None,old=original)
+    assert neuro(s).startswith('Sedation Monitoring\nSBS: 0 [11/06/2026 08:00]')
     cleared=imported(k='Target Arousal Level:',mode=None,old=s)
-    assert 'SBS' not in neuro(cleared)
+    assert neuro(cleared).startswith('Sedation Monitoring\nSBS: None')
 
 
-def test_current_snapshot_expires_into_separately_labelled_history():
-    s=imported(k='SBS Last 24 Hours: SBS 0\nLast SBS Ever: SBS -1')
-    assert neuro(s,NOW+timedelta(hours=25)).startswith('Sedation Monitoring\nSBS: -1 (last available)')
-    assert s['sbs_observations']['source_window']['value']=='0'
+@pytest.mark.parametrize('mode,expected', [(PC,'0 [11/09/2026 15:00]'),('','None')])
+def test_dated_score_expires_after_48_hours_only_without_invasive_mode(mode,expected):
+    s=imported(k='SBS Last 24 Hours: SBS 0 [11/09/2026 15:00]\nLast SBS Ever: SBS -1 [11/06/2026 08:00]',mode=mode)
+    before=deepcopy(s)
+    assert neuro(s,NOW+timedelta(hours=49)).startswith('Sedation Monitoring\nSBS: '+expected)
+    assert s==before
 
 
-def test_saved_legacy_target_with_known_mode_can_be_used_without_invented_time():
+def test_saved_undated_legacy_target_is_not_given_an_invented_time():
     s=imported(k='Target Arousal Level:\nTarget Arousal Level (SBS): SBS -2')
-    assert neuro(s).startswith('Sedation Monitoring\nSBS target: -2 (last available)')
+    assert neuro(s).startswith('Sedation Monitoring\nSBS: None')
+    assert s['neuro_vitals']['k'][0]['value']=='SBS -2'
 
 
 def test_legacy_ventilation_record_does_not_require_new_mode_metadata():
     s=imported()
     s.pop('sbs_vent_mode')
-    assert '(last available)' in neuro(s)
+    assert 'SBS target: -1 [11/06/2026 08:00]' in neuro(s)
 
 
 def test_old_observation_history_can_supply_fallback_when_no_ever_field():
     s=imported(k='SBS observations:\nSBS: -2 [11/07/26 0800]\nSBS: 1 [11/08/26 0700]')
-    assert neuro(s).startswith('Sedation Monitoring\nSBS: 1 (last available) [11/08/26 0700]')
+    assert neuro(s).startswith('Sedation Monitoring\nSBS: 1 [11/08/2026 07:00]')
 
 
 def test_excluded_history_not_resurrected():
@@ -221,16 +236,16 @@ def test_excluded_history_not_resurrected():
     assert 'SBS' not in neuro(s)
 
 
-def test_order_is_one_sbs_then_capd_then_wat_in_every_output():
+def test_order_is_one_sbs_then_wat_then_independent_capd_in_every_output():
     extra='\n'+block('y','CAPD: 7')+'\n'+block('l','WAT Score:\nWAT-1 total score (0-12): 2')
-    s=imported(k='SBS Last 24 Hours:\nLast SBS Ever: SBS -1',extra=extra)
+    s=imported(k='SBS Last 24 Hours:\nLast SBS Ever: SBS -1 [11/06/2026 08:00]',extra=extra)
     before=deepcopy(s)
     outputs=[handoff_text(s,NOW),without_style_tags(handoff_html(s,NOW))]
     for pdf in (handoff_pdf(s,NOW),handoffs_pdf([s],NOW)):
         outputs.append('\n'.join(p.extract_text() for p in PdfReader(BytesIO(pdf)).pages))
     for text in outputs:
-        assert text.count('SBS: -1 (last available)')==1
-        assert text.index('SBS: -1 (last available)')<text.index('WAT-1')<text.index('Neurobehavioral Monitoring')<text.index('CAPD: 7')
+        assert text.count('SBS: -1 [11/06/2026 08:00]')==1
+        assert text.index('SBS: -1 [11/06/2026 08:00]')<text.index('WAT-1')<text.index('Neurobehavioral Monitoring')<text.index('CAPD: 7')
         assert 'Last SBS Ever' not in text
     assert s==before
 
@@ -290,12 +305,12 @@ def test_programmatic_respiratory_replacement_clears_history_gate():
 
 def test_newest_known_old_observation_wins_over_still_older_ever_value():
     s=imported(k='SBS Last 24 Hours: SBS 0 [11/08/2026 08:00]\nLast SBS Ever: SBS -1 [11/07/2026 10:00]')
-    assert neuro(s).startswith('Sedation Monitoring\nSBS: 0 (last available) [11/08/2026 08:00]')
+    assert neuro(s).startswith('Sedation Monitoring\nSBS: 0 [11/08/2026 08:00]')
 
 
 def test_historical_record_does_not_use_window_report_time_as_observation_time():
     s=imported(k='SBS Last 24 Hours: SBS 0')
     before=deepcopy(s)
     result=neuro(s,NOW+timedelta(hours=25))
-    assert result.startswith('Sedation Monitoring\nSBS: 0 (last available)')
+    assert result.startswith('Sedation Monitoring\nSBS: None')
     assert '2026' not in result and s==before

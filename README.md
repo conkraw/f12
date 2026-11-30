@@ -1,13 +1,15 @@
-# PICU Handoff 6.122
+# PICU Handoff 6.123
 
-The current release implements the pending PICU handoff and note-generator updates.
-Read [V6122_README.md](V6122_README.md) for the changes, installation instructions,
-calculation rules and the automatic metabolic acidosis SmartPhrase.
-Use UPDATE_FILES.txt and BUILD_MANIFEST_6122.json for this release.
+The current release reads the dated SBS in Epic section K and displays the value
+with its source date and time through 48 hours. Older values require a current
+invasive ventilator mode. Missing or ineligible values display SBS: None.
+Read [V6123_README.md](V6123_README.md) for the rules and installation steps.
+The cumulative update includes the prior changes in V6122_README.md.
+Use UPDATE_FILES.txt, VALIDATION_SBS_6123.txt, and BUILD_MANIFEST_6123.json.
 
 ## Historical release notes, 6.109 and earlier
 
-The instructions below describe earlier releases. Use V6122_README.md when
+The instructions below describe earlier releases. Use V6123_README.md when
 installing the current update.
 
 ## HC percentile beside the measurement in Labs / Vitals

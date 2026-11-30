@@ -1,0 +1,46 @@
+PICU Handoff 6.123 validation
+Date: November 30, 2026
+Baseline: saved 6.122 cumulative update and preceding application source
+
+Implemented
+The handoff reads the date header and SBS row in the Epic K-section table,
+preserves the source recording date and time, and displays the latest eligible
+entry. Values through 48 hours are included. Older values require a current
+invasive mode. NIV modes cannot authorize the older-value exception. Missing
+or undated values display SBS: None after a successful K import. An untouched
+room remains empty. Target entries retain the SBS target label.
+
+Focused regression command
+python -m pytest tests/test_sbs_dated_6123.py tests/test_sbs_vent_fallback.py tests/test_sbs_window_filgrastim.py tests/test_neuro_id_tpn.py tests/test_neurobehavioral_monitoring.py tests/test_note_neuro.py tests/test_empty_groups_icp_cpp.py tests/test_pdf_cache.py tests/test_batch_exports.py -q --disable-warnings
+
+Result
+685 passed, 101 warnings in 16.29 seconds. No test failures.
+
+Coverage
+Dated horizontal K tables, multiple and repeated date columns, blank cells,
+conflicting entries, future dates, score zero, the inclusive 48-hour boundary,
+older invasive-mode exceptions, excluded NIV aliases, current mode selection,
+mode changes after saving, explicit empty K imports, legacy inline and matrix
+formats, callback edits, encrypted round trips, source immutability, and
+independent WAT and CAPD placement.
+
+Text, HTML, single PDF, and combined PDF exports were checked. The PDF cache
+rebuilds when a noninvasive patient's dated SBS crosses the 48-hour boundary.
+Existing note-selection, CAPD, empty-room, and batch-output tests passed.
+
+Supplied example verification
+The new BiLevel NIV example supplied an SBS target of -1 dated 11/25/2026
+12:55. At the November 30 review time, its handoff displayed SBS: None.
+The new PRVC example supplied an SBS target of -1 dated 11/29/2026 09:04.
+Its handoff displayed SBS target: -1 [11/29/2026 09:04]. Both generated PDFs
+were one page and were visually inspected. The SBS date remained readable.
+
+Scope and packaging
+Changed application files: app.py, error_store.py, importing.py, and sbs.py.
+No archive schema or runtime dependency changes. Patient source files and
+generated patient QA PDFs are not included in the update package. The package
+includes the preceding 6.122 files for an existing 6.120, 6.121, or 6.122 app.
+The four changed application files passed Python syntax compilation.
+
+This is a locally verified update package. Live Streamlit deployment was not
+performed in this task.
