@@ -61,8 +61,6 @@ def bmp_footer_lines(card: dict) -> list[tuple[str, float]]:
     gap = card.get('anion_gap')
     if gap:
         values.append(('Anion gap: ' + gap['value'], 6.8))
-        if gap.get('note'):
-            values.append((gap['note'], 5.8))
     for key in ('CALCIUM', 'MG', 'PHOS'):
         row = card['rows'].get(key)
         if row:
@@ -208,9 +206,10 @@ def horizontal_card_markup(card: dict) -> str:
     """
     rows = list(card['rows'].values())
     if card['kind'] == 'toxicology':
+        from lab_calculations import toxicology_date_text
         dated = [row for row in rows if row.get('date')]
         dates = {short_date(row['date']) for row in dated}
-        shared = len(dates) == 1
+        shared = len(dates) == 1 and not any(row.get('trend_dates') for row in rows)
         heading = '<b>Toxicology' + (' [' + escape(next(iter(dates))) + ']' if shared else '') + '</b>'
         def item(key):
             row = card['rows'][key]
@@ -218,7 +217,7 @@ def horizontal_card_markup(card: dict) -> str:
                      else value_markup(row['value']))
             rendered = '<b>' + escape(row['component']) + ':</b> ' + value
             if row.get('date') and not shared:
-                rendered += ' [' + escape(short_date(row['date'])) + ']'
+                rendered += ' [' + escape(toxicology_date_text(row, compact=True)) + ']'
             return rendered
         lines = [heading,
                  ' | '.join(item(key) for key in ('OSMOLALITY', 'OSMOLAL_GAP')),
@@ -250,8 +249,6 @@ def horizontal_card_markup(card: dict) -> str:
     if card['kind'] == 'bmp' and card.get('anion_gap'):
         gap = card['anion_gap']
         markup += '<br/><b>Anion gap:</b> ' + escape(gap['value'])
-        if gap.get('note'):
-            markup += ' <i>(' + escape(gap['note']) + ')</i>'
     return markup
 
 

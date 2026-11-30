@@ -123,10 +123,10 @@ def test_complete_overdose_import_calculates_matching_gaps_and_populates_both_no
         for label in ("Serum osmolality", "Acetaminophen", "Salicylate", "EtOH"):
             assert label in rendered
         assert "<5" in rendered and "<2" in rendered
-    note, word_text, _ = note_outputs(sheet, phrase_overrides={"metabolic_acidosis": "ackztestgenericacidosis"})
+    note, word_text, _ = note_outputs(sheet)
     for rendered in (note["text"], word_text):
         assert rendered.count("@ACKZTOXIDROME@") == 1
-        assert rendered.count("@ACKZTESTGENERICACIDOSIS@") == 1
+        assert rendered.count("@ACKZMETABOLICACIDOSIS@") == 1
         assert "ACKZACUTEPOISONING" not in rendered
         assert "ACKZMETABOLICACIDOSISSHOCK" not in rendered
         assert "ACKZMETABOLICACIDOSISRESPIRATORYDISTRESS" not in rendered
@@ -163,6 +163,32 @@ def test_censored_ethanol_preserves_detection_limit_and_cannot_be_exact_numeric_
         assert "<10" in rendered
         assert "Osmolal gap" in rendered
         assert not re.search(r"Osmolal gap\s*:?\s*20(?:\.0)?\s*(?:mOsm|$)", rendered, re.I)
+
+
+def test_epic_toxicology_component_names_import_and_trend_in_all_handoff_formats():
+    earlier = "11/30/2026 06:00"
+    current = [row for row in tox_labs()
+               if row[0] not in {"SERUM OSMOLALITY", "APAP", "SALICYLATE"}]
+    current += [
+        ("OSMOLALITY", "310 mOsm/kg", STAMP),
+        ("ASA", "20 mg/dL", STAMP),
+        ("ACTMNPHEN", "48 ug/mL", STAMP),
+        ("OSMOLALITY", "320 mOsm/kg", earlier),
+        ("ASA", "35 mg/dL", earlier),
+        ("ACTMNPHEN", "120 ug/mL", earlier),
+    ]
+    sheet = imported("Drug poisoning", current)
+    before = deepcopy(sheet)
+    for rendered in outputs(sheet)[:3]:
+        rendered = compact(rendered)
+        for label, older, newer, units in (
+                ("Serum osmolality", "320", "310", "mOsm/kg"),
+                ("Salicylate", "35", "20", "mg/dL"),
+                ("Acetaminophen", "120", "48", "ug/mL")):
+            assert re.search(re.escape(label) + r"\s*:\s*" + older + r"\s*" + re.escape(units)
+                             + r"\s*(?:->|→)\s*" + newer + r"\s*" + re.escape(units), rendered)
+        assert re.search(r"Osmolal gap\s*:\s*10\b", rendered)
+    assert sheet == before
 
 
 def test_mismatched_osmolality_sample_does_not_generate_a_false_paired_gap():

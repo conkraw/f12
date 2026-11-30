@@ -14,7 +14,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from note_utility import (
-    ACIDOSIS_KEY, ADDITIONAL_KEY, DRAFT_KEY, EDITOR_KEY, INVASIVE_KEY, PREFIX, REVOKE_KEY,
+    ADDITIONAL_KEY, DRAFT_KEY, EDITOR_KEY, INVASIVE_KEY, PREFIX, REVOKE_KEY,
     ROOM_KEY, SELECTION_KEY, STYLE_KEY, TYPE_KEY,
 )
 
@@ -323,7 +323,7 @@ def test_real_engine_renders_template_and_updates_plan_in_native_runtime():
     assert at.session_state["sources"] == sources
 
 
-def test_general_acidosis_phrase_saves_uppercase_and_reuses_after_settings_reload():
+def test_general_acidosis_phrase_is_automatic_without_a_setup_field():
     from lab_windows import clock
     from labs import parse_labs
 
@@ -334,25 +334,17 @@ def test_general_acidosis_phrase_saves_uppercase_and_reuses_after_settings_reloa
     ).data
     at.session_state["sources"] = sources
     at.run()
-    at.text_input(key=ACIDOSIS_KEY).set_value("@ackzsyntheticacidosis@").run()
-    at.button(key=PREFIX + "save_settings").click().run()
+    assert not any(widget.label == "General metabolic acidosis SmartPhrase" for widget in at.text_input)
     assert not at.exception and not at.error
-    saved = deepcopy(at.session_state["saved_settings"][-1])
-    assert saved["phrase_overrides"]["metabolic_acidosis"] == "ACKZSYNTHETICACIDOSIS"
+    assert not at.session_state["saved_settings"]
     assert not at.text_area
-
-    restored_source = SOURCE.replace('ss["settings"] = None', 'ss["settings"] = ' + repr(saved))
-    reloaded = AppTest.from_string(restored_source, default_timeout=10).run()
-    reloaded.session_state["sources"] = deepcopy(sources)
-    reloaded.run()
-    assert reloaded.text_input(key=ACIDOSIS_KEY).value == "ACKZSYNTHETICACIDOSIS"
-    generate(reloaded)
-    assert "@ACKZSYNTHETICACIDOSIS@" in reloaded.text_area(key=EDITOR_KEY).value
-    with ZipFile(BytesIO(downloads(reloaded)["word"]["handle"]())) as package:
+    generate(at)
+    assert "@ACKZMETABOLICACIDOSIS@" in at.text_area(key=EDITOR_KEY).value
+    with ZipFile(BytesIO(downloads(at)["word"]["handle"]())) as package:
         document = package.read("word/document.xml")
-    assert b"@ACKZSYNTHETICACIDOSIS@" in document
-    assert b"ackzsyntheticacidosis" not in document
-    assert reloaded.session_state["sources"] == sources
+    assert b"@ACKZMETABOLICACIDOSIS@" in document
+    assert not at.session_state["saved_settings"]
+    assert at.session_state["sources"] == sources
 
 
 def test_real_attestation_word_omits_medications_and_keeps_selected_plan_reference():

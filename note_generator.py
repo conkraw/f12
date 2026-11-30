@@ -91,7 +91,7 @@ _RULES = (
     ("influenza", "Influenza", "ACKZINFLUENZA", r"influenza(?: [AB])?"),
     ("insomnia", "Insomnia", "ACKZINSOMNIA", r"insomnia"),
     ("lymphopenia", "Lymphopenia", "ACKZLYMPHOPENIA", r"lymphopenia|lymphocytopenia"),
-    ("metabolic_acidosis", "Metabolic acidosis", "", r"metabolic acidosis"),
+    ("metabolic_acidosis", "Metabolic acidosis", "ACKZMETABOLICACIDOSIS", r"metabolic acidosis"),
     ("metabolic_acidosis_respiratory_distress", "Metabolic acidosis due to respiratory distress", "ACKZMETABOLICACIDOSISRESPIRATORYDISTRESS", r"metabolic acidosis (?:due to|from|secondary to|in the setting of) (?:decreased perfusion (?:from|due to) )?respiratory distress"),
     ("metabolic_acidosis_shock", "Metabolic acidosis due to shock", "ACKZMETABOLICACIDOSISSHOCK", r"metabolic acidosis (?:due to|from|secondary to|in the setting of) (?:\w+ )?shock"),
     ("metachromatic_leukodystrophy", "Metachromatic leukodystrophy", "ACKZMETACHROMATICLEUKODYSTROPHY", r"metachromatic[- ]leu[ck]odystrophy|MLD"),
@@ -190,7 +190,7 @@ _PLAN_SYSTEM = {key: system for system, keys in _PLAN_GROUPS for key in keys}
 PHRASE_CATALOG = tuple(
     {"id": key, "label": label, "phrase": phrase, "verified": bool(phrase),
      "system": _PLAN_SYSTEM[key],
-     "inline_plan": "METABOLIC ACIDOSIS" if key == "metabolic_acidosis" else ""}
+     "inline_plan": ""}
     for key, label, phrase, _ in sorted(_RULES, key=lambda row: _PLAN_POSITION[row[0]])
 )
 
@@ -866,8 +866,6 @@ def generate_note(
             warning = "A selected diagnosis has no configured phrase name and was omitted from the plan."
             if warning not in warnings:
                 warnings.append(warning)
-    if any(row["id"] == "metabolic_acidosis" and row["selected"] and not row["phrase"] for row in suggestions):
-        warnings.append("Enter the exact general metabolic acidosis SmartPhrase in Note settings. Until then, the plan contains an editable METABOLIC ACIDOSIS line.")
     include_capd = note_type == "progress" and has_current_capd(sheet)
     return {
         "text": _render_note(medications, suggestions, phrase_style, note_type, fengi["variant"], neuro["variant"],

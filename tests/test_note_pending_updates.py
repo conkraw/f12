@@ -195,14 +195,17 @@ def test_flush_exclusion_does_not_block_a_separate_documented_occlusion_risk():
     assert "@ACKZATRISKFORDEEPVEINTHROMBOSIS@" in tokens(systemic)
 
 
-def test_low_co2_produces_generic_editable_plan_until_exact_name_is_configured():
+@pytest.mark.parametrize("phrase_style,expected", [("at", "@ACKZMETABOLICACIDOSIS@"), ("dot", ".ACKZMETABOLICACIDOSIS")])
+@pytest.mark.parametrize("note_type", ["progress", "attestation"])
+def test_low_co2_uses_confirmed_general_acidosis_phrase_without_configuration(phrase_style, expected, note_type):
     sheet = make_sheet(labs=[("CO2", "14 (L)")])
-    result = generate_note(sheet)
-    assert result["selected_plan_tokens"] == ["METABOLIC ACIDOSIS"]
-    assert result["text"].endswith("PLAN\nMETABOLIC ACIDOSIS\n")
+    result = generate_note(sheet, phrase_style=phrase_style, note_type=note_type)
+    assert result["selected_plan_tokens"] == [expected]
+    assert result["text"].endswith("PLAN\n" + expected + "\n")
     assert not any("require a documented cause" in warning for warning in result["warnings"])
+    assert not any("Enter the exact general metabolic acidosis" in warning for warning in result["warnings"])
     entry = next(row for row in get_phrase_catalog() if row["id"] == "metabolic_acidosis")
-    assert entry["phrase"] == "" and entry["verified"] is False
+    assert entry["phrase"] == "ACKZMETABOLICACIDOSIS" and entry["verified"] is True
     configured = generate_note(sheet, phrase_overrides={"metabolic_acidosis": "@confirmedAcidosisName@"})
     assert configured["selected_plan_tokens"] == ["@CONFIRMEDACIDOSISNAME@"]
     assert not any("exact general metabolic acidosis" in warning for warning in configured["warnings"])
@@ -211,7 +214,7 @@ def test_low_co2_produces_generic_editable_plan_until_exact_name_is_configured()
 
 @pytest.mark.parametrize("value", ["24", "14 (H)", "Pending", "14 (L) hemolyzed"])
 def test_low_co2_rule_requires_a_valid_low_finding(value):
-    assert "METABOLIC ACIDOSIS" not in tokens(make_sheet(labs=[("CO2", value)]))
+    assert "@ACKZMETABOLICACIDOSIS@" not in tokens(make_sheet(labs=[("CO2", value)]))
 
 
 def test_general_acidosis_does_not_duplicate_a_documented_specific_acidosis_plan():

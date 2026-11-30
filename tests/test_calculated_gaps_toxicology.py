@@ -8,7 +8,7 @@ import pytest
 
 from exports import handoff_html, handoff_pdf, handoff_text
 from lab_calculations import anion_gap, osmolal_gap, toxicology_component
-from lab_layout import laboratory_html
+from lab_layout import horizontal_card_markup, laboratory_html
 from lab_windows import laboratory_data
 from labs import labs_text, parse_labs, result_cards, validate_labs
 from models import new_sheet, validate_sheet
@@ -68,6 +68,32 @@ def test_ordinary_unitless_epic_results_and_unambiguous_date_only_are_disclosed(
     assert 'Date-only pairing' in gap['note'] and 'US units assumed' in gap['note']
     assert bmp(source)['anion_gap']['value'] == '18'
     assert 'Date-only pairing' in bmp(source)['anion_gap']['note']
+
+
+def test_bmp_annotations_stay_internal_in_ui_and_all_handoff_exports():
+    source = sheet([(key, value.split()[0]) for key, value in BASE[:5]],
+                   date='11/30/2026', diagnosis='Pneumonia')
+    before = deepcopy(source)
+    card = bmp(source)
+    assert card['anion_gap']['value'] == '18'
+    assert card['anion_gap']['precision'] == 'date'
+    assert 'Date-only pairing' in card['anion_gap']['note']
+    assert 'US units assumed' in card['anion_gap']['note']
+    with fitz.open(stream=handoff_pdf(source, printed_at=NOW), filetype='pdf') as document:
+        pdf_text = '\n'.join(page.get_text() for page in document)
+    outputs = (
+        laboratory_html(laboratory_data(source, NOW)),
+        horizontal_card_markup(card),
+        handoff_text(source, printed_at=NOW),
+        handoff_html(source, printed_at=NOW),
+        pdf_text,
+    )
+    for output in outputs:
+        assert 'Anion gap' in output
+        assert '18' in output
+        assert 'Date-only pairing' not in output
+        assert 'US units assumed' not in output
+    assert source == before
 
 
 @pytest.mark.parametrize('key', ['NA', 'CL', 'CO2'])
@@ -169,6 +195,7 @@ def test_pending_missing_and_censored_tests_preserve_distinct_meanings():
 
 
 @pytest.mark.parametrize('alias,key', [('TYLENOL', 'ACETAMINOPHEN'), ('APAP', 'ACETAMINOPHEN'),
+                                      ('ACTMNPHEN', 'ACETAMINOPHEN'),
                                       ('ASPIRIN', 'SALICYLATE'), ('ASA', 'SALICYLATE'),
                                       ('ETOH', 'ETHANOL'), ('SERUM OSMOLALITY', 'OSMOLALITY')])
 def test_aliases_and_tabless_status_rows(alias, key):
@@ -198,6 +225,94 @@ def test_toxicology_section_requires_relevant_diagnosis_and_does_not_duplicate()
     assert rendered.count('<b>Toxicology') == 1
     assert rendered.count('<b>Acetaminophen:</b>') == 1
     assert 'Other labs' not in rendered
+
+
+def test_latest_two_levels_trend_without_feeding_display_text_into_gap_calculation():
+    aliases = {'ACETAMINOPHEN': 'ACTMNPHEN', 'SALICYLATE': 'ASA'}
+    source = sheet([(aliases.get(key, key), value) for key, value in BASE])
+    source['labs']['rows'] += parse_labs(
+        'Component\tValue\tDate\n'
+        'OSMOLALITY\t320 mOsm/kg\t11/30/2026 07:00\n'
+        'ACTMNPHEN\t100 ug/mL\t11/30/2026 07:00\n'
+        'ASA\t60 mg/dL\t11/30/2026 07:00\n'
+        'Component\tValue\tDate\n'
+        'OSMOLALITY\t330 mOsm/kg\t11/30/2026 06:00\n'
+        'ACTMNPHEN\t150 ug/mL\t11/30/2026 06:00\n'
+        'ASA\t80 mg/dL\t11/30/2026 06:00'
+    ).data['rows']
+    before = deepcopy(source)
+    card = tox(source)
+    assert card['rows']['OSMOLALITY']['value'] == '320 mOsm/kg -> 310 mOsm/kg'
+    assert card['rows']['ACETAMINOPHEN']['value'] == '100 ug/mL -> <5 ug/mL'
+    assert card['rows']['SALICYLATE']['value'] == '60 mg/dL -> <2 mg/dL'
+    assert card['rows']['OSMOLALITY']['trend_dates'] == ['11/30/2026 07:00', STAMP]
+    assert card['rows']['OSMOLAL_GAP']['value'] == '10 mOsm/kg'
+    assert card['rows']['OSMOLAL_GAP']['date'] == STAMP
+    markup = horizontal_card_markup(card)
+    assert '<b>Toxicology</b>' in markup
+    assert '<b>Toxicology [' not in markup
+    assert '[11/30/26 08:00]' in markup
+    assert '07:00' not in markup
+    assert source == before
+
+
+def test_date_only_trend_keeps_epic_source_order_and_gap_ambiguity():
+    source = sheet(date='11/30/2026')
+    source['labs']['rows'] += parse_labs('OSMOLALITY\t320 mOsm/kg\t11/30/2026').data['rows']
+    card = tox(source)
+    assert card['rows']['OSMOLALITY']['value'] == '320 mOsm/kg -> 310 mOsm/kg'
+    assert card['rows']['OSMOLAL_GAP']['status'] == 'unavailable'
+
+
+def test_cross_day_trend_retains_both_dates_and_skips_exact_alias_duplicates():
+    source = sheet()
+    source['labs']['rows'] += parse_labs(
+        'APAP\t<5 ug/mL\t11/30/2026 08:00\n'
+        'ACTMNPHEN\t100 ug/mL\t11/28/2026 06:00'
+    ).data['rows']
+    card = tox(source)
+    assert card['rows']['ACETAMINOPHEN']['value'] == '100 ug/mL -> <5 ug/mL'
+    assert '[11/28/26 06:00 -&gt; 11/30/26 08:00]' in horizontal_card_markup(card)
+    assert '[11/28/2026 06:00 -> 11/30/2026 08:00]' in labs_text(laboratory_data(source, NOW))
+
+
+def test_latest_pending_remains_visible_and_is_not_replaced_by_older_trend():
+    source = sheet()
+    source['labs']['rows'] += parse_labs(
+        'OSMOLALITY Pending 11/30/2026 09:00\n'
+        'ACTMNPHEN Pending 11/30/2026 09:00\n'
+        'ASA\tPending\t11/30/2026 07:00\n'
+        'ASA\t60 mg/dL\t11/30/2026 06:00'
+    ).data['rows']
+    card = tox(source)
+    assert card['rows']['OSMOLALITY']['value'] == 'Pending'
+    assert card['rows']['ACETAMINOPHEN']['value'] == 'Pending'
+    assert card['rows']['OSMOLAL_GAP']['status'] == 'unavailable'
+    assert card['rows']['SALICYLATE']['value'] == '60 mg/dL -> <2 mg/dL'
+
+
+def test_trends_respect_hidden_future_and_failed_import_rows():
+    source = sheet()
+    source['labs']['rows'] += parse_labs(
+        'ACTMNPHEN\t100 ug/mL\t11/30/2026 06:00\n'
+        'ACTMNPHEN\t200 ug/mL\t12/01/2026 06:00\n'
+        'ASA\t60 mg/dL\t11/30/2026 06:00'
+    ).data['rows']
+    source['labs']['rows'][-1]['include'] = False
+    card = tox(source)
+    assert card['rows']['ACETAMINOPHEN']['value'] == '100 ug/mL -> <5 ug/mL'
+    assert card['rows']['SALICYLATE']['value'] == '<2 mg/dL'
+    source['import_warnings']['g'] = []
+    assert all(row['value'] == 'Unavailable' for row in tox(source)['rows'].values())
+
+
+def test_no_results_source_message_does_not_create_a_level_or_arrow():
+    source = sheet(values=[])
+    source['labs'] = parse_labs('No results found for: "OSMOLALITY", "ASA", "ACTMNPHEN"').data
+    card = tox(source)
+    for key in ('OSMOLALITY', 'SALICYLATE', 'ACETAMINOPHEN'):
+        assert card['rows'][key]['value'] == 'NOT TESTED'
+        assert not card['rows'][key].get('trend_dates')
 
 
 def test_endocrine_selection_and_other_panels_are_preserved():

@@ -1,4 +1,4 @@
-# PICU Handoff 6.121
+# PICU Handoff 6.122
 
 ## New in this update
 
@@ -8,11 +8,15 @@ or active replacement evidence. Heparin flush does not select the central-line
 occlusion reference. Inhaled tobramycin selects @ACKZCHRPSEUDOMONASCOLON@.
 
 CAPD has its own Neurobehavioral Monitoring section and does not independently
-select the extubated examination. Low serum CO2 selects a general metabolic
-acidosis entry. Enter its exact SmartPhrase name under Epic phrase settings.
-Until supplied, the draft uses an editable METABOLIC ACIDOSIS plan line.
+select the extubated examination. Low serum CO2 automatically selects
+@ACKZMETABOLICACIDOSIS@. No metabolic acidosis phrase setup is needed.
+The separate setup field has been removed.
 
-See V6121_README.md for all handoff and note changes, including the calculated
+The BMP displays the anion-gap value without the Date-only pairing or
+US units assumed annotations. Calculation rules and result metadata remain.
+The overdose handoff recognizes OSMOLALITY, ASA and ACTMNPHEN and shows the
+two latest supplied eligible results with an older-to-newer arrow.
+See V6122_README.md for all handoff and note changes, including the calculated
 anion gap and conditional toxicology panel.
 
 ## Features retained from 6.120
@@ -271,4 +275,4 @@ Also upload the templates folder with all twenty-five files, keeping these paths
 - templates/cv_cvl.docx
 - templates/cv_none.docx
 
-The package also includes `ADMIN_SETUP.txt` and an updated `secrets.example.toml` for reference. Keep your current Secrets values, especially the existing Admin password hash and encryption key. Do not replace them with the example file. There is no dependency change. Restart the app and confirm version 6.120 in the sidebar, then use the shared username and existing Admin password for Admin or Utilities. Generate a new note to apply the additional diagnosis references. Existing saved lab rows use the updated display rules when the handoff is reopened or exported.
+The package also includes `ADMIN_SETUP.txt` and an updated `secrets.example.toml` for reference. Keep your current Secrets values, especially the existing Admin password hash and encryption key. Do not replace them with the example file. There is no dependency change. Restart the app and confirm version 6.122 in the sidebar, then use the shared username and existing Admin password for Admin or Utilities. Generate a new note to apply the additional diagnosis references. Existing saved lab rows use the updated display rules when the handoff is reopened or exported.

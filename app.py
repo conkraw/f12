@@ -1,4 +1,4 @@
-"""PICU Handoff v6.121: clinical triggers, laboratory gaps and CAPD monitoring."""
+"""PICU Handoff v6.122: automatic acidosis phrase and a simpler BMP display."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,

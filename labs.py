@@ -3,7 +3,7 @@
 The paste has no specimen IDs and often no collection times. A tree is never
 claimed to be a same-draw panel. Same-date ties retain the supplied row order.
 Source rows remain unchanged. Calculated gaps use separately checked pairing,
-with date-only pairing and conventional-unit assumptions disclosed.
+with date-only pairing and conventional-unit assumptions retained in metadata.
 """
 from __future__ import annotations
 from collections import defaultdict
@@ -439,6 +439,7 @@ def printable_source_notes(notes: list[str]) -> list[str]:
 
 
 def labs_text(data: dict, include_id_panels: bool = True, blood_gas: dict | None = None, cbc: dict | None = None) -> str:
+    from lab_calculations import toxicology_date_text
     lines = []
     for card in result_cards(data, include_id_panels=include_id_panels, blood_gas=blood_gas, cbc=cbc):
         if card['kind'] == 'aed':
@@ -451,10 +452,11 @@ def labs_text(data: dict, include_id_panels: bool = True, blood_gas: dict | None
         if card['kind'] not in ('cbc', 'bmp'):
             lines.append(card['title'].split(' | ', 1)[0])
         for row in card['rows'].values():
-            lines.append(display_component(row['component']) + ': ' + row['value'] + (' [' + row['date'] + ']' if row['date'] else ''))
+            date = toxicology_date_text(row) if card['kind'] == 'toxicology' else row['date']
+            lines.append(display_component(row['component']) + ': ' + row['value'] + (' [' + date + ']' if date else ''))
         if card['kind'] == 'bmp':
             gap = card['anion_gap']
-            lines.append('Anion gap: ' + gap['value'] + (' (' + gap['note'] + ')' if gap['note'] else ''))
+            lines.append('Anion gap: ' + gap['value'])
         elif card['kind'] == 'toxicology' and card.get('note'):
             lines.append(card['note'])
     notes = printable_source_notes(data['notes'])

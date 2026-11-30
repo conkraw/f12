@@ -1,0 +1,62 @@
+PICU Handoff 6.122 validation
+Date: November 30, 2026
+Baseline: completed 6.121 application source
+
+Implemented
+The built-in general metabolic acidosis reference is
+@ACKZMETABOLICACIDOSIS@. No setup field or settings-save step is needed.
+Low serum CO2 continues to use the existing low-result rule. The separate
+metabolic acidosis setup field has been removed. Prepared notes are
+invalidated across the version change so a fresh note uses the new default.
+
+The BMP displays the calculated anion-gap value without Date-only pairing
+or US units assumed annotations. Calculation checks and internal metadata
+remain in place.
+
+The overdose or poisoning handoff recognizes OSMOLALITY, ASA and ACTMNPHEN.
+The three tests display up to two eligible numeric or censored levels as
+older -> newer. A single level appears once. Same-day trends show the
+newest date, and cross-day trends retain both dates. Latest pending or
+invalid status remains visible. The osmolar gap continues to use the
+separate latest raw osmolality result and its compatible chemistry sample.
+No new 24-hour cutoff was added. Existing missing-result, future-result,
+excluded-row and failed-import handling remains effective.
+
+Note and integration validation
+Command:
+python -m pytest tests/test_note_pending_updates.py tests/test_note_generator.py tests/test_note_utility_native.py tests/test_pending_updates_integration.py -q
+Result before the added toxicology-trend case: 235 passed in 8.59 seconds.
+Coverage includes default acidosis references in progress and attestation
+notes, at-sign and dot styles, normal or unusable CO2 results, specific
+acidosis causes, removal of the setup field, and native text/DOCX generation
+without saving phrase settings.
+
+BMP and toxicology validation
+Command:
+python -m pytest tests/test_calculated_gaps_toxicology.py tests/test_lab_routing_placement.py tests/test_labels_colors_groups.py tests/test_pending_updates_integration.py::test_epic_toxicology_component_names_import_and_trend_in_all_handoff_formats -q
+Result: 202 passed in 2.06 seconds.
+Coverage includes exact Epic component names, tabs and tabless source rows,
+source order, dates, censoring, unit and flag preservation, alias duplicates,
+missing results, No results found source text, pending and invalid results,
+source immutability, all handoff export formats and raw-sample gap arithmetic.
+
+The test groups are not presented as one combined suite. Runs reported an
+existing anyio pytest deprecation warning. There were no test failures.
+
+Visual verification
+Rendered and inspected a synthetic one-page handoff with a complete BMP,
+date-only unitless results and anion gap 18. Both requested BMP annotations
+were absent. The calculated value remained visible below the fishbone.
+
+Rendered and inspected a synthetic overdose handoff with two levels for all
+three requested tests. The results appeared as older -> newer in a compact
+Toxicology block. The osmolal gap was 10 using the latest raw osmolality
+sample, rather than the earlier value or joined trend text. The PDF remained
+one page without clipped text.
+
+Packaging and deployment
+The cumulative update contains the earlier 6.121 application changes and
+these 6.122 changes, for an existing 6.120 or 6.121 installation. Source file
+syntax and archive integrity are checked. BUILD_MANIFEST_6122.json records
+the included file hashes. Synthetic QA outputs and patient records are not
+included. No live deployment has been performed.

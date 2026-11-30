@@ -23,6 +23,7 @@ DEFAULT_UNITS = {
     "OSMOLALITY": "mOsm/kg",
 }
 TOX_COMPONENTS = ("OSMOLALITY", "ACETAMINOPHEN", "SALICYLATE", "ETHANOL")
+TOX_TRENDS = frozenset(("OSMOLALITY", "ACETAMINOPHEN", "SALICYLATE"))
 TOX_LABELS = {
     "OSMOLALITY": "Serum osmolality", "ACETAMINOPHEN": "Acetaminophen",
     "SALICYLATE": "Salicylate", "ETHANOL": "EtOH",
@@ -34,7 +35,7 @@ TOX_ALIASES = {
     "OSMOLALITY PLASMA": "OSMOLALITY", "OSMOLALITY, PLASMA": "OSMOLALITY",
     "OSMOLALITY, SERUM/PLASMA": "OSMOLALITY",
     "ACETAMINOPHEN": "ACETAMINOPHEN", "APAP": "ACETAMINOPHEN",
-    "ACETAM": "ACETAMINOPHEN", "TYLENOL": "ACETAMINOPHEN",
+    "ACETAM": "ACETAMINOPHEN", "ACTMNPHEN": "ACETAMINOPHEN", "TYLENOL": "ACETAMINOPHEN",
     "ACETAMINOPHEN LEVEL": "ACETAMINOPHEN", "ACETAMINOPHEN, SERUM": "ACETAMINOPHEN",
     "ACETAMINOPHEN (TYLENOL)": "ACETAMINOPHEN",
     "ACETAMINOPHEN (TYLENOL) LEVEL": "ACETAMINOPHEN",
@@ -307,6 +308,58 @@ def osmolal_gap(osmolality: dict | None, source_rows: list[dict], allowed: bool 
     return result
 
 
+def _toxicology_display_row(key: str, candidates: list[dict]) -> dict:
+    """Show up to two actual levels without changing the source rows.
+
+    The latest pending or invalid status remains visible. A measured latest
+    result can use the preceding measured result for its trend. Match the
+    existing older-to-newer lactate presentation, retaining both source dates
+    as metadata. Osmolal-gap calculations always use the separate raw rows.
+    """
+    from lab_windows import measured
+
+    latest = candidates[0]
+    result = dict(latest, component=TOX_LABELS[key])
+
+    def actual(row):
+        value = _FLAGS.sub("", str(row.get("value", "")))
+        # Keep <= and >= intact in the output while accepting those numeric
+        # reporting limits through the existing single-value recognizer.
+        value = re.sub(r"^(\s*[<>])=", r"\1", value)
+        return not _NONRESULT.search(value) and measured(value)
+
+    if key not in TOX_TRENDS or not actual(latest):
+        return result
+    levels, signatures = [], set()
+    for row in candidates:
+        if not actual(row):
+            continue
+        signature = _source_signature(row)
+        if signature in signatures:
+            continue
+        signatures.add(signature)
+        levels.append(row)
+        if len(levels) == 2:
+            break
+    if len(levels) == 2:
+        older, newer = levels[1], levels[0]
+        result["value"] = older["value"] + " -> " + newer["value"]
+        result["trend_dates"] = [older["date"], newer["date"]]
+    return result
+
+
+def toxicology_date_text(row: dict, *, compact: bool = False) -> str:
+    """Use the newest date for same-day trends, paired dates across days."""
+    from labs import short_date
+
+    dates = row.get("trend_dates") or ([row["date"]] if row.get("date") else [])
+    if not dates:
+        return ""
+    if len({date_parts(value)[0].date() for value in dates}) == 1:
+        dates = dates[-1:]
+    return " -> ".join(short_date(value) if compact else value for value in dates)
+
+
 def toxicology_card(sheet: dict, rows: list[dict], enabled: bool, allowed: bool = True) -> dict | None:
     if not enabled:
         return None
@@ -320,7 +373,7 @@ def toxicology_card(sheet: dict, rows: list[dict], enabled: bool, allowed: bool 
         recorded = any(toxicology_component(item.get("component", "")) == key
                        for item in sheet.get("labs", {}).get("rows", []))
         missing = "Unavailable" if not allowed or recorded else "NOT TESTED"
-        selected[key] = (dict(row, component=TOX_LABELS[key]) if row else
+        selected[key] = (_toxicology_display_row(key, candidates) if row else
                          {"component": TOX_LABELS[key], "value": missing, "date": ""})
     osm_candidates = ordered([row for row in rows if row.get("include", True)
                               and toxicology_component(row.get("component", "")) == "OSMOLALITY"]) if allowed else []
