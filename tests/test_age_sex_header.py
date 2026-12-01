@@ -40,8 +40,10 @@ def test_exact_user_format_and_common_whitespace(tail):
     assert sheet['anthropometrics']['age'] == '6 y.o.'
     assert sheet['anthropometrics']['sex'] == 'Female'
     assert sheet['fields']['Diagnoses'] == 'Example diagnosis (CMS/HCC)'
-    assert patient_column(sheet, fields_with_medications(sheet)).startswith(
-        'Room: P4201\nAge: 6 y.o.\nSex: Female\n\nDiagnoses:')
+    column = patient_column(sheet, fields_with_medications(sheet))
+    assert column.startswith('Room: P4201\nAge: 6 y.o.\nSex: Female\n\n')
+    # Other demographic rows may appear between the fixed header and diagnoses.
+    assert '\n\nDiagnoses:\nExample diagnosis (CMS/HCC)\n' in column
 
 
 @pytest.mark.parametrize('section,heading', [('i', 'NUTRITION:'), ('n','Date of Admission: 11/08/2026')])

@@ -1,6 +1,7 @@
-"""Parse explicitly recorded dosing weight and admission date, without inference.
+"""Parse explicitly recorded demographic values without inference.
 
 The I block owns measured/dosing weights. The N block owns admission date.
+The A block owns hospital service.
 Dosing-weight values are never substituted for measured weight or calculated
 from doses, pump rates, relative ages, or any prior handoff.
 """
@@ -14,6 +15,79 @@ WEIGHT = re.compile(r"(?P<value>\d+(?:\.\d+)?)\s*(?P<unit>kg|g|lbs?|oz)\b(?!/)",
 DOSE_HEADING = re.compile(r"^\s*(?:dosing\s+weight|dose\s+calculation\s+weight|dcw)\b\s*:?[ \t]*(.*)$", re.I)
 DATE_PREFIX = re.compile(r"^(\d{1,2}/\d{1,2}/(?:\d{4}|\d{2}))(?=\s|$)")
 MISSING = {"", "-", "--", "---", "n/a", "na", "none", "not documented", "not recorded", "no data", "no results found"}
+SERVICE_HEADING = re.compile(r"^\s*hospital[ \t]+service\s*[:\uff1a][ \t]*(.*)$", re.I)
+SERVICE_MISSING = MISSING | {"unknown", "no data recorded", "***"}
+MAX_HOSPITAL_SERVICE = 200
+
+
+def validate_hospital_service(value: str) -> None:
+    if (not isinstance(value, str) or len(value) > MAX_HOSPITAL_SERVICE
+            or any(ord(char) < 32 or ord(char) == 127 for char in value)):
+        raise ValueError("The hospital service must be single-line text of at most 200 characters.")
+
+
+@dataclass
+class HospitalServiceResult:
+    service: str = ""
+    remainder: str = ""
+    present: bool = False
+    error: str = ""
+
+
+def extract_hospital_service(block: str) -> HospitalServiceResult:
+    """Remove one labelled service value before parsing A demographics/diagnoses.
+
+    Accept a same-line value or the next nonempty line. A blank field must
+    never consume another heading, a numbered diagnosis, or a divider.
+    """
+    out = HospitalServiceResult()
+    remaining = []
+    pending = False
+    for raw in block.replace("\r\n", "\n").replace("\r", "\n").splitlines():
+        text = raw.replace("\u00a0", " ").strip()
+        heading = SERVICE_HEADING.fullmatch(text)
+        if heading:
+            out.present = True
+            value = heading.group(1).strip()
+            pending = not value
+            if pending:
+                continue
+        elif pending and text:
+            pending = False
+            boundary = (re.match(r"^[^:\uff1a]{1,100}[:\uff1a]", text)
+                        or re.match(r"^(?:\d+[.)]\s+|[\u2022-]\s+)", text)
+                        or re.fullmatch(r"([a-z])\1{7,}|(?:a[b-g]){4,}a?", text, re.I))
+            if boundary:
+                remaining.append(raw)
+                continue
+            value = text
+        else:
+            remaining.append(raw)
+            continue
+        value = " ".join(value.split())
+        if (value.casefold().rstrip(".") in SERVICE_MISSING
+                or re.fullmatch(r"@[^@]+@", value)):
+            continue
+        try:
+            validate_hospital_service(value)
+        except ValueError as exc:
+            out.error = str(exc)
+            return out
+        if out.service and out.service.casefold() != value.casefold():
+            out.error = "Conflicting hospital services were supplied in section A. Review the source."
+            return out
+        if not out.service:
+            out.service = value
+    out.remainder = "\n".join(remaining)
+    return out
+
+
+def hospital_service_text(sheet: dict) -> str:
+    """Display only the explicitly imported service from a valid A section."""
+    if "a" in sheet.get("import_warnings", {}):
+        return ""
+    value = sheet.get("hospital_service", "").strip()
+    return "Hospital Service: " + value if value else ""
 
 
 def validate_dosing_weight(value: str) -> None:

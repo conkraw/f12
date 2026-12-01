@@ -1,35 +1,34 @@
-PICU Handoff 6.123
-Baseline: installed version 6.120, 6.121, or 6.122
+PICU Handoff 6.124
+Baseline: installed version 6.120, 6.121, 6.122, or 6.123
 
-Apply every file in this package at the existing app repository root.
-Preserve the templates and tests folder structure. Upload all included
-Python files together. This cumulative update includes the 6.122 changes.
+Copy every file in this cumulative package to the existing app repository.
+Preserve the templates and tests folder structure. Restart Streamlit and
+confirm Version 6.124. Paste the current full Epic handoff, including the
+Hospital Service field in section A, and generate a fresh handoff.
 
-Keep the current Streamlit Secrets and encryption key. Restart the app and
-confirm Version 6.123. Paste the current full Epic handoff to import the dated
-SBS table in section K, then generate a fresh handoff.
+Hospital Service now appears in Demographics in the preview, text, single
+PDF, and print-all PDF. The service is kept separate from diagnoses and is
+omitted when no service value is supplied. The previous SBS and note updates
+are included. The archive schema and runtime dependencies are unchanged.
 
-The handoff displays the latest dated SBS through 48 hours. Older SBS values
-require a current invasive mode. Noninvasive modes cannot enable that exception.
-The displayed date belongs to the source SBS entry. Missing, undated, or
-age-ineligible values display SBS: None. Targets retain the SBS target label.
-
-Application files changed for the SBS update are app.py, error_store.py,
-importing.py, and sbs.py. Archive schema and runtime dependencies are unchanged.
-
-Metabolic acidosis uses @ACKZMETABOLICACIDOSIS@ automatically. There is no
-metabolic acidosis setup field and no phrase-settings step is needed.
-
-The BMP omits Date-only pairing and US units assumed display annotations.
-Overdose and poisoning handoffs recognize OSMOLALITY, ASA and ACTMNPHEN
-and show their two latest eligible levels in the lactate-style arrow format.
+Application files changed for this release:
+app.py
+batching.py
+clinical_style.py
+demographics.py
+error_store.py
+importing.py
+models.py
+parser.py
 
 Included Python application files:
 admin_access.py
 app.py
+batching.py
 capd.py
 categories.py
 clinical_style.py
+demographics.py
 diagnostic_triggers.py
 electrolyte_evidence.py
 error_store.py
@@ -55,11 +54,11 @@ note_settings.py
 note_utility.py
 note_word.py
 observations.py
+parser.py
 problem_review.py
 sbs.py
 
-Templates and regression tests are included in their original folders.
-See V6123_README.md for behavior, VALIDATION_SBS_6123.txt for test results
-and BUILD_MANIFEST_6123.json for file hashes.
+See V6124_README.md, VALIDATION_SERVICE_6124.txt, and BUILD_MANIFEST_6124.json.
 
-This update was built and tested locally. It has not been deployed.
+This is an installable update package. Live deployment requires installing
+these files in the running app repository and restarting Streamlit.

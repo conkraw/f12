@@ -20,7 +20,8 @@ from vitals import validate_vitals, text_by_system
 from observations import empty_neuro, validate_neuro, neuro_rows, validate_nutrition, format_nutrition
 
 from cultures import empty_cultures, validate_cultures, cultures_text
-from demographics import validate_dosing_weight, validate_admission_date, demographic_weight_text
+from demographics import (validate_dosing_weight, validate_admission_date, demographic_weight_text,
+                          validate_hospital_service, hospital_service_text)
 from viral import empty_viral_panel, validate_viral_panel, viral_text
 from infusions import validate_infusion_rules, neuro_body, cardiovascular_body, hematology_body, respiratory_body
 from medication_groups import validate_group_rules
@@ -93,7 +94,7 @@ def new_vault() -> dict:
 
 
 def validate_sheet(sheet: dict) -> None:
-    if not isinstance(sheet, dict) or set(sheet) - {"anthropometrics", "age_as_of", "problem_review", "difficult_airway", "empty_group_layout", "sbs_observations", "sbs_vent_mode", "ecg", "current_shift", "bowel_movement", "ecls", "code_status", "prn", "airway_clearance_devices", "circumferences"} != {"id", "room", "created_at", "updated_at", "fields", "medications", "ventilation", "noninvasive", "vitals", "labs", "neuro_vitals", "nutrition", "cultures", "dosing_weight", "admission_date", "viral_panel", "blood_gas", "cbc", "recurring_orders", "intake_output", "feeds", "devices", "neuro_devices", "pacemaker", "diet", "import_warnings"}:
+    if not isinstance(sheet, dict) or set(sheet) - {"anthropometrics", "age_as_of", "hospital_service", "problem_review", "difficult_airway", "empty_group_layout", "sbs_observations", "sbs_vent_mode", "ecg", "current_shift", "bowel_movement", "ecls", "code_status", "prn", "airway_clearance_devices", "circumferences"} != {"id", "room", "created_at", "updated_at", "fields", "medications", "ventilation", "noninvasive", "vitals", "labs", "neuro_vitals", "nutrition", "cultures", "dosing_weight", "admission_date", "viral_panel", "blood_gas", "cbc", "recurring_orders", "intake_output", "feeds", "devices", "neuro_devices", "pacemaker", "diet", "import_warnings"}:
         raise ValidationError("The handoff structure is invalid.")
     if not isinstance(sheet["id"], str) or not re.fullmatch(r"[0-9a-f]{32}", sheet["id"]):
         raise ValidationError("The handoff identifier is invalid.")
@@ -125,6 +126,7 @@ def validate_sheet(sheet: dict) -> None:
         validate_cultures(sheet["cultures"])
         validate_dosing_weight(sheet["dosing_weight"])
         validate_admission_date(sheet["admission_date"])
+        validate_hospital_service(sheet.get("hospital_service", ""))
         validate_viral_panel(sheet["viral_panel"])
         validate_gases(sheet["blood_gas"])
         validate_cbc(sheet["cbc"])
@@ -568,6 +570,10 @@ def fields_with_medications(sheet: dict, include_lab_text: bool = True) -> dict[
     if sheet["admission_date"]:
         text = "Admission: " + sheet["admission_date"]
         result["Demographics / Weight"] = text + ("\n" + result["Demographics / Weight"] if result["Demographics / Weight"].strip() else "")
+    service = hospital_service_text(sheet)
+    if service:
+        demographic_notes = result["Demographics / Weight"].strip()
+        result["Demographics / Weight"] = service + ("\n" + demographic_notes if demographic_notes else "")
     status = code_status_text(sheet)
     if status:
         demographic_notes = result["Demographics / Weight"].rstrip()

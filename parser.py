@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import re
 from anthropometrics import extract_age_sex
+from demographics import extract_hospital_service
 
 SECTION_NAMES = {
     "a": "Diagnoses", "b": "Medications", "c": "Invasive Ventilation",
@@ -61,6 +62,8 @@ class ParseResult:
     diagnosis_error: str = ""
     diagnoses: list[str] = field(default_factory=list)
     demographics: dict[str, str] = field(default_factory=dict)
+    hospital_service: str = ""
+    hospital_service_present: bool = False
 
 
 def parse_smartphrase(text: str) -> ParseResult:
@@ -249,7 +252,13 @@ def parse_smartphrase(text: str) -> ParseResult:
     if "a" not in result.blocks or "a" in result.invalid:
         result.diagnosis_error = "Diagnoses could not be imported safely. Use one complete a-divider pair with Diagnoses: inside."
         return result
-    metadata = extract_age_sex(result.blocks["a"], allow_inline_suffix=True)
+    service = extract_hospital_service(result.blocks["a"])
+    if service.error:
+        result.diagnosis_error = service.error
+        return result
+    result.hospital_service = service.service
+    result.hospital_service_present = service.present
+    metadata = extract_age_sex(service.remainder, allow_inline_suffix=True)
     if metadata.error:
         result.diagnosis_error = metadata.error
         return result
@@ -257,7 +266,7 @@ def parse_smartphrase(text: str) -> ParseResult:
     body = metadata.remainder.splitlines()
     # Drop blank lines and the first heading only. Do not alter medical wording/codes.
     lines = [ln.strip() for ln in body if ln.strip()][1:]
-    if not lines and result.demographics:
+    if not lines and (result.demographics or result.hospital_service_present):
         return result  # A metadata-only update must not erase existing diagnoses.
     if not lines:
         result.diagnosis_error = "The Diagnoses section is empty. Existing content has not been changed."

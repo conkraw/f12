@@ -1,15 +1,16 @@
-# PICU Handoff 6.123
+# PICU Handoff 6.124
 
-The current release reads the dated SBS in Epic section K and displays the value
-with its source date and time through 48 hours. Older values require a current
-invasive ventilator mode. Missing or ineligible values display SBS: None.
-Read [V6123_README.md](V6123_README.md) for the rules and installation steps.
-The cumulative update includes the prior changes in V6122_README.md.
-Use UPDATE_FILES.txt, VALIDATION_SBS_6123.txt, and BUILD_MANIFEST_6123.json.
+The current release imports Hospital Service from Epic section A and displays
+the recorded service in Demographics in the preview, text, and PDF handoffs.
+Blank or missing service values omit the line. The service stays separate from
+the diagnosis list.
+Read [V6124_README.md](V6124_README.md) for behavior and installation steps.
+The cumulative update includes the previous dated SBS and note improvements.
+Use UPDATE_FILES.txt, VALIDATION_SERVICE_6124.txt, and BUILD_MANIFEST_6124.json.
 
 ## Historical release notes, 6.109 and earlier
 
-The instructions below describe earlier releases. Use V6123_README.md when
+The instructions below describe earlier releases. Use V6124_README.md when
 installing the current update.
 
 ## HC percentile beside the measurement in Labs / Vitals

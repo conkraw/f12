@@ -104,6 +104,9 @@ def import_sections(sheet: dict, text: str, settings: dict, *, respiratory_first
             out.notices.append("Prior BM status was cleared because the new source snapshot has no AC stool block.")
     def reject(group, code='section_parse_failed', line=0):
         nonlocal candidate
+        if group == 'a':
+            # A failed new service snapshot must not keep the previous service.
+            candidate.pop('hospital_service', None)
         if group == 'h':
             # Never restore an old shift after a failed new H import, including
             # after acknowledgment of the import warning.
@@ -159,6 +162,12 @@ def import_sections(sheet: dict, text: str, settings: dict, *, respiratory_first
                 if parsed.diagnosis_error:
                     out.errors.append(parsed.diagnosis_error)
                     continue
+                previous_service = candidate.pop("hospital_service", "")
+                if parsed.hospital_service:
+                    candidate["hospital_service"] = parsed.hospital_service
+                    out.imported.append("Hospital Service")
+                elif parsed.hospital_service_present or previous_service:
+                    out.imported.append("Hospital Service display cleared")
                 if parsed.demographics:
                     candidate.setdefault("anthropometrics", empty_anthropometrics()).update(parsed.demographics)
                     record_age_as_of(candidate, parsed.demographics)

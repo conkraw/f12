@@ -1,0 +1,43 @@
+PICU Handoff 6.124 verification
+Date: 2026-12-01
+Baseline commit: 4bed1e79ed08f34a8b8f6837760de40c76850d11
+
+383 focused and regression tests passed. Seven dependency deprecation
+warnings came from the installed pytest/anyio and pypdf versions.
+
+Executed test files:
+- tests/test_hospital_service_6124.py (27 service cases)
+- tests/test_parser.py
+- tests/test_mrsa_demographics.py
+- tests/test_demographic_capd_airway_style.py
+- tests/test_age_sex_header.py
+- tests/test_import_recovery.py
+- tests/test_room_replacement.py
+- tests/test_sbs_dated_6123.py
+- tests/test_batch_exports.py
+- tests/test_callbacks.py
+
+Checks cover service extraction, Age and Sex preservation, diagnosis
+separation, missing and blank service, replacement after transfer, partial
+imports, failed section A imports, legacy sheets, encrypted persistence,
+HTML escaping, text output, single PDF, print-all PDF, and dated SBS behavior.
+All changed Python application files compiled. git diff --check passed.
+
+The provided critical-care section A and complete cardiothoracic example
+both supplied the expected service. Each produced a one-page PDF with one
+service entry in the patient demographic column. Both rendered pages were
+visually inspected. The longer service name wraps inside its column.
+Actual source examples and generated patient outputs are not packaged.
+
+Two baseline findings were verified separately on unmodified HEAD:
+1. Seven older Age/Sex assertions assumed that Diagnoses immediately follows
+   Sex. The existing MRSA row makes that assertion obsolete. Only the test
+   assertion was updated to check the fixed header and diagnosis block
+   independently. All 41 tests in that file now pass.
+2. The complete provided example triggers an existing nutrition warning:
+   A labelled dosing-weight row contains unrecognized text. That section is
+   skipped by the pre-existing importer. Section A and Hospital Service are
+   imported correctly. Nutrition parsing was not changed in this release.
+
+The package contains synthetic tests only. No source patient snapshots,
+credentials, live archive data, or generated patient PDFs are included.
