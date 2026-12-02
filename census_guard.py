@@ -25,7 +25,7 @@ def saved_room_version(sheet) -> str:
 
 
 def guard_download(generate, store, generation, *, cancelled=None, expires_at=None,
-                   expected_rooms=None, expected_versions=None):
+                   expected_rooms=None, expected_versions=None, expected_census=None):
     """Return a worker-safe generator guarded by the captured reset generation.
 
     ``expires_at`` uses the same monotonic deadline as existing downloads.
@@ -33,6 +33,7 @@ def guard_download(generate, store, generation, *, cancelled=None, expires_at=No
     """
     expected_rooms = dict(expected_rooms) if expected_rooms is not None else None
     expected_versions = dict(expected_versions) if expected_versions is not None else None
+    expected_census = frozenset(expected_census) if expected_census is not None else None
 
     def check_local():
         if cancelled is not None and cancelled.is_set():
@@ -49,7 +50,7 @@ def guard_download(generate, store, generation, *, cancelled=None, expires_at=No
             current_generation = fresh["reset_generation"]
             if not isinstance(current_generation, str):
                 raise ValueError
-            checking_rooms = expected_rooms is not None or expected_versions is not None
+            checking_rooms = expected_rooms is not None or expected_versions is not None or expected_census is not None
             current_rooms = fresh.get("rooms") if checking_rooms else None
             if checking_rooms and not isinstance(current_rooms, dict):
                 raise ValueError
@@ -62,6 +63,10 @@ def guard_download(generate, store, generation, *, cancelled=None, expires_at=No
                 room_changed = room_changed or current_id != expected_id
             for room, expected_version in (expected_versions or {}).items():
                 room_changed = room_changed or saved_room_version(current_rooms.get(room)) != expected_version
+            if expected_census is not None:
+                from batching import available_handoffs
+                # A full-census audit must also notice newly added patients.
+                room_changed = room_changed or set(available_handoffs(fresh, {})) != expected_census
         except Exception:
             raise ValueError(_UNVERIFIED) from None
         # Cancellation or expiry can occur during a slow shared-storage read.

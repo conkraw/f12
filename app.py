@@ -1,4 +1,4 @@
-"""PICU Handoff v6.124: hospital service in Demographics."""
+"""PICU Handoff v6.125: daily PM CAPD audit from the final census PDF."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -38,6 +38,9 @@ from census_guard import guard_download, saved_room_version
 from pdf_cache import SessionPdfCache, cached_handoffs_pdf
 from processing_feedback import ProcessingFeedback
 from print_feedback import PREPARATION_KEY, PrintFeedback, elapsed_text, preparation_signature
+from capd_audit import audit_snapshot, audit_report_rows, audit_csv
+from capd_audit_store import CapdAuditStore
+from capd_audit_runtime import CapdAuditRecorder
 from save_status import (room_save_status, saved_time_text, latest_saved_time,
                          most_recent_save_caption, save_status_table)
 from parser import MAX_PASTE, SECTION_NAMES
@@ -54,7 +57,8 @@ from difficult_airway import (empty_airway, validate_airway, collect_airway, air
                               FIELDS as AIRWAY_FIELDS, TEXT_LIMITS as AIRWAY_LIMITS,
                               MASK_OPTIONS, PASSAGE_OPTIONS)
 from labs import validate_labs
-from lab_windows import (cardiac_labs_summary, theophylline_summary, id_summary, laboratory_data, window_help)
+from lab_windows import (cardiac_labs_summary, theophylline_summary, id_summary, laboratory_data, window_help,
+                         display_clock, clock as display_time)
 from problem_review import (suggestions, empty_review, validate_review, set_decision, limitation_notes,
                             LOW_RULES, LABELS as PROBLEM_LAB_LABELS, STATUSES as PROBLEM_STATUSES)
 from cbc import validate_cbc, cbc_summary, cbc_selection_issues
@@ -131,6 +135,9 @@ def clear_session() -> None:
     cache = st.session_state.get("handoff_pdf_cache")
     if cache is not None:
         cache.close()
+    recorder = st.session_state.get("capd_audit_recorder")
+    if recorder is not None:
+        recorder.close()
     st.session_state.clear()
 
 
@@ -2280,7 +2287,7 @@ def main() -> None:
         # Retire the old instructions workspace without discarding room drafts.
         if st.session_state.get("page") == "Instructions / SmartPhrase":
             st.session_state["page"] = "Handoff"
-        page = st.radio("Workspace", ["Handoff", "Print all", "Utilities", "Admin", "Import errors"], key="page", on_change=workspace_changed, args=(store,))
+        page = st.radio("Workspace", ["Handoff", "Print all", "Audit", "Utilities", "Admin", "Import errors"], key="page", on_change=workspace_changed, args=(store,))
         st.caption("Shared storage connected" if store else "Session-only testing. No persistence.")
         st.button("Reload saved archive", on_click=reload_archive, args=(store,), disabled=store is None)
         st.button("Log out", on_click=clear_session)
@@ -2302,6 +2309,8 @@ def main() -> None:
         import_errors_page(store)
     elif page == "Print all":
         print_all_page(store)
+    elif page == "Audit":
+        audit_page(store)
     else:
         handoff_page(store)
 
@@ -2757,7 +2766,7 @@ def download_deadline() -> float:
 
 def handoff_download(sheets: list[dict], store: GitHubVault | None, *,
                      target_pages: int = 1, save_statuses: dict | None = None,
-                     _generate=None):
+                     _generate=None, audit_full_census: bool = False):
     """Check the shared list at download time without accessing UI in its worker."""
     deadline, cancelled = download_deadline(), download_revocation()
     generate = _generate if _generate is not None else download_payload(
@@ -2775,9 +2784,36 @@ def handoff_download(sheets: list[dict], store: GitHubVault | None, *,
             raise ValueError("The saved room changed. Load its saved handoff before printing.")
         expected_rooms[room] = saved["id"] if saved else None
         expected_versions[room] = saved_room_version(saved)
-    return guard_download(generate, store, ss["vault"]["reset_generation"],
-                          cancelled=cancelled, expires_at=deadline,
-                          expected_rooms=expected_rooms, expected_versions=expected_versions)
+    checked = guard_download(generate, store, ss["vault"]["reset_generation"],
+                             cancelled=cancelled, expires_at=deadline,
+                             expected_rooms=expected_rooms, expected_versions=expected_versions,
+                             expected_census=expected_rooms if audit_full_census else None)
+    if not audit_full_census:
+        return checked
+    snapshot = deepcopy(sheets)
+    recorder = session_capd_audit_recorder(store)
+    capture_failed = ss.setdefault("capd_audit_capture_failed", Event())
+
+    def audited_download():
+        # The worker uses captured objects only. One clock controls both the
+        # actual PDF's dynamic values and its eligibility counts.
+        with display_clock() as printed_at:
+            payload = checked()
+            if recorder is not None:
+                try:
+                    record = audit_snapshot(snapshot, printed_at)
+                    if record is not None:
+                        accepted = recorder.submit(record)
+                        if not accepted and recorder.closed:
+                            capture_failed.set()
+                        else:
+                            capture_failed.clear()
+                except Exception:
+                    # Audit failure must not prevent a clinical handoff download.
+                    capture_failed.set()
+            return payload
+
+    return audited_download
 
 
 def prepare_print_packet(sheets: list[dict], store: GitHubVault | None, *,
@@ -2916,10 +2952,133 @@ def print_all_page(store: GitHubVault | None) -> None:
                 st.caption("Goals / Follow-up is omitted from " + str(prepared["goals_omitted"]) +
                            (" printed handoff" if prepared["goals_omitted"] == 1 else " printed handoffs") +
                            " to save space. Saved notes are kept.")
-        st.download_button("Download all selected handoffs (PDF)", handoff_download(selected_sheets, store, target_pages=target, save_statuses=statuses), "all_handoffs.pdf", "application/pdf", type="primary", key="download_all_pdf", on_click="ignore", disabled=prepared is None)
+        full_census = len(selected_sheets) == len(ready)
+        if store is None:
+            st.caption("CAPD audit saving is available when shared storage is connected.")
+        elif full_census:
+            st.caption("CAPD Audit: downloading this full list from 12:00 PM onward records today's audit. The latest PM download replaces the earlier record for that date. Times are Eastern.")
+        else:
+            st.caption("Select every current handoff to record the full patient census in CAPD Audit. A partial download does not change the audit.")
+        st.download_button("Download all selected handoffs (PDF)", handoff_download(selected_sheets, store, target_pages=target, save_statuses=statuses, audit_full_census=full_census), "all_handoffs.pdf", "application/pdf", type="primary", key="download_all_pdf", on_click="ignore", disabled=prepared is None)
+        capd_audit_save_status()
     except (ValueError, ImportError):
         st.error("The combined PDF could not be created. Check the export requirements and retry.")
     st.caption("Compact PDF is preferred for printing. Each room starts on its own page. Exceptionally long handoffs continue rather than losing content. Downloads are not encrypted.")
+
+
+def session_capd_audit_recorder(store: GitHubVault | None):
+    """Create an idle aggregate-only writer without loading audit history."""
+    if store is None:
+        return None
+    ss = st.session_state
+    if isinstance(store, GitHubVault):
+        config = store.config
+        context = sha256((config.repository + "|" + config.branch + "|" + config.api_base +
+                          "|" + config.token + "|" + store.key).encode()).hexdigest()
+    else:
+        context = str(id(store))  # Synthetic storage used by local tests.
+    recorder = ss.get("capd_audit_recorder")
+    if recorder is None or recorder.closed or ss.get("capd_audit_context") != context:
+        if recorder is not None:
+            recorder.close()
+        # Keep the background HTTP session separate from the handoff worker.
+        audit_vault = GitHubVault(store.config, store.key) if isinstance(store, GitHubVault) else store
+        recorder = CapdAuditRecorder(CapdAuditStore(audit_vault).upsert)
+        ss["capd_audit_recorder"] = recorder
+        ss["capd_audit_context"] = context
+        ss.pop("capd_audit_months", None)
+        ss.pop("capd_audit_report_cache", None)
+        ss.pop("capd_audit_observed_revision", None)
+    return recorder
+
+
+@st.fragment(run_every=3)
+def capd_audit_save_status() -> None:
+    """Poll local counters only, without rerunning handoff preparation."""
+    ss = st.session_state
+    if not ss.get("authenticated") or time.monotonic() >= download_deadline():
+        return
+    failed = ss.get("capd_audit_capture_failed")
+    if failed is not None and failed.is_set():
+        st.warning("The PDF downloaded, but its CAPD audit could not be recorded. Download the current full list again to retry.")
+    recorder = ss.get("capd_audit_recorder")
+    if recorder is None:
+        return
+    status = recorder.status()
+    if status["pending"]:
+        st.caption("Saving the CAPD audit. Your PDF is ready.")
+    if status["failed"]:
+        st.warning("A CAPD audit has not been saved. Open Audit and retry before closing this session.")
+    elif not status["pending"] and status["last_saved_date"]:
+        label = datetime.strptime(status["last_saved_date"], "%Y-%m-%d").strftime("%m/%d/%Y")
+        st.caption("CAPD audit saved for " + label + ".")
+    if ss.get("page") == "Audit" and ss.get("capd_audit_open"):
+        observed = ss.setdefault("capd_audit_observed_revision", status["revision"])
+        if observed != status["revision"]:
+            ss["capd_audit_observed_revision"] = status["revision"]
+            if not status["pending"]:
+                ss.pop("capd_audit_months", None)
+                ss.pop("capd_audit_report_cache", None)
+                st.rerun()
+
+
+def audit_page(store: GitHubVault | None) -> None:
+    st.title("Audit")
+    st.caption("Track documentation in the final afternoon handoff.")
+    ss = st.session_state
+    if st.button("CAPD Audit", key="open_capd_audit", type="primary", use_container_width=True):
+        ss["capd_audit_open"] = True
+        ss.pop("capd_audit_months", None)
+        ss.pop("capd_audit_report_cache", None)
+    if not ss.get("capd_audit_open"):
+        return
+    st.subheader("CAPD Audit")
+    st.caption("One row per date, based on the latest full-census PDF downloaded from 12:00 PM through 11:59 PM Eastern. Preparing a packet or downloading selected patients does not record an audit.")
+    st.caption("Compliance = eligible patients with a documented CAPD score / eligible patients. Ped/Peds Cardiothoracic Surgery and displayed SBS -2 or -3 are excluded. A CAPD score of 0 counts as documented. No eligible patients is shown as N/A.")
+    if store is None:
+        st.info("Connect shared storage to save and view CAPD audit history. Session-only test prints are not recorded.")
+        return
+    recorder = session_capd_audit_recorder(store)
+    capd_audit_save_status()
+    status = recorder.status()
+    if status["failed"] and st.button("Retry saving audit", key="retry_capd_audit", disabled=bool(status["pending"])):
+        recorder.retry_failed()
+        st.info("Retry started. The save status will update automatically.")
+    refresh = st.button("Refresh report", key="refresh_capd_audit")
+    if refresh:
+        ss.pop("capd_audit_months", None)
+        ss.pop("capd_audit_report_cache", None)
+    backend = CapdAuditStore(store)
+    try:
+        if "capd_audit_months" not in ss:
+            ss["capd_audit_months"] = backend.list_months()
+        current_month = display_time().strftime("%Y-%m")
+        months = sorted(set(ss["capd_audit_months"]) | {current_month}, reverse=True)
+        if ss.get("capd_audit_month") not in months:
+            ss["capd_audit_month"] = current_month
+        month = st.selectbox("Reporting month", months, key="capd_audit_month",
+                             format_func=lambda value: datetime.strptime(value, "%Y-%m").strftime("%B %Y"))
+        revision = recorder.status()["revision"]
+        cache_key = (ss.get("capd_audit_context"), month, revision)
+        cached = ss.get("capd_audit_report_cache")
+        if not isinstance(cached, dict) or cached.get("key") != cache_key:
+            records = backend.load_month(month)
+            ss["capd_audit_report_cache"] = {"key": cache_key, "records": records}
+        else:
+            records = cached["records"]
+    except (StorageError, ValueError):
+        st.error("The CAPD audit report could not be loaded. Your saved handoffs are unchanged. Select Refresh report to retry.")
+        return
+    rows = audit_report_rows(records)
+    if not rows:
+        st.info("No afternoon full-census prints have been recorded for this month yet.")
+        return
+    st.dataframe(rows, hide_index=True, use_container_width=True,
+                 column_order=["Date", "Patient census", "Eligible for CAPD", "CAPD documented", "Compliance"])
+    st.download_button("Download CAPD audit (CSV)", audit_csv(records),
+                       "capd_audit_" + month.replace("-", "_") + ".csv", "text/csv",
+                       key="download_capd_audit", on_click="ignore")
+    st.caption("This report measures CAPD documentation present in the printed handoff. It does not establish when an assessment was performed.")
 
 
 def select_admin_rule() -> None:

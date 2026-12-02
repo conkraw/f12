@@ -1,0 +1,96 @@
+PICU Handoff 6.125: CAPD Audit verification
+Date: 2026-12-01
+
+Result
+491 focused and regression test cases passed across the runs below.
+197 of these cases are in the five new CAPD Audit test modules.
+All audit records and storage responses used in testing were synthetic.
+No live audit records were written and the running app was not deployed.
+
+Test runs
+223 passed:
+  tests/test_capd_audit.py
+  tests/test_capd_audit_runtime.py
+  tests/test_capd_audit_store.py
+  tests/test_print_feedback.py
+  tests/test_census_download_guard.py
+  tests/test_batch_exports.py
+  tests/test_callbacks.py
+
+253 passed:
+  tests/test_capd_audit_print.py
+  tests/test_hospital_service_6124.py
+  tests/test_room_replacement.py
+  tests/test_sbs_dated_6123.py
+  tests/test_neurobehavioral_monitoring.py
+  tests/test_print_fit_reset.py
+
+15 passed:
+  tests/test_capd_audit_ui.py
+
+Existing dependency deprecation warnings were reported by the regression
+runs. The changed application files also passed Python compilation and
+git diff --check.
+
+Counting and date checks
+- One handoff equals one patient, independent of PDF page count.
+- Ped/Peds Cardiothoracic Surgery and displayed SBS -2 or -3 are excluded.
+- A patient meeting both exclusions is excluded once.
+- CAPD zero counts. Hidden, invalid, failed, or absent CAPD does not count.
+- Compliance uses eligible patients as the denominator. Zero eligible
+  patients displays N/A instead of dividing by zero.
+- Eastern PM boundaries, date rollover, and daylight-saving offsets were
+  checked. The audit and final PDF use one captured display clock.
+
+Download checks
+- Only a successful full-census PM PDF download requests an audit save.
+- Preparation, page checks, previews, AM downloads, partial selections,
+  individual-room downloads, and failed downloads do not save an audit.
+- A one-patient full census qualifies through Print all.
+- Shared-census changes, selected-record edits, reset, cancellation, and
+  session expiry prevent release of a stale full-census packet.
+- Audit failure does not block the clinical handoff PDF.
+
+Storage and background-save checks
+- Strict aggregate schema rejects identifiers, extra fields, invalid dates,
+  invalid counts, and malformed monthly data.
+- An encrypted monthly file holds at most one row per date.
+- Later PM records replace earlier records for the date. Older delayed
+  writes cannot overwrite a newer record.
+- Conflict merges preserve other dates. Retries re-read the current file.
+- The storage client enforces a private repository and uses the existing
+  encryption key. Simulated HTTP tests cover malformed, unavailable, and
+  uncertain storage responses without exposing raw response content.
+- Background writes retain aggregate counts only. Pending and failed saves
+  are visible, retryable failures are retained during the session, and
+  confirmed success is shown only after storage accepts the record.
+- Clearing the patient census leaves the separate audit archive intact.
+
+Interface checks
+Widget-stub tests cover the Audit and CAPD Audit controls, deferred history
+loading, Date-first columns, matching CSV output, month selection, caching,
+Refresh report, save/retry states, and an open report refreshing once when a
+background save completes. Status polling does not extend session activity.
+These are not browser tests and do not verify a physical printer.
+
+Storage and timing observations
+A synthetic 31-day month used 3,514 bytes of JSON and 4,772 encrypted bytes.
+Repository version history adds storage for subsequent updates.
+Counting 20 synthetic handoffs took a median of 0.406 milliseconds in 25
+local runs. This is a local measurement, not a deployed performance promise.
+The audit reuses the selected handoffs, renders no additional PDF, and sends
+the monthly update through a background worker.
+
+Practical limits
+The trigger is the successful PDF download request handled by the app. The
+app cannot confirm browser download completion or physical printing.
+The current CAPD model does not carry an assessment timestamp. This audit
+measures documentation present in the printed handoff, not independently
+verified same-day assessment completion.
+An unsaved failure or a server stopped before saving is not a confirmed row.
+
+Package
+PICU_Handoff_v6_125_Update.zip includes the cumulative application updates
+and the focused verification modules. It includes no patient input files,
+clinical example PDFs, credentials, or live audit data.
+See BUILD_MANIFEST_6125.json for the file inventory and SHA-256 checksums.

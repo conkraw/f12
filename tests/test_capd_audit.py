@@ -1,0 +1,267 @@
+"""Synthetic counts from printed service, SBS, and CAPD with no patient output."""
+import csv
+from copy import deepcopy
+from datetime import datetime, timedelta, timezone
+from io import StringIO
+
+import pytest
+
+from capd import parse_capd
+from capd_audit import (RECORD_KEYS, REPORT_COLUMNS, audit_csv, audit_report_rows,
+                        audit_snapshot, compliance_percentage, validate_audit_record)
+from import_review import diagnostic
+from lab_windows import EASTERN, display_clock
+from models import new_sheet
+from sbs import sbs_display_rows
+
+
+PM = datetime(2026, 12, 1, 16, 0, tzinfo=EASTERN)
+
+
+def sheet(index=0, *, service=None, capd=None, sbs=None, when=None, kind="score"):
+    result = new_sheet("R" + str(index))
+    result["fields"]["Diagnoses"] = "SYNTHETIC_TRAINING_DIAGNOSIS"
+    if service is not None:
+        result["hospital_service"] = service
+    if capd is not None:
+        result["neuro_vitals"]["y"] = parse_capd("CAPD: " + str(capd)).rows
+    if sbs is not None:
+        recorded_at = (when or PM - timedelta(hours=1)).strftime("%m/%d/%Y %H:%M")
+        result["sbs_observations"] = {
+            "readings": [], "notes": [],
+            "last_available": {"value": str(sbs), "recorded_at": recorded_at,
+                               "kind": kind, "include": True},
+        }
+    return result
+
+
+def record(*, day=1, census=10, eligible=6, documented=3):
+    instant = PM.replace(day=day)
+    return {
+        "date": instant.date().isoformat(),
+        "printed_at": instant.astimezone(timezone.utc).isoformat(timespec="microseconds"),
+        "census": census, "eligible": eligible, "documented": documented,
+    }
+
+
+def failed(result, section):
+    result["import_warnings"][section] = [diagnostic(section, "section_parse_failed")]
+    return result
+
+
+def test_example_uses_eligible_denominator_and_exclusions_are_a_union():
+    source = [
+        sheet(0, service="Ped Cardiothoracic Surgery", capd=10, sbs=-3),
+        sheet(1, service="Peds Cardiothoracic Surgery", capd=0),
+        sheet(2, capd=12, sbs=-2),
+        sheet(3, capd=6, sbs=-3),
+        sheet(4, capd=0), sheet(5, capd=8), sheet(6, capd=12),
+        sheet(7), sheet(8), sheet(9),
+    ]
+    before = deepcopy(source)
+    result = audit_snapshot(source, PM)
+    assert result == record()
+    assert compliance_percentage(result) == 50.0
+    assert set(result) == RECORD_KEYS
+    assert source == before
+    assert "SYNTHETIC" not in repr(result)
+    assert not set(result) & {"room", "rooms", "id", "patient", "service", "sbs", "capd"}
+
+
+@pytest.mark.parametrize("service,excluded", [
+    ("Ped Cardiothoracic Surgery", True),
+    ("Peds Cardiothoracic Surgery", True),
+    ("  PEDS  CARDIOTHORACIC   SURGERY  ", True),
+    ("Ped\u00a0Cardiothoracic\u00a0Surgery", True),
+    ("Ped Critical Care", False),
+    ("Ped Cardiology", False),
+    ("Ped Surgery", False),
+    ("Pediatric Cardiothoracic Surgery", False),
+    ("Ped Cardiothoracic Surgery Consult", False),
+    ("CT Surgery", False),
+    ("Unknown", False),
+    (None, False),
+])
+def test_service_matching_is_exact_after_case_and_whitespace_normalization(service, excluded):
+    result = audit_snapshot([sheet(service=service, capd=0)], PM)
+    assert result["eligible"] == result["documented"] == int(not excluded)
+
+
+def test_failed_service_import_does_not_exclude_using_a_retained_value():
+    result = audit_snapshot([failed(sheet(service="Ped Cardiothoracic Surgery", capd=0), "a")], PM)
+    assert result["eligible"] == result["documented"] == 1
+
+
+@pytest.mark.parametrize("score", [-3, -2, -1, 0, 1, 2])
+@pytest.mark.parametrize("kind", ["score", "target"])
+def test_sbs_exclusion_follows_the_displayed_value_and_preserves_target_semantics(score, kind):
+    patient = sheet(capd=0, sbs=score, kind=kind)
+    shown = sbs_display_rows(patient, PM)
+    assert shown[0]["label"] == ("SBS target" if kind == "target" else "SBS")
+    result = audit_snapshot([patient], PM)
+    assert result["eligible"] == result["documented"] == int(score not in (-2, -3))
+
+
+@pytest.mark.parametrize("state", ["missing", "hidden", "failed", "undated", "future", "stale"])
+def test_an_sbs_value_not_displayed_cannot_exclude_a_patient(state):
+    patient = sheet(capd=0, sbs=-3)
+    if state == "missing":
+        patient.pop("sbs_observations")
+    elif state == "hidden":
+        patient["sbs_observations"]["last_available"]["include"] = False
+    elif state == "failed":
+        failed(patient, "k")
+    elif state == "undated":
+        patient["sbs_observations"]["last_available"]["recorded_at"] = ""
+    elif state == "future":
+        patient = sheet(capd=0, sbs=-3, when=PM + timedelta(hours=1))
+    else:
+        patient = sheet(capd=0, sbs=-3, when=PM - timedelta(hours=49))
+    result = audit_snapshot([patient], PM)
+    assert result["eligible"] == result["documented"] == 1
+
+
+@pytest.mark.parametrize("age_hours,mode,expected", [
+    (48, "", 0), (49, "", 1), (49, "PRVC", 0),
+    (49, "Bilevel Non Invasive Ventilation", 1),
+])
+def test_sbs_cutoff_and_invasive_exception_match_the_printed_handoff(age_hours, mode, expected):
+    patient = sheet(capd=0, sbs=-2, when=PM - timedelta(hours=age_hours))
+    patient["sbs_vent_mode"] = mode
+    assert audit_snapshot([patient], PM)["eligible"] == expected
+
+
+def test_failed_respiratory_import_cannot_authorize_an_old_sbs_exclusion():
+    patient = sheet(capd=0, sbs=-2, when=PM - timedelta(days=5))
+    patient["sbs_vent_mode"] = "PRVC"
+    failed(patient, "cd")
+    assert audit_snapshot([patient], PM)["eligible"] == 1
+
+
+def test_latest_sbs_wins_instead_of_lowest_score_in_history():
+    patient = sheet(capd=0)
+    patient["sbs_observations"] = {
+        "readings": [
+            {"value": "-3", "recorded_at": "12/01/2026 13:00", "include": True},
+            {"value": "0", "recorded_at": "12/01/2026 15:00", "include": True},
+        ], "notes": [],
+    }
+    assert audit_snapshot([patient], PM)["eligible"] == 1
+
+
+@pytest.mark.parametrize("state,expected", [("zero", 1), ("high", 1), ("missing", 0),
+                                            ("hidden", 0), ("failed", 0), ("notes_only", 0)])
+def test_capd_requires_a_visible_structured_total_and_zero_counts(state, expected):
+    patient = sheet(capd=12 if state == "high" else 0)
+    if state in {"missing", "notes_only"}:
+        patient["neuro_vitals"].pop("y")
+    if state == "notes_only":
+        patient["fields"]["Neurologic"] = "CAPD: 12"
+    elif state == "hidden":
+        patient["neuro_vitals"]["y"][0]["include"] = False
+    elif state == "failed":
+        failed(patient, "y")
+    result = audit_snapshot([patient], PM)
+    assert result["eligible"] == 1
+    assert result["documented"] == expected
+
+
+@pytest.mark.parametrize("instant,expected_date", [
+    (datetime(2026, 12, 1, 16, 59, 59, tzinfo=timezone.utc), None),
+    (datetime(2026, 12, 1, 17, 0, tzinfo=timezone.utc), "2026-12-01"),
+    (datetime(2026, 7, 1, 15, 59, 59, tzinfo=timezone.utc), None),
+    (datetime(2026, 7, 1, 16, 0, tzinfo=timezone.utc), "2026-07-01"),
+    (datetime(2026, 3, 8, 16, 0, tzinfo=timezone.utc), "2026-03-08"),
+    (datetime(2026, 11, 1, 17, 0, tzinfo=timezone.utc), "2026-11-01"),
+    (datetime(2026, 12, 2, 4, 30, tzinfo=timezone.utc), "2026-12-01"),
+    (datetime(2026, 12, 2, 5, 0, tzinfo=timezone.utc), None),
+])
+def test_pm_and_day_selection_use_eastern_time_including_dst(instant, expected_date):
+    result = audit_snapshot([sheet(capd=0)], instant)
+    if expected_date is None:
+        assert result is None
+    else:
+        assert result["date"] == expected_date
+        assert result["printed_at"] == instant.isoformat(timespec="microseconds")
+
+
+def test_clock_context_is_shared_and_microseconds_are_retained():
+    instant = PM.replace(microsecond=123456)
+    with display_clock(instant):
+        result = audit_snapshot([sheet(capd=0)])
+    assert result["printed_at"] == "2026-12-01T21:00:00.123456+00:00"
+    assert audit_snapshot([], instant) is None
+    with pytest.raises(ValueError):
+        audit_snapshot([sheet()], instant.replace(tzinfo=None))
+
+
+def test_duplicate_rooms_invalid_sheets_and_excess_census_are_rejected():
+    one = sheet()
+    with pytest.raises(ValueError):
+        audit_snapshot([one, deepcopy(one)], PM)
+    broken = deepcopy(one)
+    broken["unexpected_patient_field"] = "SYNTHETIC_SENTINEL"
+    with pytest.raises(ValueError):
+        audit_snapshot([broken], PM)
+    with pytest.raises(ValueError):
+        audit_snapshot([sheet(index) for index in range(101)], PM)
+    with pytest.raises(ValueError):
+        audit_snapshot({"R0": one}, PM)
+
+
+@pytest.mark.parametrize("change", [
+    {"room": "R0"}, {"patient_name": "SYNTHETIC_SENTINEL"},
+    {"date": "2026-12-02"}, {"date": "12/01/2026"},
+    {"printed_at": "2026-12-01T16:00:00.000000+00:00"},
+    {"printed_at": "2026-12-01T16:00:00.000000-05:00"},
+    {"printed_at": "2026-12-01T21:00:00+00:00"},
+    {"printed_at": "2026-12-01T21:00:00.000000"},
+    {"printed_at": "not a timestamp"}, {"printed_at": None},
+    {"date": "0001-01-01", "printed_at": "0001-01-01T00:00:00.000000+00:00"},
+    {"census": 0}, {"census": 101}, {"census": True}, {"census": 10.0},
+    {"eligible": -1}, {"eligible": 11}, {"documented": -1},
+    {"documented": 7}, {"documented": False},
+])
+def test_record_validation_rejects_identifiers_inconsistent_time_and_invalid_counts(change):
+    invalid = dict(record(), **change)
+    with pytest.raises(ValueError):
+        validate_audit_record(invalid)
+
+
+def test_record_requires_all_fields_and_validation_does_not_mutate():
+    valid = record()
+    before = deepcopy(valid)
+    assert validate_audit_record(valid) is None
+    assert valid == before
+    for field in RECORD_KEYS:
+        incomplete = dict(valid)
+        incomplete.pop(field)
+        with pytest.raises(ValueError):
+            validate_audit_record(incomplete)
+
+
+def test_zero_eligible_has_no_percentage_and_report_is_newest_first():
+    records = [record(day=1), record(day=2, census=4, eligible=0, documented=0)]
+    before = deepcopy(records)
+    assert compliance_percentage(records[1]) is None
+    rows = audit_report_rows(records)
+    assert [row["Date"] for row in rows] == ["12/02/2026", "12/01/2026"]
+    assert [row["Compliance"] for row in rows] == ["N/A", "50.0%"]
+    assert [tuple(row) for row in rows] == [REPORT_COLUMNS, REPORT_COLUMNS]
+    assert rows[1]["Patient census"] == 10
+    assert rows[1]["Eligible for CAPD"] == 6
+    assert rows[1]["CAPD documented"] == 3
+    assert records == before
+
+
+def test_csv_matches_report_and_empty_export_keeps_headers():
+    records = [record(day=1), record(day=2, census=3, eligible=3, documented=2)]
+    payload = audit_csv(records)
+    assert isinstance(payload, bytes)
+    rows = list(csv.DictReader(StringIO(payload.decode("utf-8"))))
+    assert rows == [{key: str(value) for key, value in row.items()}
+                    for row in audit_report_rows(records)]
+    assert rows[0]["Compliance"] == "66.7%"
+    empty = list(csv.reader(StringIO(audit_csv([]).decode("utf-8"))))
+    assert empty == [list(REPORT_COLUMNS)]
+    assert audit_report_rows([]) == []

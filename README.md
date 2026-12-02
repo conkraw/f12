@@ -1,16 +1,17 @@
-# PICU Handoff 6.124
+# PICU Handoff 6.125
 
-The current release imports Hospital Service from Epic section A and displays
-the recorded service in Demographics in the preview, text, and PDF handoffs.
-Blank or missing service values omit the line. The service stays separate from
-the diagnosis list.
-Read [V6124_README.md](V6124_README.md) for behavior and installation steps.
-The cumulative update includes the previous dated SBS and note improvements.
-Use UPDATE_FILES.txt, VALIDATION_SERVICE_6124.txt, and BUILD_MANIFEST_6124.json.
+Open Audit, then CAPD Audit, to view the dated compliance report. The final
+full-census PM PDF download records the day's census and CAPD documentation
+counts. A later PM download updates that date's row. Audit saving runs in the
+background and the report can be downloaded as CSV.
+Read [V6125_README.md](V6125_README.md) for the counting rules and installation.
+The cumulative package includes the Hospital Service, dated SBS, and prior
+note improvements. Use UPDATE_FILES.txt, VALIDATION_CAPD_AUDIT_6125.txt,
+and BUILD_MANIFEST_6125.json for this release.
 
 ## Historical release notes, 6.109 and earlier
 
-The instructions below describe earlier releases. Use V6124_README.md when
+The instructions below describe earlier releases. Use V6125_README.md when
 installing the current update.
 
 ## HC percentile beside the measurement in Labs / Vitals

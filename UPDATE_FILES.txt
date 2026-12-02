@@ -1,32 +1,39 @@
-PICU Handoff 6.124
-Baseline: installed version 6.120, 6.121, 6.122, or 6.123
+PICU Handoff 6.125
+Baseline: installed version 6.120, 6.121, 6.122, 6.123, or 6.124
 
 Copy every file in this cumulative package to the existing app repository.
 Preserve the templates and tests folder structure. Restart Streamlit and
-confirm Version 6.124. Paste the current full Epic handoff, including the
-Hospital Service field in section A, and generate a fresh handoff.
+confirm Version 6.125.
 
-Hospital Service now appears in Demographics in the preview, text, single
-PDF, and print-all PDF. The service is kept separate from diagnoses and is
-omitted when no service value is supplied. The previous SBS and note updates
-are included. The archive schema and runtime dependencies are unchanged.
+Open Audit in the sidebar and click CAPD Audit for the monthly report.
+A successful full-census Print all PDF download during Eastern PM hours
+records aggregate census, eligibility, and documentation counts. A later PM
+download replaces the same date's row. Compliance is calculated from the
+eligible count. History uses the existing private storage connection and
+survives clearing the patient census.
+
+The package includes the Hospital Service, dated SBS, and previous note
+updates. The patient archive schema and runtime dependencies are unchanged.
+The audit has its own encrypted monthly files and background save worker.
 
 Application files changed for this release:
 app.py
-batching.py
-clinical_style.py
-demographics.py
+capd_audit.py
+capd_audit_runtime.py
+capd_audit_store.py
+census_guard.py
 error_store.py
-importing.py
-models.py
-parser.py
 
 Included Python application files:
 admin_access.py
 app.py
 batching.py
 capd.py
+capd_audit.py
+capd_audit_runtime.py
+capd_audit_store.py
 categories.py
+census_guard.py
 clinical_style.py
 demographics.py
 diagnostic_triggers.py
@@ -58,7 +65,7 @@ parser.py
 problem_review.py
 sbs.py
 
-See V6124_README.md, VALIDATION_SERVICE_6124.txt, and BUILD_MANIFEST_6124.json.
+See V6125_README.md, VALIDATION_CAPD_AUDIT_6125.txt, and BUILD_MANIFEST_6125.json.
 
 This is an installable update package. Live deployment requires installing
 these files in the running app repository and restarting Streamlit.
