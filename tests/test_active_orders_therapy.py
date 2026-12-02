@@ -126,7 +126,7 @@ def combined_source():
 
 
 @pytest.mark.parametrize("renderer", [handoff_text, handoff_html, handoff_pdf])
-def test_shared_schedule_places_therapy_before_capd_and_keeps_cxr_xa_and_scd_rules(renderer):
+def test_system_orders_keep_cxr_xa_and_scd_rules_without_schedule_duplicates(renderer):
     patient = imported(combined_source())
     before = deepcopy(patient)
     expected = "CXR QD x 7 days, Xa Level Q24, PT/OT, CAPD screening"
@@ -134,7 +134,13 @@ def test_shared_schedule_places_therapy_before_capd_and_keeps_cxr_xa_and_scd_rul
     rendered = renderer(patient, NOW)
     if isinstance(rendered, bytes):
         rendered = "\n".join(page.extract_text() or "" for page in PdfReader(BytesIO(rendered)).pages)
-    assert expected in rendered
+    rendered = " ".join(rendered.split())
+    for label in ("Neuro Care:", "Imaging:", "CXR QD x 7 days", "Xa Level Q24", "PT/OT, CAPD screening"):
+        assert label in rendered
+    assert expected not in rendered
+    assert rendered.count("PT/OT") == rendered.count("CAPD screening") == 1
+    assert rendered.count("CXR QD x 7 days") == 1
+    assert fields_with_medications(patient)[SCHEDULE_TITLE] == "Xa Level Q24"
     assert "ECG QD" not in rendered and "Echo x1" not in rendered and "CT head" not in rendered
     assert mechanical_prophylaxis_text(patient) == "SCD"
     assert capd_order_status(patient) is True

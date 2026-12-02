@@ -160,7 +160,25 @@ def infusion_entry(row: dict, rich: bool = False, esc=escape, handoff_only: bool
 
 def system_body_blocks(section: str, notes: str, rows: list[dict], sheet: dict | None = None) -> list[tuple[str, object]]:
     from categories import medication_blocks
-    return medication_blocks(section, notes, rows, sheet)
+    blocks = medication_blocks(section, notes, rows, sheet)
+    # Active nursing, therapy and imaging orders are separate from medication
+    # categories. Append them after the complete body in every handoff format.
+    tail = ""
+    if sheet is not None and section == "Neurologic":
+        from active_orders import neuro_care_text
+        content = neuro_care_text(sheet)
+        if content:
+            tail = "Neuro Care: " + content
+    elif sheet is not None and section == "Respiratory":
+        from active_orders import respiratory_imaging_text
+        content = respiratory_imaging_text(sheet)
+        if content:
+            tail = "Imaging: " + content
+    if tail:
+        if blocks:
+            blocks.append(("separator", "-----"))
+        blocks.append(("order", tail))
+    return blocks
 
 
 def render_body_blocks(blocks: list[tuple[str, object]], rich: bool = False, esc=escape) -> str:
@@ -181,7 +199,7 @@ def render_body_blocks(blocks: list[tuple[str, object]], rich: bool = False, esc
             lines.append("<b>" + encode(item + ":") + "</b> None" if rich else item + ": None")
         elif kind == "subheading":
             lines.append("<b><i>" + encode(item) + "</i></b>" if rich else item)
-        elif kind == "lab" and rich:
+        elif kind in ("lab", "order") and rich:
             from clinical_style import clinical_markup
             lines.append(clinical_markup(item, esc))
         elif kind == "observation":
@@ -202,7 +220,7 @@ def render_body_blocks(blocks: list[tuple[str, object]], rich: bool = False, esc
 
 
 def neuro_body(notes: str, rows: list[dict], rich: bool = False, esc=escape, sheet: dict | None = None) -> str:
-    """Infusions, PRNs, paralytics, alphabetical categories, notes and other meds."""
+    """Medication groups and notes, followed by ordered Neuro Care."""
     return render_body_blocks(system_body_blocks("Neurologic", notes, rows, sheet), rich, esc)
 
 

@@ -1,0 +1,35 @@
+PICU Handoff 6.132 validation
+
+817 tests passed across 17 focused suites:
+- 176 order formatting, parsing, import, and mechanical prophylaxis checks.
+- 77 system placement, text/HTML/PDF exports, therapy, and PRN markup checks.
+- 564 app tab, medication, device, recurring order, CAPD audit, PDF cache,
+  adaptive printing, Level of Care, and Heme display checks.
+
+Verified Neuro Care follows all Neuro medication groups and notes. It shows
+only explicitly ordered PT, OT, PT/OT, and CAPD screening. Respiratory Imaging
+contains only CXR orders with the existing frequencies, durations, and view
+qualifiers. Each order appears once, in its intended system column.
+
+Lab Schedule contains only laboratory orders in a consistent sequence.
+Shuffling source rows produces the same lab order. Different schedules and
+durations remain distinct, exact duplicates appear once, and unfamiliar tests
+remain visible. PT/INR stays in labs and Xa Level retains its existing label.
+
+Checks cover missing and failed AH imports, legacy saved handoffs, encrypted
+archive roundtrips, order-only handoffs, separate room output, individual and
+combined PDFs, continuation pages, and PDF cache invalidation. Existing CAPD
+scores and audit counts are preserved.
+
+Two synthetic handoffs were rendered and visually inspected. Both the compact
+example and the example with many Neuro medication groups fit one page at
+8-point body text. Neuro Care is the last Neuro item and CXR appears in the
+Respiratory column. The lab band contains no repeated care or imaging orders.
+
+Independent review found no blocking issue. Order parsing and validation,
+CAPD order status, medication mapping, and audit code were verified unchanged
+from version 6.131. Changed Python files compile and whitespace checks pass.
+
+The test runs reported existing dependency deprecation warnings. Validation
+is local and the live Streamlit app has not been deployed. The update ZIP
+contains no supplied patient text or rendered patient handoffs.

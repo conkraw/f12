@@ -257,7 +257,7 @@ def test_orders_preserved_in_editor_but_removed_from_handoff_exports():
     s['fields']['Labs']='MANUAL NOTE'
     f=fields_with_medications(s)
     assert f['Labs'].startswith('Magnesium | Q12H | 17 occurrences\n-----\nMANUAL NOTE')
-    assert section_label('Labs')=='Labs/Imaging'
+    assert section_label('Labs')=='Lab Schedule'
     html=handoff_html(s);txt=handoff_text(s)
     assert '<th>LABS/IMAGING</th>' not in html and '\nLABS/IMAGING\n' not in txt
     assert 'Q12H' not in html and '17 occurrences' not in txt

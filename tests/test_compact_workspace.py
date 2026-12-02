@@ -61,7 +61,7 @@ def test_only_selected_tab_renders(app, monkeypatch, tab):
     handlers = {
         'Preview / print':'room_preview', 'Medications':'medication_editor',
         'Labs / Vitals':'labs_vitals_editor','Cultures':'cultures_editor',
-        'Labs/Imaging':'recurring_orders_editor','Problems':'problem_review_editor',
+        'Lab Schedule':'active_orders_editor','Problems':'problem_review_editor',
         'Difficult airway':'difficult_airway_editor','Alerts':'handoff_alerts',
         'Edit handoff':'handoff_notes',
     }

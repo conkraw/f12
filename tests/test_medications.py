@@ -287,8 +287,9 @@ def test_html_is_landscape_with_all_column_headers_and_bands():
     assert 'letter landscape' in html
     for header in ['PATIENT','NEURO','RESP','CARDIAC','FEN / GI','HEME','ID']:
         assert '<th>'+header+'</th>' in html
-    for label in ['Other Medications','Lab / Imaging Schedule','Airway','Last Intubation','Access','Drains / Tubes']:
+    for label in ['Other Medications','Airway','Last Intubation','Access','Drains / Tubes']:
         assert label in html
+    assert 'Lab Schedule' not in html
     assert 'CXR QD x 7 days' in html and 'CAPD screening' in html
     assert 'Goals / Follow-up' not in html
 

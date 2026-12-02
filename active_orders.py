@@ -382,6 +382,110 @@ def active_orders_text(data: dict | None) -> str:
     return ", ".join(items)
 
 
+_LAB_DISPLAY_GROUPS = (
+    ("cbc", "cbc with differential", "cbc with auto differential", "complete blood count with differential"),
+    ("bmp", "basic metabolic panel"),
+    ("cmp", "comprehensive metabolic panel"),
+    ("mg", "magnesium"),
+    ("phos", "phosphorus", "phosphate"),
+    ("lft", "lfts", "hepatic function panel", "hepatic panel", "liver function panel", "liver panel", "liver function tests"),
+    ("na", "sodium", "k", "potassium", "cl", "chloride", "co2", "carbon dioxide", "ca", "calcium", "ica", "ionized calcium", "glucose", "bun", "urea nitrogen", "creatinine", "albumin", "bilirubin", "tg", "triglycerides", "renal function panel"),
+    ("pt/inr", "pt", "inr", "prothrombin time", "protime", "ptt", "aptt", "fibrinogen", "xa level", "anti-xa", "anti xa", "d-dimer"),
+    ("abg", "vbg", "cbg", "blood gas", "lactate", "lactic acid"),
+    ("digoxin", "vancomycin", "gentamicin", "tobramycin", "amikacin", "phenobarbital", "phenytoin", "valproic acid", "levetiracetam", "tacrolimus", "cyclosporine", "sirolimus", "theophylline", "caffeine"),
+    ("crp", "c-reactive protein", "procalcitonin", "esr", "sedimentation rate", "blood cx", "blood cx detection", "blood culture", "urine culture", "respiratory culture", "mrsa screen"),
+)
+_LAB_DISPLAY_RANK = {
+    name: group for group, names in enumerate(_LAB_DISPLAY_GROUPS) for name in names
+}
+
+
+def _lab_sort_key(row: dict) -> tuple:
+    """Group common tests without changing or omitting unfamiliar order names."""
+    name = _key(_short_name(row["name"]))
+    rank = _LAB_DISPLAY_RANK.get(name)
+    if rank is None:
+        # Qualifiers such as a gas cartridge, drug trough, or culture specimen
+        # stay in the label while the test keeps its familiar display group.
+        for candidate, group in _LAB_DISPLAY_RANK.items():
+            if name.startswith(candidate) and re.match(r"[\s,(/-]", name[len(candidate):]):
+                rank = group
+                break
+    if rank is None:
+        rank = len(_LAB_DISPLAY_GROUPS)
+    return (rank, name, _key(_short_frequency(row["frequency"])),
+            _key(row["duration"]), _key(row["name"]), row["frequency"], row["duration"])
+
+
+def _unique_order_rows(data: dict, category: str) -> list[dict]:
+    rows = []
+    seen = set()
+    for row in data["rows"]:
+        if row["category"] != category:
+            continue
+        signature = tuple(row[key] for key in ("category", "name", "frequency", "duration"))
+        if signature not in seen:
+            rows.append(row)
+            seen.add(signature)
+    return rows
+
+
+def _order_row_text(row: dict) -> str:
+    frequency = _short_frequency(row["frequency"])
+    return (_short_name(row["name"]) + " " + frequency
+            + _duration_suffix(row["duration"], frequency, row["category"]))
+
+
+def lab_schedule_text(data: dict | None) -> str:
+    """Render only lab orders in a consistent clinical sequence."""
+    validate_active_orders(data)
+    if data is None:
+        return ""
+    rows = sorted(_unique_order_rows(data, "lab"), key=_lab_sort_key)
+    return ", ".join(_order_row_text(row) for row in rows)
+
+
+def _visible_active_orders(sheet: dict | None) -> dict | None:
+    if not isinstance(sheet, dict):
+        return None
+    warnings = sheet.get("import_warnings", {})
+    if warnings is None:
+        warnings = {}
+    if not isinstance(warnings, dict) or "ah" in warnings:
+        return None
+    data = sheet.get("active_orders")
+    if data is None:
+        return None
+    try:
+        validate_active_orders(data)
+    except (ValueError, TypeError, KeyError):
+        return None
+    return data
+
+
+def neuro_care_text(sheet: dict | None) -> str:
+    """Return explicitly ordered therapy and CAPD screening for Neuro Care."""
+    data = _visible_active_orders(sheet)
+    if data is None:
+        return ""
+    items = []
+    if data.get("therapy_orders"):
+        items.append("/".join(data["therapy_orders"]))
+    if data["capd_ordered"]:
+        items.append("CAPD screening")
+    return ", ".join(items)
+
+
+def respiratory_imaging_text(sheet: dict | None) -> str:
+    """Return chest X-ray schedules for Respiratory, with other imaging omitted."""
+    data = _visible_active_orders(sheet)
+    if data is None:
+        return ""
+    rows = _unique_order_rows(data, "imaging")
+    return ", ".join(_order_row_text(row) for row in rows
+                     if re.fullmatch(r"CXR(?: \d+V)?", _short_name(row["name"])))
+
+
 def capd_order_status(sheet: dict) -> bool | None:
     """Return unknown for absent, rejected, or invalid active-order snapshots."""
     if not isinstance(sheet, dict) or "ah" in (sheet.get("import_warnings") or {}):

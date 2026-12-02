@@ -148,12 +148,14 @@ def test_full_replacement_updates_orders_without_retaining_comments():
     assert "LEGACY_GOALS_SENTINEL" not in str(result.sheet)
 
 
-def test_schedule_tab_uses_active_orders_and_shows_unknown_source(app, monkeypatch):
+def test_schedule_tab_shows_only_labs_and_unknown_source(app, monkeypatch):
     events = []
     for name in ("subheader", "caption", "text", "info", "warning"):
         monkeypatch.setattr(app.st, name, lambda value, kind=name: events.append((kind, value)), raising=False)
     app.active_orders_editor(scheduled_sheet())
-    assert any(kind == "text" and "CAPD screening" in value for kind, value in events)
+    shown = "\n".join(value for kind, value in events if kind == "text")
+    assert shown == "CBC QD, BMP QD, Mg QD, VBG Q12"
+    assert all(value not in shown for value in ("CXR", "CAPD screening", "PT/OT"))
     events.clear()
     app.active_orders_editor(new_sheet("P4102"))
     assert any(kind == "info" and "Active IP Orders" in value for kind, value in events)

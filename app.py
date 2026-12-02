@@ -1,4 +1,4 @@
-"""PICU Handoff v6.131: level of care in patient demographics."""
+"""PICU Handoff v6.132: system-specific orders and a consistent lab schedule."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -39,7 +39,7 @@ from pdf_cache import SessionPdfCache, cached_handoffs_pdf
 from processing_feedback import ProcessingFeedback
 from print_feedback import PREPARATION_KEY, PrintFeedback, elapsed_text, preparation_signature
 from capd_audit import audit_snapshot, audit_report_rows, audit_csv, REPORT_COLUMNS
-from active_orders import active_orders_text, capd_order_status
+from active_orders import lab_schedule_text
 from capd_audit_store import CapdAuditStore
 from capd_audit_runtime import CapdAuditRecorder
 from save_status import (room_save_status, saved_time_text, latest_saved_time,
@@ -2752,7 +2752,7 @@ def handoff_page(store: GitHubVault | None) -> None:
                 labs_vitals_editor(sheet)
             elif label == "Cultures":
                 cultures_editor(sheet)
-            elif label == "Labs/Imaging":
+            elif label == "Lab Schedule":
                 active_orders_editor(sheet)
             elif label == "Problems":
                 problem_review_editor(sheet)
@@ -3538,22 +3538,20 @@ def recurring_order_change(room: str, row_id: str, field: str, key: str) -> None
 
 
 def active_orders_editor(sheet: dict) -> None:
-    st.subheader("Lab / Imaging Schedule")
+    st.subheader("Lab Schedule")
     st.caption("From the current Epic Active IP Orders report. Re-paste the complete SmartPhrase to refresh.")
     if "ah" in sheet.get("import_warnings", {}):
-        st.warning("Active orders could not be imported. Re-paste the complete AH section to refresh the schedule and CAPD order status.")
+        st.warning("Active orders could not be imported. Re-paste the complete AH section to refresh.")
         return
     data = sheet.get("active_orders")
     if data is None:
         st.info("Include the Active IP Orders report between the ahahah dividers in your SmartPhrase.")
         return
-    text = active_orders_text(data)
+    text = lab_schedule_text(data)
     if text:
         st.text(text)
     else:
-        st.caption("No CXR, lab, PT/OT, or CAPD screening orders are listed.")
-    if capd_order_status(sheet) is False:
-        st.caption("CAPD screening order: not listed.")
+        st.caption("No lab orders are listed.")
     st.caption("Durations are the ordered duration or number of draws, not the time remaining.")
 
 

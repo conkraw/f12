@@ -12,7 +12,7 @@ LEGACY_SYSTEMS = (
     "Labs", "Skin / Wounds", "Tasks", "Other",
 )
 SYSTEMS = LEGACY_SYSTEMS + ("Other Medications", "Lab Results / Trends", "Goals / Follow-up", "Airway", "Last Intubation", "Access", "Drains / Tubes")
-SCHEDULE_TITLE = "Lab / Imaging Schedule"
+SCHEDULE_TITLE = "Lab Schedule"
 from medications import validate_medication, validate_rules, format_medication, validate_visibility, visible
 from ventilation import validate_ventilation, format_ventilation
 from noninvasive import validate_noninvasive, format_noninvasive
@@ -31,7 +31,7 @@ from blood_gases import validate_gases
 from cbc import validate_cbc
 from output_text import medication_output
 from recurring_orders import validate_orders, orders_text
-from active_orders import validate_active_orders, active_orders_text
+from active_orders import validate_active_orders, lab_schedule_text
 from feeds import validate_feeds, feeds_for_output
 from devices import validate_devices, evd_text, lumbar_drain_text
 from pacemaker import validate_pacemaker, pacemaker_text
@@ -60,7 +60,7 @@ from anthropometrics import empty_anthropometrics, validate_anthropometrics, mea
 
 def section_label(section: str) -> str:
     """Display rename only. Keep the Labs archive key and mappings compatible."""
-    return "Labs/Imaging" if section == "Labs" else section
+    return SCHEDULE_TITLE if section == "Labs" else section
 
 # Interpretation of the user's ranges: even P4102..P4116, then the listed 4200 rooms.
 PRESET_NUMBERS = [str(n) for n in range(4102, 4117, 2)] + ["4201", "4203", "4209"] + [str(n) for n in range(4211, 4224, 2)]
@@ -524,7 +524,7 @@ def fields_with_medications(sheet: dict, include_lab_text: bool = True) -> dict[
     result[SCHEDULE_TITLE] = (
         "Active orders not imported. Review needed."
         if "ah" in sheet.get("import_warnings", {})
-        else active_orders_text(sheet.get("active_orders"))
+        else lab_schedule_text(sheet.get("active_orders"))
     )
     from electrolyte_evidence import filtered_electrolyte_diagnoses
     result["Diagnoses"] = filtered_electrolyte_diagnoses(sheet, result["Diagnoses"])

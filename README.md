@@ -1,52 +1,34 @@
-# PICU Handoff 6.131
+# PICU Handoff 6.132
 
-Level of Care now appears below Hospital Service in the patient demographic
-section. The app reads the labelled value from section A and removes the
-trailing numeric category code. For example, Intensive Care [3] displays as
-Level of Care: Intensive Care. Any descriptive level name is supported.
-Re-paste section A to populate the new field in an existing handoff.
+PT/OT and CAPD screening orders now appear on a Neuro Care line at the bottom
+of Neuro, after the existing medications and notes. Only ordered items are
+shown. CXR orders appear under Imaging at the bottom of Respiratory, with
+their existing frequencies and durations. Other imaging remains excluded.
 
-Lab card headings now read simply CBC and BMP. The bottom page footer text
-has been removed from the app handoff and PDF. That space is available for
-the clinical layout, with larger device text in compact PDFs.
+The bottom band and app tab are now called Lab Schedule. This contains only
+lab orders, beginning with CBC, BMP, CMP, Mg, Phos, and liver panels. Other
+chemistry, coagulation, gases/lactate, drug levels, and inflammatory or
+infectious tests follow. Unfamiliar tests remain visible at the end. The
+display order is consistent even when Epic lists the orders differently.
 
-Active PT and OT orders now appear as PT, OT, or PT/OT in the bottom schedule,
-after labs and before CAPD screening. Re-paste the complete AH section to
-populate therapy orders in handoffs imported by an earlier version.
+This placement applies to the preview, Edit handoff, text export, individual
+PDFs, and combined PDFs. Existing saved order snapshots use the new layout
+automatically. PT/OT, CAPD screening, and CXR are not repeated in Lab Schedule.
+CAPD scores, audit calculations, order parsing, and medication mappings retain
+their established behavior.
 
-The app and handoff have a visual refresh: equal-height lab cards, compact
-panel headers, pale section headings, softer borders, and thin separators.
-Clinical mappings, result selection, values, dates, flags, and section
-assignments are preserved.
+The cumulative update also includes Level of Care below Hospital Service,
+the compact lab cards and larger device text, dated SBS, SCD/TEDS in Heme,
+and the earlier note improvements. Level of Care retains descriptive text
+without the trailing numeric category code.
 
-The Lab / Imaging Schedule uses one comma-separated line: CXR first, labs,
-PT/OT, and CAPD screening last. Imaging is limited to chest X-rays.
-HEPARIN LOW MOLECULAR WEIGHT displays as Xa Level. The Imaging: and Labs:
-prefixes are removed. Longer schedules wrap naturally without category lines.
-
-Active AH nursing orders now add mechanical prophylaxis under DVT Prophylaxis
-in Heme: SCD for sequential compression devices, TEDS for TED stockings, and
-SCD/TEDS when both are ordered. The shorthand appears beside any prophylaxis
-medications in the preview, PDF, and text export. Re-pasting the AH section
-refreshes the displayed devices.
-
-The bottom Lab / Imaging Schedule now reads current diagnostic orders from the
-AH Active IP Orders section and replaces Goals / Follow-up. CAPD screening is
-shown when its active nursing order is present, without a frequency.
-
-Open Audit, then CAPD Audit, to view separate nursing documentation and
-physician order compliance. The final full-census PM PDF download still records
-one daily row, updated by the latest qualifying download.
-
-Read [V6131_README.md](V6131_README.md) for this update and installation. The
-cumulative package includes the Lab / Imaging Schedule, CAPD audit, Hospital
-Service, dated SBS, and prior note improvements. V6126_README.md describes the
-schedule rules and audit definitions. Use UPDATE_FILES.txt,
-VALIDATION_FOOTER_DEVICES_6130.txt and BUILD_MANIFEST_6130.json for this release.
+Read [V6132_README.md](V6132_README.md) for installation and display details.
+Use UPDATE_FILES.txt, VALIDATION_ORDER_SECTIONS_6132.txt, and
+BUILD_MANIFEST_6132.json for this release.
 
 ## Historical release notes, 6.109 and earlier
 
-The instructions below describe earlier releases. Use V6130_README.md when
+The instructions below describe earlier releases. Use V6132_README.md when
 installing the current update.
 
 ## HC percentile beside the measurement in Labs / Vitals

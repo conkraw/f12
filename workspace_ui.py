@@ -12,7 +12,7 @@ from import_review import diagnostic_text
 from user_guide import DEFAULT_INSTRUCTIONS, handoff_instructions
 
 WORKSPACE_TABS = (
-    "Preview / print", "Medications", "Labs / Vitals", "Cultures", "Labs/Imaging",
+    "Preview / print", "Medications", "Labs / Vitals", "Cultures", "Lab Schedule",
     "Problems", "Difficult airway", "Alerts", "Edit handoff",
 )
 

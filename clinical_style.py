@@ -22,7 +22,7 @@ LABEL = re.compile(
     r"^(?:Room|Age|Sex|Hospital Service|Level of Care|Admission|Code Status|Diagnoses|Weight|Z-score|Dosing weight|Height|BSA|BMI|MRSA Screen|EVD|"
     r"BMI Age|Weight-for-length z score|BMI-for-age z score|Head circumference|Abdominal girth|"
     r"ECLS settings|AED Drug Levels|Phenobarbital|Phenytoin|Lysis Labs|HGBFREE|LDH|Uric acid|SBS(?: target)?|RASS|Target Arousal Level(?: \(SBS\))?|"
-    r"WAT(?:-1)?(?: total score)?(?: \(0-12\))?|CAPD|"
+    r"WAT(?:-1)?(?: total score)?(?: \(0-12\))?|CAPD|Neuro Care|Imaging|"
     r"ICP(?: Mean)?(?: \(mmHg\))?|CPP|(?:Last )?NIRS|QTc|Resp(?:iratory Rate)?|RR|"
     r"Airway Clearance Device|FiO2(?:[ \t]*\(%\))?|SpO2|Pulse Ox(?:imetry)?|"
     r"ETCO2(?:[ \t]*\(mmHg\))?|VP|Heart Rate|HR|Pulse(?: rate)?|BP|"
