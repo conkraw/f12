@@ -1,21 +1,20 @@
-PICU Handoff 6.129
-Baseline: installed version 6.120 through 6.128
+PICU Handoff 6.130
+Baseline: installed version 6.120 through 6.129
 
 Copy every file in this cumulative package into the existing app repository.
 Preserve the templates and tests folder structure. Keep current Streamlit
-Secrets. Restart Streamlit and confirm Version 6.129.
+Secrets. Restart Streamlit and confirm Version 6.130.
 
-Active AH PT/OT orders now add PT, OT, or PT/OT after labs and before CAPD
-screening. Re-paste the complete current SmartPhrase, including AH, to import
-these therapy flags into older saved handoffs.
+Lab headings now read CBC and BMP, with individual dates retained.
+The bottom page-footer text is removed. Its space is available for clinical
+content, and device/access text uses a larger compact print style.
 
-The app and handoff now have equal-height lab cards, compact panel headers,
-subtle heading shading, softer borders, and thin subsection separators.
-Clinical mappings, values, dates, flags, and section assignments are preserved.
-The visual changes apply to existing saved handoffs automatically.
+These display changes apply to saved handoffs without a fresh import.
+Earlier PT/OT, CXR-only schedule, Xa Level, SCD/TEDS, CAPD audit, and layout
+updates are included. Clinical mappings and result-selection rules are
+preserved.
 
-Application files changed since 6.128:
-active_orders.py
+Application files changed since 6.129:
 app.py
 error_store.py
 exports.py
@@ -64,8 +63,8 @@ parser.py
 problem_review.py
 sbs.py
 
-See V6129_README.md, VALIDATION_LAYOUT_THERAPY_6129.txt and
-BUILD_MANIFEST_6129.json for this release.
+See V6130_README.md, VALIDATION_FOOTER_DEVICES_6130.txt and
+BUILD_MANIFEST_6130.json for this release.
 
 This is an installable update package. It has not been deployed to the
 running Streamlit app. The package contains no supplied patient examples.

@@ -1,4 +1,8 @@
-# PICU Handoff 6.129
+# PICU Handoff 6.130
+
+Lab card headings now read simply CBC and BMP. The bottom page footer text
+has been removed from the app handoff and PDF. That space is available for
+the clinical layout, with larger device text in compact PDFs.
 
 Active PT and OT orders now appear as PT, OT, or PT/OT in the bottom schedule,
 after labs and before CAPD screening. Re-paste the complete AH section to
@@ -28,15 +32,15 @@ Open Audit, then CAPD Audit, to view separate nursing documentation and
 physician order compliance. The final full-census PM PDF download still records
 one daily row, updated by the latest qualifying download.
 
-Read [V6129_README.md](V6129_README.md) for this update and installation. The
+Read [V6130_README.md](V6130_README.md) for this update and installation. The
 cumulative package includes the Lab / Imaging Schedule, CAPD audit, Hospital
 Service, dated SBS, and prior note improvements. V6126_README.md describes the
 schedule rules and audit definitions. Use UPDATE_FILES.txt,
-VALIDATION_LAYOUT_THERAPY_6129.txt and BUILD_MANIFEST_6129.json for this release.
+VALIDATION_FOOTER_DEVICES_6130.txt and BUILD_MANIFEST_6130.json for this release.
 
 ## Historical release notes, 6.109 and earlier
 
-The instructions below describe earlier releases. Use V6129_README.md when
+The instructions below describe earlier releases. Use V6130_README.md when
 installing the current update.
 
 ## HC percentile beside the measurement in Labs / Vitals

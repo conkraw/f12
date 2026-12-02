@@ -1,4 +1,4 @@
-"""PICU Handoff v6.129: PT/OT orders and a clearer handoff layout."""
+"""PICU Handoff v6.130: simpler lab headings and a larger device section."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,

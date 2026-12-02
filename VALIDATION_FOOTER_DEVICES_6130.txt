@@ -1,0 +1,36 @@
+PICU Handoff 6.130 validation
+Date: 2026-12-01
+
+Changes
+Visible panel headings are CBC and BMP. Underlying latest/preceding selection
+metadata remains intact. The page-footer text is removed from PDF and HTML,
+and the 18-point reserved area becomes available to the clinical layout.
+Compact device/access text uses up to 7.5 points, bounded by clinical body
+size, with added bottom padding. Other Medications retains its compact style.
+
+Existing checks
+195 CBC and label/color checks passed for the lab-heading change.
+93 adaptive-print, PDF-cache, and active-order export checks passed.
+After the final device-padding adjustment, 114 adaptive-print and device
+checks passed. These suite counts overlap and must not be summed as unique
+tests. No new tests were added for these display changes.
+
+Source preservation and rendered example
+Clinical fields, medication rows, lab cards, values, dates, flags, and routing
+match the previously saved source snapshot. The final sample has one page,
+with device body text at 7.5 points rather than the prior 6 points. Device
+text bounding boxes remain inside their frame. Direct and cached final
+sample PDFs are pixel-identical. Old lab qualifiers and page-footer wording
+are absent from the final PDF and HTML.
+
+The final PDF was rendered with Poppler and visually inspected. Lab cards
+remain aligned, footer text is absent, and the larger device text is readable
+without clipping. Full browser visual review remains unavailable in this
+environment. No live Streamlit deployment was used.
+
+Package checks
+All four changed modules compile and contain no trailing whitespace.
+ZIP CRC and manifest SHA-256 checks passed. The package contains no uploaded
+clinical text, patient PDFs, or source-example screenshots.
+
+Install and restart the app to use this update.

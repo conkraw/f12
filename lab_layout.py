@@ -39,7 +39,7 @@ def ascii_text(s: str) -> str:
 
 def styled_runs(value, font):
     """Keep generated labels bold, values normal, and explicit flags colored."""
-    if value.startswith(('CBC | ', 'BMP | ')):
+    if value in ('CBC', 'BMP'):
         return [(value, font, CARD_HEADING)]
     if value.startswith('Anion gap: '):
         return [('Anion gap: ', 'Times-Bold', None), (value[len('Anion gap: '):], font, None)]
@@ -153,7 +153,7 @@ def card_plan(card: dict, width: float) -> tuple[float, list]:
             text(13,y,date,6.5); y-=11
     title, _, subtitle = card['title'].partition(' | ')
     if card['kind'] in ('cbc', 'bmp'):
-        text(6, height-7, card['title'], 6.2, 'Times-Bold')
+        text(6, height-7, title, 6.2, 'Times-Bold')
     else:
         text(6,height-10,title,8,'Times-Bold')
         text(6,height-19,subtitle,6.1)
@@ -162,7 +162,7 @@ def card_plan(card: dict, width: float) -> tuple[float, list]:
 
 def tree_text_fits(card: dict, width: float) -> bool:
     """Reject a vector tree if any text would spill outside its allotted cell."""
-    if stringWidth(ascii_text(card['title']), 'Times-Bold', 6.2) > width-12:
+    if stringWidth(ascii_text(card['title'].split(' | ', 1)[0]), 'Times-Bold', 6.2) > width-12:
         return False
     scale = width / 180
     keys = ('WBC','HGB','HCT','PLT') if card['kind']=='cbc' else ('NA','K','CL','CO2','BUN','CREATININE','GLUCOSE')
@@ -334,7 +334,8 @@ def laboratory_html(data: dict, include_id_panels: bool = False, blood_gas: dict
                 body.append(f'<text x="{x}" y="{height-y}" font-family="Times New Roman,serif" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}">{spans}</text>')
         formula = card.get('anion_gap', {}).get('formula', '')
         tooltip = '<title>' + escape(formula) + '</title>' if formula else ''
-        pieces.append(f'<svg class="labcard" role="img" aria-label="{escape(card["title"], quote=True)}" viewBox="0 0 180 {row_height}" xmlns="http://www.w3.org/2000/svg">' + tooltip + ''.join(body) + '</svg>')
+        heading = card['title'].split(' | ', 1)[0]
+        pieces.append(f'<svg class="labcard" role="img" aria-label="{escape(heading, quote=True)}" viewBox="0 0 180 {row_height}" xmlns="http://www.w3.org/2000/svg">' + tooltip + ''.join(body) + '</svg>')
     pieces.append('</div>')
     for card in cards:
         if card['kind'] not in ('cbc', 'bmp'):

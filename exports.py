@@ -220,12 +220,10 @@ table{border-collapse:collapse;width:100%;table-layout:fixed}th{font:bold 8pt Ar
 .import-review{font:bold 7pt/1.15 Arial,sans-serif;border:1px solid #222;padding:3px;margin-bottom:3px;overflow-wrap:anywhere}.content{white-space:pre-wrap;overflow-wrap:anywhere}.section-rule{display:block;height:0;border-top:1px solid #d0d8e0;margin:4px 0}.band{border:1px solid #b6c1cc;border-top:0;font-size:8pt;line-height:1.16;padding:4px;min-height:15px}.band>strong{color:#243447}
 .difficult-airway{background:#fff0ed;border:2px solid #8b1e16;padding:4px 6px;font-size:8pt;break-inside:avoid}.difficult-airway>strong{font-family:Arial,sans-serif;color:#8b1e16}.problem-review{background:#fff4cf;border:1px solid #80611a}.access{font-size:8pt}.access td{vertical-align:top;border:1px solid #b6c1cc;border-top:0;padding:4px;overflow-wrap:anywhere}
 .labcards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;align-items:start;margin:2px 0 4px}.labcard{display:block;width:100%;height:auto;border:1px solid #b6c1cc;border-radius:2px;break-inside:avoid}.labnote{font:6.1pt/1.15 "Times New Roman",serif;margin:2px 0}.lab-summary{font:8pt/1.16 "Times New Roman",serif;overflow-wrap:anywhere;margin:2px 0;padding:2px 4px;background:#f6f8fa;border-radius:2px}.lab-full{grid-column:1/-1}
-footer{font:6.1pt/1.2 Arial,sans-serif;margin-top:4px}
 @page{size:letter landscape;margin:.25in}
-@media print{body{margin:0;padding:0;background:white}main{width:100%;min-height:0;padding:0;margin:0;box-shadow:none}.systems td{height:auto}thead{display:table-header-group}footer{font-size:6.1pt}.band{break-inside:auto}}
+@media print{body{margin:0;padding:0;background:white}main{width:100%;min-height:0;padding:0;margin:0;box-shadow:none}.systems td{height:auto}thead{display:table-header-group}.band{break-inside:auto}}
 </style></head><body><main><div class="meta"><span><span data-print-label>Print prepared: </span><span data-print-time>''' + escape(eastern_print_time(printed_at)) + '''</span> | Room ''' + escape(sheet['room']) + '''</span><span>Reference ''' + escape(sheet['id'][:8]) + ' | PICU HANDOFF' + '</span></div>' + '<div class="save-meta">' + _save_markup(sheet, save_statuses) + '</div>' + '''
 <table class="systems"><colgroup>''' + cols + '</colgroup><thead><tr>' + headers + '</tr></thead><tbody><tr>' + cells + '</tr></tbody></table>' + ''.join(bands) + access_table + airway_band + '''
-<footer>Confirm the current patient in Epic. Blank sections are not confirmed normal. Downloaded copies are not encrypted. Infusion rates reflect the source Last Rate, not a live feed. Lab windows evaluated: ''' + escape(eastern_print_time(window_clock())) + '''. Download again to refresh filtered results.</footer>
 </main>''' + PRINT_TIME_SCRIPT + PRN_PRINT_SCRIPT + '</body></html>'
 
 
@@ -266,10 +264,11 @@ def handoff_pdf(sheet: dict, printed_at: datetime | None = None, *, target_pages
 
 # Print layout is independent of persisted handoff content or encryption schema.
 # Core clinical text may shrink only within this explicit, bounded range.
-# Secondary footer text has its own bounded size. The active order schedule
+# Secondary bands have their own bounded sizes. The active order schedule
 # remains present at every print size and continues onto another page when needed.
 PRINT_FONT_SIZES = (8.0, 7.5, 7.2, 7.0, 6.8, 6.5)
 SECONDARY_FONT_SIZE = 6.0
+DEVICE_FONT_SIZE = 7.5
 PRINT_MARGIN = 18.0
 BAND_LABEL_HEIGHT = 10.0
 BAND_PADDING = 5.0
@@ -305,6 +304,10 @@ def _make_pdf_plan(sheet: dict, page_width: float, font_size: float, *, tight: b
                                      fontSize=SECONDARY_FONT_SIZE,
                                      leading=SECONDARY_FONT_SIZE + .25)
                        if compact_secondary else style)
+    device_size = min(font_size, DEVICE_FONT_SIZE) if compact_secondary else font_size
+    device_style = (ParagraphStyle('compact-devices', parent=style,
+                                  fontSize=device_size, leading=device_size + .5)
+                    if compact_secondary else style)
 
     class SectionRule(Flowable):
         def __init__(self):
@@ -322,7 +325,7 @@ def _make_pdf_plan(sheet: dict, page_width: float, font_size: float, *, tight: b
             self.canv.line(0, self.height / 2, self.width, self.height / 2)
             self.canv.restoreState()
 
-    def paragraphs(text, rich=False, *, secondary=False, inline=False):
+    def paragraphs(text, rich=False, *, secondary=False, device=False, inline=False):
         if not text.strip():
             return []
         lines = text.split('\n')
@@ -332,7 +335,7 @@ def _make_pdf_plan(sheet: dict, page_width: float, font_size: float, *, tight: b
             lines = [' | '.join(line for line in lines if line.strip())]
         return [SectionRule() if re.fullmatch(r'-{4,}', line.strip()) else
                 Paragraph((line if rich else _clinical_markup(line)) if line else '&#160;',
-                          secondary_style if secondary else style) for line in lines]
+                          device_style if device else secondary_style if secondary else style) for line in lines]
 
     columns = [paragraphs(patient_markup(sheet, fields, _clinical_markup) if section is None else field_markup(sheet, fields, section, _clinical_markup), rich=True)
                for _, section in COLUMNS]
@@ -397,8 +400,8 @@ def _make_pdf_plan(sheet: dict, page_width: float, font_size: float, *, tight: b
     device_summary = devices_markup(sheet, _clinical_markup)
     if device_summary:
         bands.append(('Devices', paragraphs(device_summary, rich=True,
-                                           secondary=compact_secondary, inline=compact_secondary)))
-    access = [(name, paragraphs(fields[name], secondary=compact_secondary)) for name in ACCESS_FIELDS]
+                                           device=True, inline=compact_secondary)))
+    access = [(name, paragraphs(fields[name], device=True)) for name in ACCESS_FIELDS]
     if (device_summary or compact_secondary) and not any(fields[k].strip() for k in ACCESS_FIELDS):
         access = []
     # On-sheet import diagnostics are omitted. The app still displays and logs them.
@@ -410,7 +413,7 @@ def _make_pdf_plan(sheet: dict, page_width: float, font_size: float, *, tight: b
         if access:
             manual = " | ".join(name + ": " + fields[name] for name in ACCESS_FIELDS if fields[name].strip())
             if manual:
-                bands.append(("Access / airway notes", paragraphs(manual, secondary=compact_secondary)))
+                bands.append(("Access / airway notes", paragraphs(manual, device=True)))
             access = []
         airway_style = ParagraphStyle('difficult-airway', parent=style, fontSize=max(font_size, 8),
                                       leading=max(font_size, 8) + 1)
@@ -420,6 +423,8 @@ def _make_pdf_plan(sheet: dict, page_width: float, font_size: float, *, tight: b
             'compact_secondary': compact_secondary, 'goals_omitted': False,
             'secondary_font_size': secondary_style.fontSize,
             'secondary_leading': secondary_style.leading,
+            'device_font_size': device_style.fontSize,
+            'device_leading': device_style.leading,
             'tight': tight, 'balanced': False, 'cell_padding': 2.0 if tight else 3.0,
             'band_label': 8.5 if tight else BAND_LABEL_HEIGHT,
             'band_padding': 3.5 if tight else BAND_PADDING,
@@ -430,7 +435,9 @@ def _make_pdf_plan(sheet: dict, page_width: float, font_size: float, *, tight: b
 
 def _band_metrics(plan: dict, label: str) -> tuple[float, float, float, float]:
     """Label height, padding, body leading and label font for one footer band."""
-    if plan.get('compact_secondary') and label in ('Other Medications', 'Devices', 'Access / airway notes'):
+    if plan.get('compact_secondary') and label in ('Devices', 'Access / airway notes'):
+        return 8.5, 5.0, plan['device_leading'], plan['device_font_size']
+    if plan.get('compact_secondary') and label == 'Other Medications':
         return 7.0, 2.5, plan['secondary_leading'], SECONDARY_FONT_SIZE
     label_height = 0 if label in (PROBLEM_TITLE, AIRWAY_TITLE, 'Lab Results / Trends') else plan['band_label']
     return label_height, plan['band_padding'], plan['leading'], 7.5
@@ -514,7 +521,7 @@ def _balanced_plan(plan: dict) -> dict:
 
 def _fits_one(plan: dict, height: float) -> bool:
     main, bands, access = _plan_heights(plan)
-    available = height - 2*PRINT_MARGIN - 46 - plan['review_height']
+    available = height - 2*PRINT_MARGIN - 28 - plan['review_height']
     return main + sum(bands) + access <= available + .01
 
 
@@ -644,7 +651,7 @@ def _draw_sheet(c, sheet: dict, width: float, height: float, position: int = 1, 
     queues, bands, access = plan['columns'], plan['bands'], plan['access']
     # Top of columns after the metadata and column headings.
     column_top = height-margin-28-plan['review_height']
-    body_height = column_top-(margin+18)
+    body_height = column_top-margin
 
     def frame(x, y, w, h):
         c.saveState()
@@ -790,9 +797,6 @@ def _draw_sheet(c, sheet: dict, width: float, height: float, position: int = 1, 
             rest = draw_queue(queue, x+3, y-11, aw-6, access_height-14)
             updated_access.append((label, rest))
         access = updated_access
-        c.setFont('Helvetica', 6.1)
-        c.drawString(margin, margin+6, 'Confirm the current patient in Epic. Blank sections are not confirmed normal. Downloaded copies are not encrypted.')
-        c.drawRightString(width-margin, margin-2, 'Infusion rates are recorded values, not a live pump feed.')
         c.showPage()
         if not any(queues) and not any(q for _, q in bands) and not any(q for _, q in access):
             return page
@@ -842,7 +846,7 @@ def pdf_content_signature(sheet: dict, printed_at: datetime | None = None, *,
     validate_sheet(sheet)
     fields = display_fields(sheet, include_lab_text=False)
     payload = {
-        'renderer': '6.129-readable-labs-therapy-v1', 'target_pages': target_pages,
+        'renderer': '6.130-clean-footer-larger-devices-v1', 'target_pages': target_pages,
         'sheet': {key: value for key, value in sheet.items()
                   if key not in ('created_at', 'updated_at')},
         'fields': fields,
