@@ -1,25 +1,25 @@
-PICU Handoff 6.128
-Baseline: installed version 6.120 through 6.127
+PICU Handoff 6.129
+Baseline: installed version 6.120 through 6.128
 
 Copy every file in this cumulative package into the existing app repository.
 Preserve the templates and tests folder structure. Keep current Streamlit
-Secrets. Restart Streamlit and confirm Version 6.128.
+Secrets. Restart Streamlit and confirm Version 6.129.
 
-The Lab / Imaging Schedule now uses one comma-separated line with CXR first,
-labs second, and CAPD screening last. Only chest X-rays are included for
-imaging. HEPARIN LOW MOLECULAR WEIGHT displays as Xa Level. Imaging: and Labs:
-prefixes are removed. Long schedules wrap naturally. Existing saved order
-data uses this format on the next render without re-pasting solely for this
-display change.
+Active AH PT/OT orders now add PT, OT, or PT/OT after labs and before CAPD
+screening. Re-paste the complete current SmartPhrase, including AH, to import
+these therapy flags into older saved handoffs.
 
-The earlier SCD/TEDS display, Lab / Imaging Schedule, and CAPD audit updates
-are included in this cumulative package.
+The app and handoff now have equal-height lab cards, compact panel headers,
+subtle heading shading, softer borders, and thin subsection separators.
+Clinical mappings, values, dates, flags, and section assignments are preserved.
+The visual changes apply to existing saved handoffs automatically.
 
-Application files changed since 6.127:
+Application files changed since 6.128:
 active_orders.py
 app.py
 error_store.py
 exports.py
+lab_layout.py
 
 Included Python application files:
 active_orders.py
@@ -64,8 +64,8 @@ parser.py
 problem_review.py
 sbs.py
 
-See V6128_README.md, VALIDATION_COMPACT_SCHEDULE_6128.txt and
-BUILD_MANIFEST_6128.json for this release.
+See V6129_README.md, VALIDATION_LAYOUT_THERAPY_6129.txt and
+BUILD_MANIFEST_6129.json for this release.
 
 This is an installable update package. It has not been deployed to the
 running Streamlit app. The package contains no supplied patient examples.

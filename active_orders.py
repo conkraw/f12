@@ -1,7 +1,7 @@
 """Compact schedules from an explicitly active inpatient order report.
 
-Diagnostic schedules and selected nursing-order flags are retained. Medication
-details, free-text order comments, and patient source text are never saved.
+Diagnostic schedules and selected nursing/therapy-order flags are retained.
+Medication details, free-text order comments, and patient source text are never saved.
 The CAPD order flag is independent of a documented CAPD score.
 """
 from __future__ import annotations
@@ -22,6 +22,17 @@ MECHANICAL_NON_ORDER = re.compile(
     r"\b(?:education|teaching|documentation|assessment|review|refusal|refused|contraindicated)\b"
     r"|\b(?:do\s+not|don't|not\s+(?:ordered|needed|indicated|applied))\b", re.I)
 INACTIVE_TITLE = re.compile(r"\b(?:discontinued|cancelled|canceled|completed|held|on\s+hold)\b", re.I)
+THERAPY_CATEGORIES = {"pt": "PT", "physical therapy": "PT", "ot": "OT", "occupational therapy": "OT"}
+THERAPY_ORDER = {
+    kind: re.compile(
+        rf"^(?:{title}\s+(?:eval(?:uate|uation)?(?:\s+(?:and|&)\s+treat(?:ment)?)?|treat(?:ment)?|consult|referral)"
+        rf"|(?:inpatient\s+)?(?:consult|referral)\s+(?:to|for)\s+{title})(?=$|[\s(:,;/-])", re.I)
+    for kind, title in (("PT", r"(?:pt|physical\s+therapy)"),
+                        ("OT", r"(?:ot|occupational\s+therapy)"))
+}
+THERAPY_NON_ORDER = re.compile(
+    r"\b(?:education|teaching|documentation|screening|review|refusal|refused|contraindicated)\b"
+    r"|\b(?:do\s+not|don't|not\s+(?:ordered|needed|indicated))\b", re.I)
 FIELD = re.compile(r"^([^:]{1,100}):\s*(.*)$")
 EMPTY = {"none", "no active orders", "no active orders to display", "no orders to display"}
 RELEVANT_CATEGORIES = {
@@ -38,7 +49,7 @@ OTHER_CATEGORIES = {
     "precaution", "precautions", "nourishments", "procedures", "surgery",
     "admission", "transfer", "discharge", "nutrition", "therapy",
 }
-KNOWN_CATEGORIES = set(RELEVANT_CATEGORIES) | OTHER_CATEGORIES
+KNOWN_CATEGORIES = set(RELEVANT_CATEGORIES) | OTHER_CATEGORIES | set(THERAPY_CATEGORIES)
 SCHEDULE_FIELDS = {"frequency", "number of occurrences"}
 STATUS_FIELDS = {"status", "order status"}
 ORDER_FIELDS = SCHEDULE_FIELDS | STATUS_FIELDS | {
@@ -82,11 +93,19 @@ def _mechanical_order_kind(name: str) -> str:
     return ""
 
 
+def _therapy_order_kind(name: str, category: str) -> str:
+    """Match an explicit therapy order within its corresponding PT/OT category."""
+    kind = THERAPY_CATEGORIES.get(category)
+    if not kind or THERAPY_NON_ORDER.search(name):
+        return ""
+    return kind if THERAPY_ORDER[kind].match(_clean(name)) else ""
+
+
 def validate_active_orders(data: dict | None) -> None:
     """Validate the small saved snapshot without accepting arbitrary source fields."""
     if data is None:
         return
-    if not isinstance(data, dict) or set(data) - {"mechanical_prophylaxis"} != {"schema", "rows", "capd_ordered"}:
+    if not isinstance(data, dict) or set(data) - {"mechanical_prophylaxis", "therapy_orders"} != {"schema", "rows", "capd_ordered"}:
         raise ValueError("The active orders record has an invalid structure.")
     if type(data["schema"]) is not int or data["schema"] != 1 or type(data["capd_ordered"]) is not bool:
         raise ValueError("The active orders record has an invalid version or CAPD order flag.")
@@ -97,6 +116,10 @@ def validate_active_orders(data: dict | None) -> None:
         if (not isinstance(mechanical, list)
                 or mechanical not in ([], ["SCD"], ["TEDS"], ["SCD", "TEDS"])):
             raise ValueError("The mechanical prophylaxis order flags are invalid.")
+    if "therapy_orders" in data:
+        therapy = data["therapy_orders"]
+        if not isinstance(therapy, list) or therapy not in ([], ["PT"], ["OT"], ["PT", "OT"]):
+            raise ValueError("The therapy order flags are invalid.")
     for row in data["rows"]:
         if not isinstance(row, dict) or set(row) != {"category", "name", "frequency", "duration"}:
             raise ValueError("An active order row has an invalid structure.")
@@ -108,7 +131,7 @@ def validate_active_orders(data: dict | None) -> None:
 
 
 def parse_active_orders(block: str) -> ActiveOrdersResult:
-    """Read one complete report, retaining diagnostics and selected nursing flags.
+    """Read one complete report, retaining diagnostics and selected order flags.
 
     The enclosing AH dividers are validated by the SmartPhrase parser. This
     reader also requires the report's own Active Orders heading and complete
@@ -137,11 +160,12 @@ def parse_active_orders(block: str) -> ActiveOrdersResult:
             return
         is_capd = category == "nursing" and _key(pending["name"]) == CAPD_TITLE
         mechanical = _mechanical_order_kind(pending["name"]) if category == "nursing" else ""
-        relevant = category in RELEVANT_CATEGORIES or is_capd or bool(mechanical)
+        therapy = _therapy_order_kind(pending["name"], category)
+        relevant = category in RELEVANT_CATEGORIES or is_capd or bool(mechanical) or bool(therapy)
         if (relevant or (category == "nursing" and _key(pending["name"]).startswith(CAPD_TITLE))) and re.search(
                 r"\b(?:discontinued|cancelled|canceled|completed)\b", pending["name"], re.I):
             raise ValueError(STATUS_ERROR)
-        if mechanical and INACTIVE_TITLE.search(pending["name"]):
+        if (mechanical or therapy) and INACTIVE_TITLE.search(pending["name"]):
             raise ValueError(STATUS_ERROR)
         if relevant:
             values = pending["fields"]
@@ -156,6 +180,11 @@ def parse_active_orders(block: str) -> ActiveOrdersResult:
                 if mechanical not in devices:
                     devices.append(mechanical)
                     devices.sort(key=("SCD", "TEDS").index)
+            elif therapy:
+                therapies = data.setdefault("therapy_orders", [])
+                if therapy not in therapies:
+                    therapies.append(therapy)
+                    therapies.sort(key=("PT", "OT").index)
             else:
                 row = {"category": RELEVANT_CATEGORIES[category], "name": pending["name"],
                        "frequency": values["frequency"], "duration": values["number of occurrences"]}
@@ -211,7 +240,7 @@ def parse_active_orders(block: str) -> ActiveOrdersResult:
                 # order followed by its fields is a damaged relevant record.
                 following = next((line for line in lines[index + 1:] if line.strip()), "")
                 next_field = FIELD.fullmatch(_clean(following))
-                if (not category or category in RELEVANT_CATEGORIES or category == "nursing") and (
+                if (not category or category in RELEVANT_CATEGORIES or category in THERAPY_CATEGORIES or category == "nursing") and (
                         not following or (next_field and _key(next_field[1]) in ORDER_FIELDS)):
                     raise ValueError(ERROR)
                 finish()
@@ -225,7 +254,7 @@ def parse_active_orders(block: str) -> ActiveOrdersResult:
                 # never become the name of a new test.
                 raise ValueError(ERROR)
             if pending is not None and indent > pending["indent"]:
-                if category in RELEVANT_CATEGORIES or (
+                if category in RELEVANT_CATEGORIES or _therapy_order_kind(pending["name"], category) or (
                         category == "nursing" and (
                             _key(pending["name"]) == CAPD_TITLE or _mechanical_order_kind(pending["name"]))):
                     raise ValueError(ERROR)
@@ -327,7 +356,7 @@ def _duration_suffix(value: str, frequency: str, category: str) -> str:
 
 
 def active_orders_text(data: dict | None) -> str:
-    """Render chest X-rays, labs, then CAPD in one comma-separated schedule."""
+    """Render chest X-rays, labs, PT/OT, then CAPD in one compact schedule."""
     validate_active_orders(data)
     if data is None:
         return ""
@@ -346,6 +375,8 @@ def active_orders_text(data: dict | None) -> str:
                  + _duration_suffix(row["duration"], frequency, row["category"]))
         groups[row["category"]].append(label)
     items = groups["imaging"] + groups["lab"]
+    if data.get("therapy_orders"):
+        items.append("/".join(data["therapy_orders"]))
     if data["capd_ordered"]:
         items.append("CAPD screening")
     return ", ".join(items)

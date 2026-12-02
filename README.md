@@ -1,7 +1,16 @@
-# PICU Handoff 6.128
+# PICU Handoff 6.129
 
-The Lab / Imaging Schedule now uses one comma-separated line: CXR first,
-labs second, and CAPD screening last. Imaging is limited to chest X-rays.
+Active PT and OT orders now appear as PT, OT, or PT/OT in the bottom schedule,
+after labs and before CAPD screening. Re-paste the complete AH section to
+populate therapy orders in handoffs imported by an earlier version.
+
+The app and handoff have a visual refresh: equal-height lab cards, compact
+panel headers, pale section headings, softer borders, and thin separators.
+Clinical mappings, result selection, values, dates, flags, and section
+assignments are preserved.
+
+The Lab / Imaging Schedule uses one comma-separated line: CXR first, labs,
+PT/OT, and CAPD screening last. Imaging is limited to chest X-rays.
 HEPARIN LOW MOLECULAR WEIGHT displays as Xa Level. The Imaging: and Labs:
 prefixes are removed. Longer schedules wrap naturally without category lines.
 
@@ -19,15 +28,15 @@ Open Audit, then CAPD Audit, to view separate nursing documentation and
 physician order compliance. The final full-census PM PDF download still records
 one daily row, updated by the latest qualifying download.
 
-Read [V6128_README.md](V6128_README.md) for this update and installation. The
+Read [V6129_README.md](V6129_README.md) for this update and installation. The
 cumulative package includes the Lab / Imaging Schedule, CAPD audit, Hospital
 Service, dated SBS, and prior note improvements. V6126_README.md describes the
 schedule rules and audit definitions. Use UPDATE_FILES.txt,
-VALIDATION_COMPACT_SCHEDULE_6128.txt and BUILD_MANIFEST_6128.json for this release.
+VALIDATION_LAYOUT_THERAPY_6129.txt and BUILD_MANIFEST_6129.json for this release.
 
 ## Historical release notes, 6.109 and earlier
 
-The instructions below describe earlier releases. Use V6128_README.md when
+The instructions below describe earlier releases. Use V6129_README.md when
 installing the current update.
 
 ## HC percentile beside the measurement in Labs / Vitals

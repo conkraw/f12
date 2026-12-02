@@ -1,4 +1,4 @@
-"""PICU Handoff v6.128: compact CXR, lab, and screening schedule."""
+"""PICU Handoff v6.129: PT/OT orders and a clearer handoff layout."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -1281,7 +1281,7 @@ def labs_vitals_editor(sheet: dict) -> None:
     viral_editor(sheet)
     st.subheader("Laboratory results")
     st.caption("Q supplies the two latest CBC columns. BMP and older G-only CBCs retain per-component selection. Other tests show the latest result per component. Only one latest gas is printed, labeled VEN, ART or CAP. The P table keeps specimen and column values together. Dates and source flags are preserved. No collection times or same-draw groupings are invented.")
-    components.html('<style>.labcards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.labcard{width:100%;border:1px solid #aaa}.labnote{font:13px sans-serif;margin:8px 0}.lab-summary{font:14px/1.3 sans-serif;overflow-wrap:anywhere;margin:3px 0}.lab-full{grid-column:1/-1}</style>' + laboratory_html(laboratory_data(sheet), blood_gas=sheet["blood_gas"], cbc=sheet["cbc"]), height=490, scrolling=True)
+    components.html('<style>body{margin:0;color:#111}.labcards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;align-items:start;margin:2px 0 8px}.labcard{display:block;width:100%;height:auto;border:1px solid #b6c1cc;border-radius:3px;box-sizing:border-box}.labnote{font:12px/1.3 sans-serif;margin:8px 0;color:#425466}.lab-summary{font:14px/1.3 sans-serif;overflow-wrap:anywhere;margin:4px 0;padding:5px 8px;background:#f6f8fa;border-radius:3px}.lab-full{grid-column:1/-1}</style>' + laboratory_html(laboratory_data(sheet), blood_gas=sheet["blood_gas"], cbc=sheet["cbc"]), height=490, scrolling=True)
     if theophylline_summary(sheet):
         st.text("Respiratory: " + theophylline_summary(sheet))
     if aed_summary(sheet):
@@ -3547,7 +3547,7 @@ def active_orders_editor(sheet: dict) -> None:
     if text:
         st.text(text)
     else:
-        st.caption("No lab, imaging, or CAPD screening orders are listed.")
+        st.caption("No CXR, lab, PT/OT, or CAPD screening orders are listed.")
     if capd_order_status(sheet) is False:
         st.caption("CAPD screening order: not listed.")
     st.caption("Durations are the ordered duration or number of draws, not the time remaining.")

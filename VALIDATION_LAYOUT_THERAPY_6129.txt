@@ -1,0 +1,43 @@
+PICU Handoff 6.129 validation
+Date: 2026-12-01
+
+PT/OT feature
+191 focused parser, import, export, and snapshot checks passed, including
+42 therapy-specific checks. The supplied active-order source produces PT/OT.
+Therapy flags appear after labs and before CAPD screening. Missing, negative,
+inactive, incomplete, duplicate, and refreshed source behavior was checked.
+Legacy and current snapshots retain encrypted archive compatibility.
+
+Lab layout
+267 existing CBC, lab-routing, label/color, and calculated-gap/toxicology
+checks passed. Each existing value, date, and flag in the supplied example's
+card plans matches the prior card plans. Four HTML card viewBoxes now use a
+common 116-point height. PDF lab-row height is unchanged.
+
+Integration and print cache
+248 display, routing, active-order export, empty-group, and clinical-style
+checks passed. After correcting a two-point metadata/header overlap, all
+80 adaptive-print and PDF-cache checks passed. Cached and direct PDFs are
+pixel-identical in those checks. Counts across all groups overlap and must
+not be added as a count of unique tests.
+
+Source preservation and visual review
+The supplied source was rendered before and after the visual changes using
+the same import settings and fixed display clock. Medication rows, displayed
+clinical fields, lab cards, values, dates, flags, and routing compare equal.
+Pre-existing import warnings were retained. The example still fits one PDF
+page. The full final PDF and lab-card close-up were rendered with Poppler and
+visually inspected for clipping, overlaps, alignment, and legibility.
+
+The app's HTML/SVG structure and shared clinical content were checked. A full
+browser screenshot was unavailable: the installed Chromium wrapper lacked
+its browser binary, and the browser download was denied by the environment.
+No live Streamlit deployment or signed-in browser session was used.
+
+Package checks
+All five changed application modules and the new therapy test module compile
+without trailing whitespace. ZIP CRC and manifest SHA-256 checks passed.
+The cumulative package contains application code and synthetic tests only,
+with no uploaded clinical text or patient PDFs.
+
+The app has not been deployed by this update. Install and restart to use it.

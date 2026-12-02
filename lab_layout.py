@@ -13,6 +13,13 @@ from labs import result_cards, short_date, display_component, printable_source_n
 from clinical_style import clinical_runs, value_markup
 from reportlab.lib.colors import HexColor
 
+CARD_HEADER_FILL = '#eef2f6'
+CARD_BORDER = '#b6c1cc'
+CARD_HEADING = '#243447'
+CARD_RULE = '#64748b'
+CARD_HEADER_HEIGHT = 11
+CARD_CORE_DROP = 8
+
 NOTE = ('Latest/preceding PER COMPONENT, not confirmed same-draw panels. Dates are shown beside each result. '
         'Same-date ties without collection times follow source order. -- = unavailable or omitted.')
 
@@ -32,6 +39,8 @@ def ascii_text(s: str) -> str:
 
 def styled_runs(value, font):
     """Keep generated labels bold, values normal, and explicit flags colored."""
+    if value.startswith(('CBC | ', 'BMP | ')):
+        return [(value, font, CARD_HEADING)]
     if value.startswith('Anion gap: '):
         return [('Anion gap: ', 'Times-Bold', None), (value[len('Anion gap: '):], font, None)]
     return [(text, 'Times-Bold' if bold else font, color)
@@ -77,8 +86,12 @@ def card_plan(card: dict, width: float) -> tuple[float, list]:
     def text(x,y,value,size=8,font='Times-Roman',align='left'):
         plan.append(('text', x*scale, y, ascii_text(value), size, font, align))
     def line(x1,y1,x2,y2):
+        if kind in ('cbc', 'bmp'):
+            y1 -= CARD_CORE_DROP
+            y2 -= CARD_CORE_DROP
         plan.append(('line', x1*scale,y1,x2*scale,y2))
     def node(key,x,y,maxw=48):
+        y -= CARD_CORE_DROP
         row = rows.get(key)
         label = {'CREATININE':'Cr', 'GLUCOSE':'Glucose', 'NA':'Na', 'CL':'Cl', 'HGB':'Hgb', 'HCT':'Hct', 'PLT':'Plt'}.get(key,key)
         if key == 'HGB' and row and row.get('component') == 'Hgb (ISTAT)':
@@ -139,7 +152,9 @@ def card_plan(card: dict, width: float) -> tuple[float, list]:
                 text(13,y,chunk,7.7); y-=9
             text(13,y,date,6.5); y-=11
     title, _, subtitle = card['title'].partition(' | ')
-    if card['kind'] not in ('cbc', 'bmp'):
+    if card['kind'] in ('cbc', 'bmp'):
+        text(6, height-7, card['title'], 6.2, 'Times-Bold')
+    else:
         text(6,height-10,title,8,'Times-Bold')
         text(6,height-19,subtitle,6.1)
     return height, plan
@@ -147,6 +162,8 @@ def card_plan(card: dict, width: float) -> tuple[float, list]:
 
 def tree_text_fits(card: dict, width: float) -> bool:
     """Reject a vector tree if any text would spill outside its allotted cell."""
+    if stringWidth(ascii_text(card['title']), 'Times-Bold', 6.2) > width-12:
+        return False
     scale = width / 180
     keys = ('WBC','HGB','HCT','PLT') if card['kind']=='cbc' else ('NA','K','CL','CO2','BUN','CREATININE','GLUCOSE')
     extras = ('MCV','ANC','ALC','NEUTROABS','LYMPHSABS') if card['kind']=='cbc' else ('CALCIUM', 'MG', 'PHOS')
@@ -187,8 +204,14 @@ class LabRow(Flowable):
         for i,(height,plan) in enumerate(self.plans):
             x0=i*self.cell_width+3
             y0=self.height-height-3
-            c.setStrokeGray(.55); c.rect(x0-1,3,self.cell_width-5,self.height-6)
-            c.setStrokeGray(0)
+            c.setFillColor(HexColor(CARD_HEADER_FILL))
+            c.rect(x0-1, self.height-3-CARD_HEADER_HEIGHT,
+                   self.cell_width-5, CARD_HEADER_HEIGHT, fill=1, stroke=0)
+            c.setStrokeColor(HexColor(CARD_BORDER))
+            c.rect(x0-1,3,self.cell_width-5,self.height-6)
+            c.line(x0-1, self.height-3-CARD_HEADER_HEIGHT,
+                   x0+self.cell_width-6, self.height-3-CARD_HEADER_HEIGHT)
+            c.setStrokeColor(HexColor(CARD_RULE))
             for item in plan:
                 if item[0]=='line':
                     _,x1,y1,x2,y2=item;c.line(x0+x1,y0+y1,x0+x2,y0+y2)
@@ -282,18 +305,25 @@ def laboratory_html(data: dict, include_id_panels: bool = False, blood_gas: dict
         return ''
     pieces = []
     pieces.append('<div class="labcards">')
-    for card in cards:
-        if card['kind'] not in ('cbc', 'bmp'):
-            continue
+    trees = [card for card in cards if card['kind'] in ('cbc', 'bmp')]
+    planned = []
+    for card in trees:
         height, plan = card_plan(card, 180)
-        if height > 155 or not tree_text_fits(card, 180):
+        planned.append((card, height, plan, height <= 155 and tree_text_fits(card, 180)))
+    for index, (card, height, plan, fits) in enumerate(planned):
+        if not fits:
             pieces.append('<div class="lab-summary lab-full">' + horizontal_card_markup(card) + '</div>')
             continue
-        body = []
+        # Keep each diagram's top-based positions, extending only its blank
+        # lower area so every card in the same grid row has equal height.
+        group = planned[index//4*4:index//4*4+4]
+        row_height = max(h for _, h, _, valid in group if valid)
+        body = [f'<rect x="0" y="0" width="180" height="{CARD_HEADER_HEIGHT}" fill="{CARD_HEADER_FILL}"/>',
+                f'<line x1="0" y1="{CARD_HEADER_HEIGHT}" x2="180" y2="{CARD_HEADER_HEIGHT}" stroke="{CARD_BORDER}" stroke-width="0.5"/>']
         for item in plan:
             if item[0] == 'line':
                 _, x1, y1, x2, y2 = item
-                body.append(f'<line x1="{x1}" y1="{height-y1}" x2="{x2}" y2="{height-y2}" stroke="black" stroke-width="0.5"/>')
+                body.append(f'<line x1="{x1}" y1="{height-y1}" x2="{x2}" y2="{height-y2}" stroke="{CARD_RULE}" stroke-width="0.5"/>')
             else:
                 _, x, y, value, size, font, align = item
                 weight = 'bold' if font == 'Times-Bold' else 'normal'
@@ -304,7 +334,7 @@ def laboratory_html(data: dict, include_id_panels: bool = False, blood_gas: dict
                 body.append(f'<text x="{x}" y="{height-y}" font-family="Times New Roman,serif" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}">{spans}</text>')
         formula = card.get('anion_gap', {}).get('formula', '')
         tooltip = '<title>' + escape(formula) + '</title>' if formula else ''
-        pieces.append(f'<svg class="labcard" role="img" aria-label="{escape("Dated laboratory values" if card["kind"] in ("cbc", "bmp") else card["title"], quote=True)}" viewBox="0 0 180 {height}" xmlns="http://www.w3.org/2000/svg">' + tooltip + ''.join(body) + '</svg>')
+        pieces.append(f'<svg class="labcard" role="img" aria-label="{escape(card["title"], quote=True)}" viewBox="0 0 180 {row_height}" xmlns="http://www.w3.org/2000/svg">' + tooltip + ''.join(body) + '</svg>')
     pieces.append('</div>')
     for card in cards:
         if card['kind'] not in ('cbc', 'bmp'):

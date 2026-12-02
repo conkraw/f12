@@ -173,12 +173,18 @@ def _save_markup(sheet: dict, save_statuses: dict | None = None) -> str:
     return "<b>" + escape(label + ":") + "</b>" + escape(value)
 
 
+def _reading_markup(markup: str) -> str:
+    """Use a quiet rule for generated separators without changing source text."""
+    return re.sub(r"(?m)^[ \t]*-{4,}[ \t]*(?:\n|$)",
+                  '<span class="section-rule" aria-hidden="true"></span>', markup)
+
+
 @stable_window_clock
 def handoff_html(sheet: dict, printed_at: datetime | None = None, *, save_statuses: dict | None = None) -> str:
     from prn_html import PRN_PRINT_SCRIPT
     fields = display_fields(sheet, include_lab_text=False)
     headers = ''.join('<th>' + escape(label) + '</th>' for label, _ in COLUMNS)
-    cells = ''.join('<td><div class="content">' + (patient_markup(sheet, fields) if section is None else field_markup(sheet, fields, section, live_prn_counts=True)) + '</div></td>' for _, section in COLUMNS)
+    cells = ''.join('<td><div class="content">' + _reading_markup(patient_markup(sheet, fields) if section is None else field_markup(sheet, fields, section, live_prn_counts=True)) + '</div></td>' for _, section in COLUMNS)
     cols = ''.join(f'<col style="width:{w*100:.1f}%">' for w in WIDTHS)
     bands = []
     problems = problem_text(sheet, rich=True)
@@ -205,18 +211,18 @@ def handoff_html(sheet: dict, printed_at: datetime | None = None, *, save_status
     return '''<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>PICU handoff</title>
 <style>
-*{box-sizing:border-box}body{margin:0;padding:18px;background:#eee;color:#111;font-family:"Times New Roman",serif}
-main{width:11in;min-height:8.5in;margin:0 auto;background:white;padding:.25in}
-.save-meta{font:10px Arial,sans-serif;margin-bottom:3px}
-.meta{font:10px Arial,sans-serif;margin-bottom:5px;display:flex;justify-content:space-between}
-table{border-collapse:collapse;width:100%;table-layout:fixed}th{font-size:8pt;text-align:center;padding:2px;border-bottom:1px solid black}
-.systems td{border:1px solid black;vertical-align:top;height:auto;min-height:0;padding:3px;font-size:8pt;line-height:1.14}
-.import-review{font:bold 7pt/1.15 Arial,sans-serif;border:1px solid #222;padding:3px;margin-bottom:3px;overflow-wrap:anywhere}.content{white-space:pre-wrap;overflow-wrap:anywhere}.band{border:1px solid black;border-top:0;font-size:8pt;line-height:1.14;padding:3px;min-height:15px}
-.difficult-airway{background:#fff0ed;border:2px solid #8b1e16;padding:4px 6px;font-size:8pt;break-inside:avoid}.difficult-airway>strong{font-family:Arial,sans-serif;color:#8b1e16}.problem-review{background:#fff4cf;border:1px solid #80611a}.access{font-size:8pt}.access td{vertical-align:top;border:1px solid black;border-top:0;padding:3px;overflow-wrap:anywhere}
-.labcards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;align-items:start}.labcard{width:100%;height:auto;border:1px solid #888;break-inside:avoid}.labnote{font:6.1pt/1.15 "Times New Roman",serif;margin:1px 0}.lab-summary{font:8pt/1.14 "Times New Roman",serif;overflow-wrap:anywhere;margin:1px 0}.lab-full{grid-column:1/-1}
+*{box-sizing:border-box}body{margin:0;padding:18px;background:#e9eef3;color:#111;font-family:"Times New Roman",serif}
+main{width:11in;min-height:8.5in;margin:0 auto;background:white;padding:.25in;box-shadow:0 4px 20px #24344712}
+.save-meta{font:10px Arial,sans-serif;margin-bottom:5px;color:#425466}
+.meta{font:10px Arial,sans-serif;margin-bottom:4px;display:flex;justify-content:space-between;color:#425466}
+table{border-collapse:collapse;width:100%;table-layout:fixed}th{font:bold 8pt Arial,sans-serif;text-align:center;padding:4px 2px;background:#eef2f6;color:#243447;border:1px solid #b6c1cc}
+.systems td{border:1px solid #b6c1cc;vertical-align:top;height:auto;min-height:0;padding:4px;font-size:8pt;line-height:1.16}
+.import-review{font:bold 7pt/1.15 Arial,sans-serif;border:1px solid #222;padding:3px;margin-bottom:3px;overflow-wrap:anywhere}.content{white-space:pre-wrap;overflow-wrap:anywhere}.section-rule{display:block;height:0;border-top:1px solid #d0d8e0;margin:4px 0}.band{border:1px solid #b6c1cc;border-top:0;font-size:8pt;line-height:1.16;padding:4px;min-height:15px}.band>strong{color:#243447}
+.difficult-airway{background:#fff0ed;border:2px solid #8b1e16;padding:4px 6px;font-size:8pt;break-inside:avoid}.difficult-airway>strong{font-family:Arial,sans-serif;color:#8b1e16}.problem-review{background:#fff4cf;border:1px solid #80611a}.access{font-size:8pt}.access td{vertical-align:top;border:1px solid #b6c1cc;border-top:0;padding:4px;overflow-wrap:anywhere}
+.labcards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;align-items:start;margin:2px 0 4px}.labcard{display:block;width:100%;height:auto;border:1px solid #b6c1cc;border-radius:2px;break-inside:avoid}.labnote{font:6.1pt/1.15 "Times New Roman",serif;margin:2px 0}.lab-summary{font:8pt/1.16 "Times New Roman",serif;overflow-wrap:anywhere;margin:2px 0;padding:2px 4px;background:#f6f8fa;border-radius:2px}.lab-full{grid-column:1/-1}
 footer{font:6.1pt/1.2 Arial,sans-serif;margin-top:4px}
 @page{size:letter landscape;margin:.25in}
-@media print{body{margin:0;padding:0;background:white}main{width:100%;min-height:0;padding:0;margin:0}.systems td{height:auto}thead{display:table-header-group}footer{font-size:6.1pt}.band{break-inside:auto}}
+@media print{body{margin:0;padding:0;background:white}main{width:100%;min-height:0;padding:0;margin:0;box-shadow:none}.systems td{height:auto}thead{display:table-header-group}footer{font-size:6.1pt}.band{break-inside:auto}}
 </style></head><body><main><div class="meta"><span><span data-print-label>Print prepared: </span><span data-print-time>''' + escape(eastern_print_time(printed_at)) + '''</span> | Room ''' + escape(sheet['room']) + '''</span><span>Reference ''' + escape(sheet['id'][:8]) + ' | PICU HANDOFF' + '</span></div>' + '<div class="save-meta">' + _save_markup(sheet, save_statuses) + '</div>' + '''
 <table class="systems"><colgroup>''' + cols + '</colgroup><thead><tr>' + headers + '</tr></thead><tbody><tr>' + cells + '</tr></tbody></table>' + ''.join(bands) + access_table + airway_band + '''
 <footer>Confirm the current patient in Epic. Blank sections are not confirmed normal. Downloaded copies are not encrypted. Infusion rates reflect the source Last Rate, not a live feed. Lab windows evaluated: ''' + escape(eastern_print_time(window_clock())) + '''. Download again to refresh filtered results.</footer>
@@ -287,7 +293,8 @@ def _clinical_markup(text: str) -> str:
 def _make_pdf_plan(sheet: dict, page_width: float, font_size: float, *, tight: bool = False,
                    compact_secondary: bool = False) -> dict:
     from reportlab.lib.styles import ParagraphStyle
-    from reportlab.platypus import Paragraph, Spacer
+    from reportlab.platypus import Flowable, Paragraph, Spacer
+    from reportlab.lib.colors import HexColor
     fields = display_fields(sheet, include_lab_text=False)
     total_width = page_width - 2 * PRINT_MARGIN
     widths = [total_width * value for value in WIDTHS]
@@ -299,6 +306,22 @@ def _make_pdf_plan(sheet: dict, page_width: float, font_size: float, *, tight: b
                                      leading=SECONDARY_FONT_SIZE + .25)
                        if compact_secondary else style)
 
+    class SectionRule(Flowable):
+        def __init__(self):
+            super().__init__()
+            self.height = font_size * .7
+
+        def wrap(self, availWidth, availHeight):
+            self.width = availWidth
+            return self.width, self.height
+
+        def draw(self):
+            self.canv.saveState()
+            self.canv.setStrokeColor(HexColor('#d0d8e0'))
+            self.canv.setLineWidth(.35)
+            self.canv.line(0, self.height / 2, self.width, self.height / 2)
+            self.canv.restoreState()
+
     def paragraphs(text, rich=False, *, secondary=False, inline=False):
         if not text.strip():
             return []
@@ -307,7 +330,8 @@ def _make_pdf_plan(sheet: dict, page_width: float, font_size: float, *, tight: b
             # Keep every source word and emphasis, replacing line breaks only.
             # A visible separator keeps adjacent orders or devices distinct.
             lines = [' | '.join(line for line in lines if line.strip())]
-        return [Paragraph((line if rich else _clinical_markup(line)) if line else '&#160;',
+        return [SectionRule() if re.fullmatch(r'-{4,}', line.strip()) else
+                Paragraph((line if rich else _clinical_markup(line)) if line else '&#160;',
                           secondary_style if secondary else style) for line in lines]
 
     columns = [paragraphs(patient_markup(sheet, fields, _clinical_markup) if section is None else field_markup(sheet, fields, section, _clinical_markup), rich=True)
@@ -599,13 +623,14 @@ def draw_pdf_metadata(c, sheet: dict, width: float, height: float, position: int
     # body geometry unchanged so it does not reduce the clinical area.
     saved_label, _, saved_value = handoff_save_caption(sheet, save_status).partition(":")
     c.setFont('Helvetica-Bold', 7)
-    c.drawString(margin, height-margin-15, saved_label + ':')
+    c.drawString(margin, height-margin-13, saved_label + ':')
     label_width = c.stringWidth(saved_label + ':', 'Helvetica-Bold', 7)
     c.setFont('Helvetica', 7)
-    c.drawString(margin+label_width, height-margin-15, saved_value)
+    c.drawString(margin+label_width, height-margin-13, saved_value)
 
 
 def _draw_sheet(c, sheet: dict, width: float, height: float, position: int = 1, count: int = 1, print_stamp: str | None = None, *, target_pages: int = 1, plan: dict | None = None, save_status=None, include_metadata: bool = True) -> int:
+    from reportlab.lib.colors import HexColor
     print_stamp = print_stamp or eastern_print_time()
     if plan is None:
         plan, _ = _select_pdf_plan(sheet, width, height, target_pages)
@@ -620,6 +645,13 @@ def _draw_sheet(c, sheet: dict, width: float, height: float, position: int = 1, 
     # Top of columns after the metadata and column headings.
     column_top = height-margin-28-plan['review_height']
     body_height = column_top-(margin+18)
+
+    def frame(x, y, w, h):
+        c.saveState()
+        c.setStrokeColor(HexColor('#b6c1cc'))
+        c.setLineWidth(.4)
+        c.rect(x, y, w, h)
+        c.restoreState()
 
     def draw_queue(queue, x, y, w, available):
         remaining = list(queue)
@@ -703,15 +735,20 @@ def _draw_sheet(c, sheet: dict, width: float, height: float, position: int = 1, 
         c.setLineWidth(.5)
         x = margin
         for (label, _), w in zip(COLUMNS, widths):
-            c.setFont('Times-Bold', 8)
+            c.saveState()
+            c.setFillColor(HexColor('#eef2f6'))
+            c.rect(x, y-12, w, 12, fill=1, stroke=0)
+            frame(x, y-12, w, 12)
+            c.setFillColor(HexColor('#243447'))
+            c.setFont('Helvetica-Bold', 8)
             c.drawCentredString(x+w/2, y-9, label)
-            c.line(x, y-12, x+w, y-12)
+            c.restoreState()
             x += w
         y -= 12
         updated = []
         x = margin
         for w, q in zip(widths, queues):
-            c.rect(x, y-main_height, w, main_height)
+            frame(x, y-main_height, w, main_height)
             updated.append(draw_queue(q, x+pad, y-pad, w-2*pad, main_height-2*pad))
             x += w
         queues = updated
@@ -726,11 +763,17 @@ def _draw_sheet(c, sheet: dict, width: float, height: float, position: int = 1, 
                     c.setFillColorRGB(1, .965, .86)
                 c.rect(margin, y-bh, total_width, bh, fill=1, stroke=0)
                 c.restoreState()
-            c.rect(margin, y-bh, total_width, bh)
             local_label_height, local_padding, _, label_font = _band_metrics(plan, label)
+            frame(margin, y-bh, total_width, bh)
             if label not in (PROBLEM_TITLE, AIRWAY_TITLE, "Lab Results / Trends"):
+                c.saveState()
+                c.setFillColor(HexColor('#eef2f6'))
+                c.rect(margin+.3, y-local_label_height, total_width-.6,
+                       max(0, local_label_height-.3), fill=1, stroke=0)
+                c.setFillColor(HexColor('#243447'))
                 c.setFont('Times-Bold', label_font)
                 c.drawString(margin+3, y-min(8, local_label_height-.5), label + (':' if page == 1 else ' (continued):'))
+                c.restoreState()
             rest = draw_queue(queue, margin+3, y-local_label_height-2,
                               total_width-6, bh-local_label_height-local_padding)
             if label not in (PROBLEM_TITLE, AIRWAY_TITLE, "Lab Results / Trends") or rest:
@@ -741,7 +784,7 @@ def _draw_sheet(c, sheet: dict, width: float, height: float, position: int = 1, 
         updated_access = []
         for index, (label, queue) in enumerate(access):
             x = margin+index*aw
-            c.rect(x, y-access_height, aw, access_height)
+            frame(x, y-access_height, aw, access_height)
             c.setFont('Times-Bold', 7.5)
             c.drawString(x+3, y-8, label+':')
             rest = draw_queue(queue, x+3, y-11, aw-6, access_height-14)
@@ -799,7 +842,7 @@ def pdf_content_signature(sheet: dict, printed_at: datetime | None = None, *,
     validate_sheet(sheet)
     fields = display_fields(sheet, include_lab_text=False)
     payload = {
-        'renderer': '6.128-cxr-lab-schedule-v1', 'target_pages': target_pages,
+        'renderer': '6.129-readable-labs-therapy-v1', 'target_pages': target_pages,
         'sheet': {key: value for key, value in sheet.items()
                   if key not in ('created_at', 'updated_at')},
         'fields': fields,
