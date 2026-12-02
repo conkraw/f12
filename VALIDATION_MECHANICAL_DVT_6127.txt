@@ -1,0 +1,49 @@
+PICU Handoff 6.127 validation
+Date: 2026-12-01
+
+Scope
+Active AH Nursing orders supply mechanical DVT prophylaxis under Heme.
+SCD only -> SCD. TED stockings only -> TEDS. Both -> SCD/TEDS.
+
+Focused parser and import suite: 149 passed
+python3 -m pytest -q tests/test_active_orders_mechanical.py
+    tests/test_active_orders.py tests/test_active_orders_import.py
+
+Focused integration and regression suite: 239 passed
+python3 -m pytest -q tests/test_mechanical_dvt_display.py
+    tests/test_unified_dvt_display.py tests/test_antixa_bilirubin.py
+    tests/test_active_orders_import.py tests/test_capd_audit.py
+
+These suite counts overlap in test_active_orders_import.py and are not a
+count of unique tests. All assertions passed. Dependency deprecation
+warnings appeared from anyio/pytest and pypdf.
+
+Verified behavior
+- All three requested labels in HTML, text, and PDF, each appearing once.
+- Existing DVT medications and Anti-Xa display remain in the same group.
+- No empty-group None alongside an active device label.
+- Renamed and nested DVT category placement.
+- Duplicate orders, singular/plural, spacing, and capitalization variants.
+- Comments, negative instructions, and unrelated order categories excluded.
+- Inactive or incomplete relevant source rejected through the AH warning.
+- Fresh imports remove device flags no longer present.
+- Full replacement without AH and rejected AH do not retain old devices.
+- Old and new snapshots retain encrypted archive compatibility.
+- A handoff containing only these orders remains available for printing.
+- PDF cache changes when the current device combination changes.
+- CAPD audit counts and bottom diagnostic schedule remain independent.
+
+Visual review
+Three synthetic PDFs were generated, rendered with Poppler, and inspected.
+SCD, TEDS, and SCD/TEDS each appear under DVT Prophylaxis in Heme.
+Each PDF has one page. No supplied patient text is included in the package.
+
+Source and package checks
+All six changed application modules and two new test modules compile.
+No trailing whitespace in these eight Python files.
+The cumulative package is built from the prior 6.126 package file list,
+updated with the current source and the new tests and release documentation.
+The new build manifest lists file sizes and SHA-256 hashes.
+ZIP CRC checks and manifest hash checks passed after packaging.
+
+The app has not been deployed by this update. Install and restart to use it.

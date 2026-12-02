@@ -1,4 +1,10 @@
-# PICU Handoff 6.126
+# PICU Handoff 6.127
+
+Active AH nursing orders now add mechanical prophylaxis under DVT Prophylaxis
+in Heme: SCD for sequential compression devices, TEDS for TED stockings, and
+SCD/TEDS when both are ordered. The shorthand appears beside any prophylaxis
+medications in the preview, PDF, and text export. Re-pasting the AH section
+refreshes the displayed devices.
 
 The bottom Lab / Imaging Schedule now reads current diagnostic orders from the
 AH Active IP Orders section and replaces Goals / Follow-up. CAPD screening is
@@ -8,14 +14,15 @@ Open Audit, then CAPD Audit, to view separate nursing documentation and
 physician order compliance. The final full-census PM PDF download still records
 one daily row, updated by the latest qualifying download.
 
-Read [V6126_README.md](V6126_README.md) for the schedule rules, audit definitions
-and installation. The cumulative package includes the Hospital Service, dated
-SBS, and prior note improvements. Use UPDATE_FILES.txt,
-VALIDATION_ACTIVE_ORDERS_6126.txt and BUILD_MANIFEST_6126.json for this release.
+Read [V6127_README.md](V6127_README.md) for this update and installation. The
+cumulative package includes the Lab / Imaging Schedule, CAPD audit, Hospital
+Service, dated SBS, and prior note improvements. V6126_README.md describes the
+schedule rules and audit definitions. Use UPDATE_FILES.txt,
+VALIDATION_MECHANICAL_DVT_6127.txt and BUILD_MANIFEST_6127.json for this release.
 
 ## Historical release notes, 6.109 and earlier
 
-The instructions below describe earlier releases. Use V6126_README.md when
+The instructions below describe earlier releases. Use V6127_README.md when
 installing the current update.
 
 ## HC percentile beside the measurement in Labs / Vitals

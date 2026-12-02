@@ -1,6 +1,6 @@
 """Compact schedules from an explicitly active inpatient order report.
 
-Only diagnostic names and their reported schedules are retained. Medication
+Diagnostic schedules and selected nursing-order flags are retained. Medication
 details, free-text order comments, and patient source text are never saved.
 The CAPD order flag is independent of a documented CAPD score.
 """
@@ -14,6 +14,14 @@ ERROR = "The active orders report could not be read completely. Copy the complet
 STATUS_ERROR = "The supplied order report has an unclear active status. Copy the current Active Orders section."
 HEADER = re.compile(r"^Active\s+(?:(?:IP|Inpatient)\s+)?Orders\s*:?$", re.I)
 CAPD_TITLE = "cornell assessment of pediatric delirium"
+MECHANICAL_ORDER = (
+    ("SCD", re.compile(r"^(?:apply\s+)?(?:sequential\s+compression\s+devices?|scds?)(?=$|[\s(:,;/-])", re.I)),
+    ("TEDS", re.compile(r"^(?:apply\s+)?(?:t\.?e\.?d\.?(?:s|\s*\(s\))?\s+(?:stockings?|hose))(?=$|[\s(:,;/-])", re.I)),
+)
+MECHANICAL_NON_ORDER = re.compile(
+    r"\b(?:education|teaching|documentation|assessment|review|refusal|refused|contraindicated)\b"
+    r"|\b(?:do\s+not|don't|not\s+(?:ordered|needed|indicated|applied))\b", re.I)
+INACTIVE_TITLE = re.compile(r"\b(?:discontinued|cancelled|canceled|completed|held|on\s+hold)\b", re.I)
 FIELD = re.compile(r"^([^:]{1,100}):\s*(.*)$")
 EMPTY = {"none", "no active orders", "no active orders to display", "no orders to display"}
 RELEVANT_CATEGORIES = {
@@ -64,16 +72,31 @@ def _text_value(value, limit: int) -> bool:
             and not re.search(r"[\x00-\x1f\x7f]", value))
 
 
+def _mechanical_order_kind(name: str) -> str:
+    """Match a nursing order title, never a device mention in arbitrary prose."""
+    if MECHANICAL_NON_ORDER.search(name):
+        return ""
+    for kind, pattern in MECHANICAL_ORDER:
+        if pattern.match(_clean(name)):
+            return kind
+    return ""
+
+
 def validate_active_orders(data: dict | None) -> None:
     """Validate the small saved snapshot without accepting arbitrary source fields."""
     if data is None:
         return
-    if not isinstance(data, dict) or set(data) != {"schema", "rows", "capd_ordered"}:
+    if not isinstance(data, dict) or set(data) - {"mechanical_prophylaxis"} != {"schema", "rows", "capd_ordered"}:
         raise ValueError("The active orders record has an invalid structure.")
     if type(data["schema"]) is not int or data["schema"] != 1 or type(data["capd_ordered"]) is not bool:
         raise ValueError("The active orders record has an invalid version or CAPD order flag.")
     if not isinstance(data["rows"], list) or len(data["rows"]) > 500:
         raise ValueError("The active orders list is invalid or too large.")
+    if "mechanical_prophylaxis" in data:
+        mechanical = data["mechanical_prophylaxis"]
+        if (not isinstance(mechanical, list)
+                or mechanical not in ([], ["SCD"], ["TEDS"], ["SCD", "TEDS"])):
+            raise ValueError("The mechanical prophylaxis order flags are invalid.")
     for row in data["rows"]:
         if not isinstance(row, dict) or set(row) != {"category", "name", "frequency", "duration"}:
             raise ValueError("An active order row has an invalid structure.")
@@ -85,7 +108,7 @@ def validate_active_orders(data: dict | None) -> None:
 
 
 def parse_active_orders(block: str) -> ActiveOrdersResult:
-    """Read one complete report, retaining only labs, imaging, and a CAPD flag.
+    """Read one complete report, retaining diagnostics and selected nursing flags.
 
     The enclosing AH dividers are validated by the SmartPhrase parser. This
     reader also requires the report's own Active Orders heading and complete
@@ -113,9 +136,12 @@ def parse_active_orders(block: str) -> ActiveOrdersResult:
         if pending is None:
             return
         is_capd = category == "nursing" and _key(pending["name"]) == CAPD_TITLE
-        relevant = category in RELEVANT_CATEGORIES or is_capd
+        mechanical = _mechanical_order_kind(pending["name"]) if category == "nursing" else ""
+        relevant = category in RELEVANT_CATEGORIES or is_capd or bool(mechanical)
         if (relevant or (category == "nursing" and _key(pending["name"]).startswith(CAPD_TITLE))) and re.search(
                 r"\b(?:discontinued|cancelled|canceled|completed)\b", pending["name"], re.I):
+            raise ValueError(STATUS_ERROR)
+        if mechanical and INACTIVE_TITLE.search(pending["name"]):
             raise ValueError(STATUS_ERROR)
         if relevant:
             values = pending["fields"]
@@ -125,6 +151,11 @@ def parse_active_orders(block: str) -> ActiveOrdersResult:
                 raise ValueError(STATUS_ERROR)
             if is_capd:
                 data["capd_ordered"] = True
+            elif mechanical:
+                devices = data.setdefault("mechanical_prophylaxis", [])
+                if mechanical not in devices:
+                    devices.append(mechanical)
+                    devices.sort(key=("SCD", "TEDS").index)
             else:
                 row = {"category": RELEVANT_CATEGORIES[category], "name": pending["name"],
                        "frequency": values["frequency"], "duration": values["number of occurrences"]}
@@ -195,7 +226,8 @@ def parse_active_orders(block: str) -> ActiveOrdersResult:
                 raise ValueError(ERROR)
             if pending is not None and indent > pending["indent"]:
                 if category in RELEVANT_CATEGORIES or (
-                        category == "nursing" and _key(pending["name"]) == CAPD_TITLE):
+                        category == "nursing" and (
+                            _key(pending["name"]) == CAPD_TITLE or _mechanical_order_kind(pending["name"]))):
                     raise ValueError(ERROR)
                 continue
             finish()
@@ -328,3 +360,20 @@ def capd_order_status(sheet: dict) -> bool | None:
     except (ValueError, TypeError, KeyError):
         return None
     return data["capd_ordered"]
+
+
+def mechanical_prophylaxis_text(sheet: dict | None) -> str:
+    """Return the ordered mechanical devices for the Heme prophylaxis group."""
+    if not isinstance(sheet, dict):
+        return ""
+    warnings = sheet.get("import_warnings") or {}
+    if not isinstance(warnings, dict) or "ah" in warnings:
+        return ""
+    data = sheet.get("active_orders")
+    if data is None:
+        return ""
+    try:
+        validate_active_orders(data)
+    except (ValueError, TypeError, KeyError):
+        return ""
+    return "/".join(data.get("mechanical_prophylaxis", []))

@@ -502,11 +502,13 @@ def medication_blocks(section: str, notes: str, rows: list[dict], sheet: dict | 
             else:
                 root["empty"] = True
     if sheet is not None and section == "Hematology":
+        from active_orders import mechanical_prophylaxis_text
         from lab_windows import anti_xa_today_summary
+        mechanical = mechanical_prophylaxis_text(sheet)
         level = anti_xa_today_summary(sheet)
-        if level:
+        if level or mechanical:
             # Prefer an already rendered DVT root/subcategory, including a
-            # renamed category. A lab never counts as a medication order.
+            # renamed category. Nursing orders and labs are not medication rows.
             bucket = roots.get("group:dvt")
             if bucket is None:
                 bucket = next((root["children"]["group:dvt"] for root in roots.values()
@@ -523,7 +525,13 @@ def medication_blocks(section: str, notes: str, rows: list[dict], sheet: dict | 
                     order=path["parent_order"], direct=[], children={}))
                 bucket = (root["children"].setdefault(path["id"], dict(name=path["name"],
                     order=path["order"], rows=[])) if path["parent_id"] else root)
-            bucket.setdefault("labs", []).append(("lab", level))
+            if level:
+                bucket.setdefault("labs", []).append(("lab", level))
+            if mechanical:
+                # An active compression order fills this group even when no
+                # medication is assigned, so it must not display "None".
+                bucket.pop("empty", None)
+                bucket.setdefault("observations", []).append(("observation", mechanical))
     if sheet is not None:
         from bowel_movements import bowel_movement_text
         bm = bowel_movement_text(sheet)

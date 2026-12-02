@@ -1,4 +1,4 @@
-"""PICU Handoff v6.126: active lab/imaging schedules and separate CAPD audits."""
+"""PICU Handoff v6.127: mechanical DVT prophylaxis from active orders."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,

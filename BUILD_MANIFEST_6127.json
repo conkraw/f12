@@ -1,0 +1,751 @@
+{
+  "release": "6.127",
+  "date": "2026-12-01",
+  "package_kind": "cumulative update",
+  "compatible_installed_versions": [
+    "6.120",
+    "6.121",
+    "6.122",
+    "6.123",
+    "6.124",
+    "6.125",
+    "6.126"
+  ],
+  "baseline_repository": "conkraw/f12",
+  "baseline_git_commit": "39aec60db1984d40bb5e83f9c00f48a8c1b7ce36",
+  "prior_release": "6.126",
+  "prior_package_sha256": "39c8f14427605c888edf81e27f2490080e5d85912c7948fa15c279cb0277bdc3",
+  "changed_application_files": [
+    "active_orders.py",
+    "app.py",
+    "batching.py",
+    "categories.py",
+    "error_store.py",
+    "exports.py"
+  ],
+  "new_test_files": [
+    "tests/test_active_orders_mechanical.py",
+    "tests/test_mechanical_dvt_display.py"
+  ],
+  "verification": {
+    "parser_import_suite_passed": 149,
+    "integration_regression_suite_passed": 239,
+    "test_counts_overlap": true,
+    "new_feature_synthetic_pdf_pages": {
+      "scd": 1,
+      "teds": 1,
+      "both": 1
+    },
+    "visual_review": "All three synthetic cases rendered with Poppler and inspected",
+    "compilation": "passed",
+    "whitespace_check": "passed",
+    "deployed": false
+  },
+  "files": [
+    {
+      "path": "ADMIN_SETUP.txt",
+      "size_bytes": 7815,
+      "sha256": "c378304c04ee01b3524f9b735985cfa05eb3b2eb515af7a4d4d5cf44c6d03959"
+    },
+    {
+      "path": "NOTE_UTILITY_UPDATE.md",
+      "size_bytes": 24465,
+      "sha256": "ca6a57d084aa921c9e31d05d44e166b46a6d7821a88e5e4bd72091efcfcd5f3a"
+    },
+    {
+      "path": "README.md",
+      "size_bytes": 12410,
+      "sha256": "1b22eb42b8a7e13ef9c5ae0c047eda27d93747484602afb77083bdff5040cb6a"
+    },
+    {
+      "path": "UPDATE_FILES.txt",
+      "size_bytes": 1684,
+      "sha256": "16736d40569e7e27e105aa59b5585e0f38a08d22464fc47d6b1684f086b839b5"
+    },
+    {
+      "path": "V6122_README.md",
+      "size_bytes": 9000,
+      "sha256": "8c23a96eb0d5ff35fb5a57ae193d3e481d9a5f5b3ea5de64a09744b0574b5a97"
+    },
+    {
+      "path": "V6123_README.md",
+      "size_bytes": 2956,
+      "sha256": "8e2e379bda4bf44c88fddd8392ed9d6283d0ef2b49d4dae2bd92c4a4cd0a89b6"
+    },
+    {
+      "path": "V6124_README.md",
+      "size_bytes": 2266,
+      "sha256": "632d49d3b10bc1a1acc385d6ba54d39a29a63bab094da9a924709a9e777a2bb4"
+    },
+    {
+      "path": "V6125_README.md",
+      "size_bytes": 5085,
+      "sha256": "738367ea66586f5c887ea5baa3cb90fc21ff7c7c6c644b5dfb7214b017de84a9"
+    },
+    {
+      "path": "V6126_README.md",
+      "size_bytes": 5392,
+      "sha256": "2e82173ebcea8d77a11f388bc85213deb3a85c3ab3f3cd387720aa5147e1ec81"
+    },
+    {
+      "path": "V6127_README.md",
+      "size_bytes": 2373,
+      "sha256": "59db7c168b05d18d1bff4409a7e64f4ddcf43415ce6edc1fb4466d0234b6c8f1"
+    },
+    {
+      "path": "VALIDATION_ACTIVE_ORDERS_6126.txt",
+      "size_bytes": 3154,
+      "sha256": "8bdc131df331347b1a8cb67ec5ea8b1264f1dd97023ac9e1b8729c1b6d676153"
+    },
+    {
+      "path": "VALIDATION_CAPD_AUDIT_6125.txt",
+      "size_bytes": 4520,
+      "sha256": "55b6b5b05b9a658416222849be4871626dad9234235e0942122682285df7d5c2"
+    },
+    {
+      "path": "VALIDATION_MECHANICAL_DVT_6127.txt",
+      "size_bytes": 2421,
+      "sha256": "a652893969dd3079b6eefa448301cf9c4a9ef827f8cabc4fb4d808fa4ad1eb1c"
+    },
+    {
+      "path": "VALIDATION_PENDING_6122.txt",
+      "size_bytes": 3455,
+      "sha256": "b06fb8c70f53eb07cbbcf7ad0670850fe85486795e4e9b8bd8e4b7245f03eeea"
+    },
+    {
+      "path": "VALIDATION_SBS_6123.txt",
+      "size_bytes": 2565,
+      "sha256": "d877fe38d7a8745d17592724fcca4bcc8ba05f8c3b3b63270129e2f6f1dfe52a"
+    },
+    {
+      "path": "VALIDATION_SERVICE_6124.txt",
+      "size_bytes": 2129,
+      "sha256": "bfe0c198e5aace96ebe50c688df098a72ca9ce54f1fab12c7db2ec42b05cfddf"
+    },
+    {
+      "path": "active_orders.py",
+      "size_bytes": 17171,
+      "sha256": "a43572f3ff53430c6050e9acdd5cd6194c6667f2534fda2306fe68c2cd94eb0e"
+    },
+    {
+      "path": "admin_access.py",
+      "size_bytes": 4771,
+      "sha256": "56ca1bce491968de8f6dbf3f67f75d2ba335ca7c94bffd02b7aafc1bdc6b44f8"
+    },
+    {
+      "path": "app.py",
+      "size_bytes": 247791,
+      "sha256": "0a5a1b8bfc7aa8d7ace0539c7567312e8c436f7e840b17e0f4cc385cba2e63a5"
+    },
+    {
+      "path": "batching.py",
+      "size_bytes": 3641,
+      "sha256": "94425a94a412a575685afe090bf3932da0e60c8ef06cd23a5c8611945b078ac7"
+    },
+    {
+      "path": "capd.py",
+      "size_bytes": 4442,
+      "sha256": "9d16c2e4efb8571291cee965c3ae9c7b2e02ac4890575a45e7658759bdbfd5df"
+    },
+    {
+      "path": "capd_audit.py",
+      "size_bytes": 7545,
+      "sha256": "1c95b98362d89b070642970ea9c035ed4eaff954133de10de24e2fba1ecdd59f"
+    },
+    {
+      "path": "capd_audit_runtime.py",
+      "size_bytes": 5626,
+      "sha256": "150738bac9265d6f4c809028a590ee21439842cf6febd55556187e23214d573c"
+    },
+    {
+      "path": "capd_audit_store.py",
+      "size_bytes": 9091,
+      "sha256": "88ff1c9874c39d8d53e8a8c1751197af653caa03e09481b745d7dbb8ca0ad654"
+    },
+    {
+      "path": "categories.py",
+      "size_bytes": 34160,
+      "sha256": "eaeb87d34efc8b42b7fb029a5af304f61e38ea1e0171f723a3595a1201273bd7"
+    },
+    {
+      "path": "census_guard.py",
+      "size_bytes": 4106,
+      "sha256": "bff6e388001c73b1f20a4984771e1f920116cfe9e0598f7c4df9d637fbe60309"
+    },
+    {
+      "path": "clinical_style.py",
+      "size_bytes": 5342,
+      "sha256": "96b7d816ebd6d6dc236aeb641090a83a9df78da6b3751fa1cad96c5d0a27e8f8"
+    },
+    {
+      "path": "demographics.py",
+      "size_bytes": 9561,
+      "sha256": "433eea1b1859797ad08459449a519e1f163b36fadf0ae7dd517218ce705aa927"
+    },
+    {
+      "path": "diagnostic_triggers.py",
+      "size_bytes": 9849,
+      "sha256": "d71661a6aa5a34b5f3514610022ace010c260e2f9dd05584149e9b0b5f169a34"
+    },
+    {
+      "path": "electrolyte_evidence.py",
+      "size_bytes": 4501,
+      "sha256": "53cc787c26b3b4d10ab5576658ac662800356a47974cfc92fbf0d04fd597edb8"
+    },
+    {
+      "path": "error_store.py",
+      "size_bytes": 9702,
+      "sha256": "9f4bef09b5048c2054b59dfd25c19e6909601e86e71b41490bc3b0d5d1332faf"
+    },
+    {
+      "path": "exports.py",
+      "size_bytes": 47984,
+      "sha256": "e12cb9423b509d0333dd51a1488eb352720b037edc27d6093f946dbb098c52c2"
+    },
+    {
+      "path": "fen_gi.py",
+      "size_bytes": 12390,
+      "sha256": "b30429a3c7390e08f32759738ef5b27dbdf37d333c19cebb53d63073ecbed69a"
+    },
+    {
+      "path": "import_review.py",
+      "size_bytes": 11530,
+      "sha256": "96b06a27f5547d2d78ff6a0569001844380427f197270c53cd5335df76bf2ea5"
+    },
+    {
+      "path": "importing.py",
+      "size_bytes": 30100,
+      "sha256": "c061d3f0be3c0b448e224129dc2121da3978bafac945e9c83b5f1adadbc2593b"
+    },
+    {
+      "path": "lab_calculations.py",
+      "size_bytes": 17060,
+      "sha256": "6da1f27e73989fb40db86e285725e79f781086ab6b6d757ae1878e11f0c143b4"
+    },
+    {
+      "path": "lab_layout.py",
+      "size_bytes": 15926,
+      "sha256": "940943190cbc13529c2ed7c3941bdcb87211613bdebc1c0ac347e2de96ff1ce7"
+    },
+    {
+      "path": "lab_windows.py",
+      "size_bytes": 14864,
+      "sha256": "35dc4ac2b4cf577aef9f682abf9d474b9ee4cf622c2c022594cd536aefaefe33"
+    },
+    {
+      "path": "labs.py",
+      "size_bytes": 23400,
+      "sha256": "136b0504d887a68c47e63089f67da972a41d9fde372dcbc59256db771287a3c1"
+    },
+    {
+      "path": "medication_groups.py",
+      "size_bytes": 19795,
+      "sha256": "eb42c9745a43a5a4c5f0610a09894a184b55218b72808511d47f4f617901f60d"
+    },
+    {
+      "path": "models.py",
+      "size_bytes": 36595,
+      "sha256": "6b836a050a864d3364bf69218bdf43a84db7902586c2c5b79f3c06be4e45fe90"
+    },
+    {
+      "path": "mrsa.py",
+      "size_bytes": 1498,
+      "sha256": "62c12dd93d7252e08246487243cf417e741bbd52346aeafeaf505526581629db"
+    },
+    {
+      "path": "note_cardiovascular.py",
+      "size_bytes": 15785,
+      "sha256": "6a1037fcc5d5514387de0c9cb151eb1ed94239ab63e208ce1c90be421ac7b33b"
+    },
+    {
+      "path": "note_fengi.py",
+      "size_bytes": 7090,
+      "sha256": "e7dbd3cba3876c777afd1e50344df5a1e6d5f1475a797de0bd29817d99151da6"
+    },
+    {
+      "path": "note_findings.py",
+      "size_bytes": 18212,
+      "sha256": "13da8ed18688a89d1a3ec82a7b8001dd78f18d9d1519c6663a7542dccc013259"
+    },
+    {
+      "path": "note_generator.py",
+      "size_bytes": 52306,
+      "sha256": "d311edbd1a565ca5c48f354c2a827bc7f7cc4f9efce4750797e9b318e69c016e"
+    },
+    {
+      "path": "note_medication_rules.py",
+      "size_bytes": 22899,
+      "sha256": "90f27aa6cf5b591b1f4d0afacaa942a1ad90ccaa67965a6135453650d3e52e37"
+    },
+    {
+      "path": "note_medications.py",
+      "size_bytes": 10390,
+      "sha256": "d5d7416302a9fd3a78f62ebff2dee90ac5a5b4dd7562561bba1693aabfe03b44"
+    },
+    {
+      "path": "note_neuro.py",
+      "size_bytes": 18410,
+      "sha256": "6eddf30a66b37fa2af1e14d4f074e26126456ad93f254e345e23edf8c5a4a945"
+    },
+    {
+      "path": "note_respiratory.py",
+      "size_bytes": 14259,
+      "sha256": "f0ba7e3007c3f09380365140d1de3cd52807ade64a256e97f22f2fa0ee73ee79"
+    },
+    {
+      "path": "note_settings.py",
+      "size_bytes": 1861,
+      "sha256": "c1e6333e2a2117f76bd3e0c77d35b83215c79058f1f08d20c2a071c9b196454b"
+    },
+    {
+      "path": "note_utility.py",
+      "size_bytes": 15344,
+      "sha256": "0054c6fa5bbe20d1b8074db528b2fed89691952af56a24943aaccbc516843a8e"
+    },
+    {
+      "path": "note_word.py",
+      "size_bytes": 34094,
+      "sha256": "50f44ca0d1d1b059091a041925ee883171d02af4a358ea58cc63b5b66479d37b"
+    },
+    {
+      "path": "observations.py",
+      "size_bytes": 10557,
+      "sha256": "6518d16ab8b41c0f2f2075656f079431c83e51b4f557a6838d513f4842d35dd7"
+    },
+    {
+      "path": "parser.py",
+      "size_bytes": 17479,
+      "sha256": "25e100fc5d1aa0f10dcaea4c46b5336a5669129877a3b8a2328a2155e5c59972"
+    },
+    {
+      "path": "problem_review.py",
+      "size_bytes": 19836,
+      "sha256": "a1ec6d66de0a356e380399269a2d55580f9951a87195d2ee7f66b791adf6a8f5"
+    },
+    {
+      "path": "sbs.py",
+      "size_bytes": 33589,
+      "sha256": "e3f08ed09a981ae47b7f9ff1bae6e89855aa66bd1c04cfffc0cb404c4c5046d0"
+    },
+    {
+      "path": "secrets.example.toml",
+      "size_bytes": 862,
+      "sha256": "b03e520e8daf467aa3a6db1dbf3a9f537de022133f10d33307cf615fabf77987"
+    },
+    {
+      "path": "templates/attending_attestation.docx",
+      "size_bytes": 14957,
+      "sha256": "184489a9a90f16d2a8f4ba0856a5e7ecf143df3ea26e24cae7356ffbd6d8b471"
+    },
+    {
+      "path": "templates/cv_art.docx",
+      "size_bytes": 14693,
+      "sha256": "f3d7503e58ab9fbb53696a586e2c393545d6ff5a2f9456a8225679f08ba56edf"
+    },
+    {
+      "path": "templates/cv_art_cvl.docx",
+      "size_bytes": 14814,
+      "sha256": "f1f890b91bdf27b386cfd80009e621efa906ea6aa22bfdcd5281d76d1d0c33a8"
+    },
+    {
+      "path": "templates/cv_art_cvl_ecls.docx",
+      "size_bytes": 14929,
+      "sha256": "4e5079643edc101d6a04324ee76f5397bda4e1bc13fc1adf28ae1d617f222375"
+    },
+    {
+      "path": "templates/cv_art_cvl_pacemaker.docx",
+      "size_bytes": 14909,
+      "sha256": "20ef262a7105a0b7c1af0f48889b51a1028711867d6d6e3c2502b289869b1def"
+    },
+    {
+      "path": "templates/cv_cvl.docx",
+      "size_bytes": 14557,
+      "sha256": "ce372dd8efbeb16b62ae43479c74f3f633e38fb8ec8f6140bb33135cef11410b"
+    },
+    {
+      "path": "templates/cv_none.docx",
+      "size_bytes": 14356,
+      "sha256": "138c51aa2b9625b60ff25b3c8945c6de73b2f05bea54bf8434d66aee4fb1ef2a"
+    },
+    {
+      "path": "templates/fengi_age_2_plus.docx",
+      "size_bytes": 15058,
+      "sha256": "c0f8c19e16f067fa4d3a8bfcc604ef23392eadab30e25cc23adcc23c9503e22d"
+    },
+    {
+      "path": "templates/fengi_under_2.docx",
+      "size_bytes": 15081,
+      "sha256": "e2f50359dc62fdd9049268bf628ed672992f5702c2c687e01dd89871e7e1eb65"
+    },
+    {
+      "path": "templates/neuro_ct_patient.docx",
+      "size_bytes": 14358,
+      "sha256": "93767ee5f0be91617cba0ad6c4401b8da0eb27724e7d084b4411821eefc5621e"
+    },
+    {
+      "path": "templates/neuro_extubated.docx",
+      "size_bytes": 14207,
+      "sha256": "591879dcd18bd71995ebc4dc665c109237ba5104e576fe46ea6c224e71340159"
+    },
+    {
+      "path": "templates/neuro_icp_monitoring.docx",
+      "size_bytes": 12590,
+      "sha256": "ad04dd43268f7fa8794e4f28023595c2f2fee5b5cfabfa7fc93470a907ed348b"
+    },
+    {
+      "path": "templates/neuro_intubated.docx",
+      "size_bytes": 14286,
+      "sha256": "ab7ab0586ab4bf62b5e160304bb641570ebc6db60abc8874d026f94293730e19"
+    },
+    {
+      "path": "templates/neuro_none.docx",
+      "size_bytes": 13960,
+      "sha256": "ac1b2f194f3aa6ed2320a6675838e629bab4054c1e9584c6bde811b9d5860e19"
+    },
+    {
+      "path": "templates/neuro_status_epilepticus.docx",
+      "size_bytes": 14522,
+      "sha256": "fb2fa23388ebfae0c95e1d0935820ed1c3fe09f1c55a244d23792df223a9fb12"
+    },
+    {
+      "path": "templates/neuro_tbi.docx",
+      "size_bytes": 12818,
+      "sha256": "d86c6b2eb18e015c4c5a11f48f16471babe90e4a40fd0e3312754bdc05955b50"
+    },
+    {
+      "path": "templates/picu_progress_note.docx",
+      "size_bytes": 16008,
+      "sha256": "e7f5446047ad7547646795a1c2b3d7bc74a043bd77f7f0001d5fb2449df41d1d"
+    },
+    {
+      "path": "templates/resp_avaps.docx",
+      "size_bytes": 12778,
+      "sha256": "b343283ee0a60beccbc9218556ed66ff18c596f669fd305144d39e26091098dc"
+    },
+    {
+      "path": "templates/resp_bpap.docx",
+      "size_bytes": 14733,
+      "sha256": "03e64c0001b63d6095ab505b99cf025003b8d341116a516f7915a14795107fe4"
+    },
+    {
+      "path": "templates/resp_hfnc.docx",
+      "size_bytes": 14656,
+      "sha256": "e3c2ec07116cf7c527a5cc4fbc69772338d8e7b3c97608c38a47666869a88556"
+    },
+    {
+      "path": "templates/resp_home_vent.docx",
+      "size_bytes": 14951,
+      "sha256": "6d4ef18384975305bb4f1f52a61f38ea63b17c39b3fd8df488d21a9173e7b759"
+    },
+    {
+      "path": "templates/resp_nava.docx",
+      "size_bytes": 15215,
+      "sha256": "26024ea69a1bfe835c45941d57a73d263c1a34ae47f4e6f16bc5acb72d013992"
+    },
+    {
+      "path": "templates/resp_none.docx",
+      "size_bytes": 14419,
+      "sha256": "20fc38c18e146c22155916a6055126e6e27e7b14d770f39de3f02e6d000ffb0a"
+    },
+    {
+      "path": "templates/resp_pc.docx",
+      "size_bytes": 15444,
+      "sha256": "1eac21e801d038b70acae417a2cba55dd62ab35c7b2e8ee1673cc392205d55c7"
+    },
+    {
+      "path": "templates/resp_prvc.docx",
+      "size_bytes": 15479,
+      "sha256": "9a60d775087793f5b1991256ee847077dc39719a81147a1552979becd1735673"
+    },
+    {
+      "path": "tests/test_active_orders.py",
+      "size_bytes": 10138,
+      "sha256": "ca5001ac487d2443bacf886abfafb68de4647252a18b08033b405771b2203b26"
+    },
+    {
+      "path": "tests/test_active_orders_exports.py",
+      "size_bytes": 6847,
+      "sha256": "1e6d9ace69d4c069cb16c18e7148a31c613e9ddd8c8a4bc869539db2e3d23276"
+    },
+    {
+      "path": "tests/test_active_orders_import.py",
+      "size_bytes": 7700,
+      "sha256": "ffd5a6aa562d92e8c8760f8cbd3bdbb67df81858e0fd878e0be2db71ef8ff66f"
+    },
+    {
+      "path": "tests/test_active_orders_mechanical.py",
+      "size_bytes": 7587,
+      "sha256": "ec128eb984ed0a73092107480234f001095a3fb23404e340c1c10cd9222d982b"
+    },
+    {
+      "path": "tests/test_adaptive_one_page.py",
+      "size_bytes": 9048,
+      "sha256": "7084a379934e2445800e616fdadb6b09c59003ba879caf2473e4cc4f671afe4d"
+    },
+    {
+      "path": "tests/test_age_sex_header.py",
+      "size_bytes": 8115,
+      "sha256": "c01566b1bef357fccff311998ddeabace4e3f008e9e609998d33e0fd4249a96a"
+    },
+    {
+      "path": "tests/test_airway_clearance_680.py",
+      "size_bytes": 11851,
+      "sha256": "eb6ac409d8ab5b1800971ac58d956fba349ec0b72dfbe13a80efd90e3467eaad"
+    },
+    {
+      "path": "tests/test_calculated_gaps_toxicology.py",
+      "size_bytes": 15471,
+      "sha256": "5dca00b4d6be21c2a8eb85a83f577f8ed89554fc17d9a8f1b3ce26773ab40475"
+    },
+    {
+      "path": "tests/test_callbacks.py",
+      "size_bytes": 6192,
+      "sha256": "d0f0cc3d50445c558e74e6f8de7e4668a338ef6d62c485843bc3356db1fddb26"
+    },
+    {
+      "path": "tests/test_capd_audit.py",
+      "size_bytes": 16149,
+      "sha256": "fe5657e8878bcb1e7731459bd0b07e9a8eab4c35971e62b7ad1646b3e5101452"
+    },
+    {
+      "path": "tests/test_capd_audit_print.py",
+      "size_bytes": 10988,
+      "sha256": "0e5c69e97f94c1cb7651d151217f9f8ad1bd95fa49c5c580705c0301a37a2110"
+    },
+    {
+      "path": "tests/test_capd_audit_runtime.py",
+      "size_bytes": 10107,
+      "sha256": "1c89e3e187c64d983f36377b63abf8a6a166b19e396b9277e4f8bb62e8c458f5"
+    },
+    {
+      "path": "tests/test_capd_audit_store.py",
+      "size_bytes": 14826,
+      "sha256": "9c319ec313975d8864bd69f430921eba24b2eec06847fe4c8c888c3e4c1b8591"
+    },
+    {
+      "path": "tests/test_capd_audit_ui.py",
+      "size_bytes": 13590,
+      "sha256": "7ddfbc1a8ad361fba854179f6a68cced7f18f0ccb48d6001983ad985885b8821"
+    },
+    {
+      "path": "tests/test_capd_categories_heading.py",
+      "size_bytes": 14859,
+      "sha256": "ce6b23a37e258724cb79440fc74a5e6f879927f16db0ab2eb558f53b73a2baeb"
+    },
+    {
+      "path": "tests/test_demographic_capd_airway_style.py",
+      "size_bytes": 12338,
+      "sha256": "9a7a471d7c14b77b8b14f85f1f1e4bc5cf9cb84312dba0b6a803198689645f52"
+    },
+    {
+      "path": "tests/test_devices.py",
+      "size_bytes": 19698,
+      "sha256": "365546e344468b4082a9080c99ced95aba8330b21e303e1aeee455c7f60510f0"
+    },
+    {
+      "path": "tests/test_empty_groups_icp_cpp.py",
+      "size_bytes": 15086,
+      "sha256": "2ccced9f0dcfd826285cbd529e145fa4dc5eafc71f8d084cc4e22e01d01cc29a"
+    },
+    {
+      "path": "tests/test_endocrine_labs.py",
+      "size_bytes": 10430,
+      "sha256": "74c1861b556f708bf1b8ce9fa410688dc7e3fe9bc6b2889e6808cf39efdf3b84"
+    },
+    {
+      "path": "tests/test_enteral_supplement_categories_6113.py",
+      "size_bytes": 11475,
+      "sha256": "b9bc413138c6d0b40729d3e7beda224f25fc6489da0c2099a9a611f186cd9944"
+    },
+    {
+      "path": "tests/test_handoff_new_diagnosis_integration.py",
+      "size_bytes": 8626,
+      "sha256": "034221c9aa5895f3545d3210c93b7c8d89e9e9554ec69c77f9c1e85d54dd532c"
+    },
+    {
+      "path": "tests/test_hospital_service_6124.py",
+      "size_bytes": 9243,
+      "sha256": "c4b8e9f5caf52b24d90a30e6eff908ee988840f7ce23c025a16b406f0e3f9b7b"
+    },
+    {
+      "path": "tests/test_lumbar_drain_integration.py",
+      "size_bytes": 11258,
+      "sha256": "549b3fbf6b4659f9c0ad7dc5573d6ebb186faf2243ad6d3e5cf9d404c989407f"
+    },
+    {
+      "path": "tests/test_mechanical_dvt_display.py",
+      "size_bytes": 7129,
+      "sha256": "5e4b178fa4033478a4637b5eb049d63cce4f2021fdd81c36d39d26d55a5186ea"
+    },
+    {
+      "path": "tests/test_medication_integration_680.py",
+      "size_bytes": 14828,
+      "sha256": "0fd5da8e394475e37c909a4343e6508fecfc0ea0977cb5585ca362bcb1426983"
+    },
+    {
+      "path": "tests/test_medications.py",
+      "size_bytes": 14462,
+      "sha256": "104606ecb7a69abb6461a8aa2c3c0e73a2db36d40635d3bfd6882c852c8d9569"
+    },
+    {
+      "path": "tests/test_mrsa_demographics.py",
+      "size_bytes": 4687,
+      "sha256": "84cb91823e80458625be46ddc5211f37e415986d073abe4955aab84ffcadc65f"
+    },
+    {
+      "path": "tests/test_neuro_id_tpn.py",
+      "size_bytes": 16176,
+      "sha256": "5ad7c58d4a09cb4dc37a3aa94b41f452720722070a85538b1d112e1552acbe1d"
+    },
+    {
+      "path": "tests/test_neuro_weight.py",
+      "size_bytes": 20359,
+      "sha256": "8780d2cb3482f97bb1327ab3a48fc83f7b5fec0e09850e6eead08ed5cbf46d9c"
+    },
+    {
+      "path": "tests/test_neurobehavioral_monitoring.py",
+      "size_bytes": 3967,
+      "sha256": "fc383fd32bb865d77ea90e8d791ff155e9ad75023de7d1511c2638237506d478"
+    },
+    {
+      "path": "tests/test_note_cardiorespiratory_integration.py",
+      "size_bytes": 9638,
+      "sha256": "0984522501b0636e5fc64a1f20a262e4927b389acbc801d2e331b5de6e1da7e4"
+    },
+    {
+      "path": "tests/test_note_cardiovascular.py",
+      "size_bytes": 14465,
+      "sha256": "cc58a2af1cc3af26fe082c2f4fa9c2034dfe1fc967517d0516992b4144ac73e9"
+    },
+    {
+      "path": "tests/test_note_fengi.py",
+      "size_bytes": 8978,
+      "sha256": "8bb8cda349b0a58608ef5f9214aad11099304f08b7f5bfaec3911547627f40ff"
+    },
+    {
+      "path": "tests/test_note_fengi_integration.py",
+      "size_bytes": 6126,
+      "sha256": "4b35db34a5ddd768feea999f387c22400a7ba4b364ed7b6c684dc15bd3e65719"
+    },
+    {
+      "path": "tests/test_note_findings.py",
+      "size_bytes": 19854,
+      "sha256": "f7fad25f23cc2f3dc421023b05345bde6c1d93b75e4518f9e5c8d6e7c953a4c9"
+    },
+    {
+      "path": "tests/test_note_generator.py",
+      "size_bytes": 25712,
+      "sha256": "982358b2dd2bd97aa5a4ba27a25de198bad88f3de6187363aa085c9310c6725b"
+    },
+    {
+      "path": "tests/test_note_medication_rules.py",
+      "size_bytes": 20997,
+      "sha256": "c9e248af3276502c2c400cf29bcd83f81a8ce26d81e955ce7f5356a96506bde2"
+    },
+    {
+      "path": "tests/test_note_medications.py",
+      "size_bytes": 9410,
+      "sha256": "fc61fb970ed419d413471ee878ffd3c0904ab45e700f1685f279dd1ce15b6fd4"
+    },
+    {
+      "path": "tests/test_note_neuro.py",
+      "size_bytes": 15182,
+      "sha256": "8c458d49154480171ceb70ac47a8585ab5c14e03047f9b3b6139a0658c87e580"
+    },
+    {
+      "path": "tests/test_note_neuro_integration.py",
+      "size_bytes": 8080,
+      "sha256": "a801ae72b4651d4e6eb298c1494e65ee808613e3966f44d0c7946e82d4b9b4ad"
+    },
+    {
+      "path": "tests/test_note_new_diagnoses.py",
+      "size_bytes": 11383,
+      "sha256": "fcd79d14bcc8139b938ec495f75719cef6cf4ca0ad79212e6226d0ffeea1bf72"
+    },
+    {
+      "path": "tests/test_note_pending_updates.py",
+      "size_bytes": 14445,
+      "sha256": "35c095a229dd0a99cb250d76bab34f42fc8e5c2be3bb6e51ff757d5b7043dc7e"
+    },
+    {
+      "path": "tests/test_note_plan_ordering.py",
+      "size_bytes": 10420,
+      "sha256": "6b4a45ad3a85c75ef1c6de678f5ba8a3d639b2aa19db603b63cf801e4bb75da2"
+    },
+    {
+      "path": "tests/test_note_respiratory.py",
+      "size_bytes": 18523,
+      "sha256": "cc1a54933a4d6ab3847d0c4f4fb9e68df3b519bef5298887027c96f851618995"
+    },
+    {
+      "path": "tests/test_note_settings.py",
+      "size_bytes": 2060,
+      "sha256": "0b7a9dea35c423f6712cce90c8ec90526e37bb2bf5d47c6b737e1ec5d239729c"
+    },
+    {
+      "path": "tests/test_note_utility_access.py",
+      "size_bytes": 8694,
+      "sha256": "e30a56010597db10b251315b20f24a4d88fed1f805380a52bf6e15eb61ab7e4f"
+    },
+    {
+      "path": "tests/test_note_utility_native.py",
+      "size_bytes": 25202,
+      "sha256": "c2cbc6d2a6fdb547487f9459ba7dca126d366f347dbe0fb6f7392cbf848b1776"
+    },
+    {
+      "path": "tests/test_note_word.py",
+      "size_bytes": 19018,
+      "sha256": "1047b7e84e69e9e3e06b61dab01a2c8adcb55042f8c0aaad9d699c46ebb05cf6"
+    },
+    {
+      "path": "tests/test_note_word_cardiorespiratory.py",
+      "size_bytes": 18632,
+      "sha256": "0aaf02213ecbc29bca693881dc3175e32ce8ade83164beef588b97743efd7499"
+    },
+    {
+      "path": "tests/test_note_word_fengi.py",
+      "size_bytes": 12664,
+      "sha256": "71d923a4d940b7668b63c243a6939b405b0eefd965604835a4c9f4d896c38175"
+    },
+    {
+      "path": "tests/test_note_word_neuro.py",
+      "size_bytes": 16206,
+      "sha256": "0f9affb53737bc5675b3f0cf2bcf3ef4395c35481ad2a2cad4e1c2720013c74f"
+    },
+    {
+      "path": "tests/test_pdf_cache.py",
+      "size_bytes": 17257,
+      "sha256": "e0dc93bcaff0fc1687dd6e85221c7ae162695ff7b93fb2224d58c84b25312728"
+    },
+    {
+      "path": "tests/test_pending_updates_integration.py",
+      "size_bytes": 12272,
+      "sha256": "552840f0604ea94ede939109b4ff1a74c1e357d0010a247017f3f61c19b98e26"
+    },
+    {
+      "path": "tests/test_print_feedback.py",
+      "size_bytes": 14089,
+      "sha256": "3da913bcf33ac956cfcf988b4b4654cfd44829b601d8797e3c8a93f8c699f44d"
+    },
+    {
+      "path": "tests/test_sbs_dated_6123.py",
+      "size_bytes": 10046,
+      "sha256": "9b4b2813c1deec443bf9fa744af03c623819c58aba2b8970788ec06efaf9d97e"
+    },
+    {
+      "path": "tests/test_sbs_vent_fallback.py",
+      "size_bytes": 14960,
+      "sha256": "d1fdb3d70117b1abb509412a5e54ae38f011e2457f10ba38cdd01cc2d0c6925c"
+    },
+    {
+      "path": "tests/test_sbs_window_filgrastim.py",
+      "size_bytes": 15018,
+      "sha256": "6ad90e2f42c29d3261dede233bfc81ce5ed867fe18fae5ca0ac39e38d58856b3"
+    },
+    {
+      "path": "tests/test_user_guide_admin.py",
+      "size_bytes": 22595,
+      "sha256": "aec3fc513dfe6dc0f1d60641bce19224eb3841032d1b595ebe1f90fd98dddb69"
+    }
+  ]
+}

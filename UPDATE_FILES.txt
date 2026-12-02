@@ -1,31 +1,24 @@
-PICU Handoff 6.126
-Baseline: installed version 6.120 through 6.125
+PICU Handoff 6.127
+Baseline: installed version 6.120 through 6.126
 
 Copy every file in this cumulative package into the existing app repository.
 Preserve the templates and tests folder structure. Keep current Streamlit
-Secrets. Restart Streamlit and confirm Version 6.126.
+Secrets. Restart Streamlit and confirm Version 6.127.
 
 Re-paste each current patient's full SmartPhrase, including the AH Active IP
-Orders section. The bottom Lab / Imaging Schedule replaces Goals / Follow-up.
-CAPD screening appears only when the active Cornell order is present and has
-no printed frequency.
+Orders section. Active sequential compression device and TED stocking orders
+now display under DVT Prophylaxis in Heme as SCD, TEDS, or SCD/TEDS.
 
-CAPD Audit now reports nursing documentation and physician order compliance
-separately. Existing eligibility exclusions and PM full-census print timing
-remain in effect. A missing active-orders report is unknown, not no order.
-Prior audit rows remain readable with N/A for historical order measures.
+The package includes the earlier Lab / Imaging Schedule and CAPD audit update.
+See V6126_README.md for those features and their audit definitions.
 
-Application files changed for this release:
+Application files changed since 6.126:
 active_orders.py
 app.py
 batching.py
-capd_audit.py
+categories.py
 error_store.py
 exports.py
-import_review.py
-importing.py
-models.py
-parser.py
 
 Included Python application files:
 active_orders.py
@@ -70,8 +63,8 @@ parser.py
 problem_review.py
 sbs.py
 
-See V6126_README.md, VALIDATION_ACTIVE_ORDERS_6126.txt and
-BUILD_MANIFEST_6126.json for this release.
+See V6127_README.md, VALIDATION_MECHANICAL_DVT_6127.txt and
+BUILD_MANIFEST_6127.json for this release.
 
 This is an installable update package. It has not been deployed to the
 running Streamlit app. The package contains no supplied patient examples.
