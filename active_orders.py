@@ -254,6 +254,7 @@ _NAMES = {
     "digoxin level": "Digoxin", "n-terminal probnp": "NT-proBNP",
     "c reactive protein, quantitation": "CRP", "c-reactive protein": "CRP",
     "procalcitonin test": "Procalcitonin", "vitamin d 25 hydroxy": "25-OH Vit D",
+    "heparin low molecular weight": "Xa Level",
     "blood gas, venous": "VBG", "venous blood gas": "VBG",
     "blood gas, arterial": "ABG", "arterial blood gas": "ABG",
     "blood gas, capillary": "CBG", "capillary blood gas": "CBG",
@@ -326,7 +327,7 @@ def _duration_suffix(value: str, frequency: str, category: str) -> str:
 
 
 def active_orders_text(data: dict | None) -> str:
-    """Render exact reported schedules in concise groups with no CAPD frequency."""
+    """Render chest X-rays, labs, then CAPD in one comma-separated schedule."""
     validate_active_orders(data)
     if data is None:
         return ""
@@ -337,15 +338,17 @@ def active_orders_text(data: dict | None) -> str:
         if signature in seen:
             continue
         seen.add(signature)
+        name = _short_name(row["name"])
+        if row["category"] == "imaging" and not re.fullmatch(r"CXR(?: \d+V)?", name):
+            continue
         frequency = _short_frequency(row["frequency"])
-        label = (_short_name(row["name"]) + " " + frequency
+        label = (name + " " + frequency
                  + _duration_suffix(row["duration"], frequency, row["category"]))
         groups[row["category"]].append(label)
-    lines = [label + ": " + ", ".join(groups[category])
-             for category, label in (("lab", "Labs"), ("imaging", "Imaging")) if groups[category]]
+    items = groups["imaging"] + groups["lab"]
     if data["capd_ordered"]:
-        lines.append("CAPD screening")
-    return "\n".join(lines)
+        items.append("CAPD screening")
+    return ", ".join(items)
 
 
 def capd_order_status(sheet: dict) -> bool | None:

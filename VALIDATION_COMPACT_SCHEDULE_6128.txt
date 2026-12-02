@@ -1,0 +1,33 @@
+PICU Handoff 6.128 validation
+Date: 2026-12-01
+
+Change
+The shared schedule formatter emits CXR first, labs second, and CAPD
+screening last, separated by commas without category labels or hard breaks.
+ECG, echo, and other imaging are omitted. HEPARIN LOW MOLECULAR WEIGHT is
+shortened to Xa Level with its original order frequency and duration.
+
+Existing focused suite: 134 passed
+python3 -m pytest -q tests/test_active_orders.py
+    tests/test_active_orders_exports.py tests/test_active_orders_mechanical.py
+
+Existing expected display strings were updated for the requested format.
+No new tests were added. Existing source parsing, frequency, duration,
+archive, preview, PDF, text, CAPD, and mechanical-device checks passed.
+Only existing dependency deprecation warnings appeared.
+
+A synthetic PDF was rendered with Poppler and visually inspected. Its
+schedule fits on one continuous line in the requested order:
+CXR QD x 7 days, CBC QD, BMP Q24, VBG Q12, Mg QD, Xa Level Q24, CAPD screening
+The PDF has one page. Longer content retains natural wrapping. The same
+synthetic case contained ECG, echo, and CT orders. They were absent from
+the rendered PDF and from the checked HTML and text exports.
+
+A read-only review confirmed the app and exports share the same formatter,
+with no separate category labels or forced category breaks.
+
+The four changed application modules and two updated test modules compile
+and contain no trailing whitespace. ZIP CRC and manifest SHA-256 checks
+passed. The package contains no supplied patient text or rendered PDFs.
+
+The app has not been deployed by this update. Install and restart to use it.

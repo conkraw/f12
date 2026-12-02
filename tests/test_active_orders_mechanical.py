@@ -165,7 +165,7 @@ def test_capd_and_lab_schedule_remain_independent_of_mechanical_flags():
               "\t\tNumber of Occurrences: Until Specified\n")
     data = parsed(text)
     before = deepcopy(data)
-    assert active_orders_text(data) == "Labs: CBC QD\nCAPD screening"
+    assert active_orders_text(data) == "CBC QD, CAPD screening"
     assert capd_order_status({"active_orders": data}) is True
     assert mechanical_prophylaxis_text({"active_orders": data}) == "SCD/TEDS"
     assert data == before

@@ -29,12 +29,12 @@ def test_compact_schedule_preserves_frequency_duration_and_caps_without_capd_fre
               + order("BASIC METABOLIC PANEL")
               + order("BLOOD GAS, VENOUS", "q12h", "3 Days")
               + order("Magnesium")
+              + order("HEPARIN LOW MOLECULAR WEIGHT", "q24h")
               + "Nursing\n" + order("Cornell Assessment of Pediatric Delirium", "Until discontinued",
                                      extra="\t\tOrder Comments: bid (4a - 4p), +/- 2 hours.\n"))
     data = parsed(source)
     assert active_orders_text(data) == (
-        "Labs: CBC QD, BMP QD, VBG Q12 x 3 days, Mg QD\n"
-        "Imaging: CXR QD x 7 days\nCAPD screening")
+        "CXR QD x 7 days, CBC QD, BMP QD, VBG Q12 x 3 days, Mg QD, Xa Level Q24, CAPD screening")
     assert data["capd_ordered"] is True
     assert "bid" not in repr(data)
     assert "Until discontinued" not in active_orders_text(data)
@@ -55,7 +55,7 @@ def test_only_selected_information_is_saved_and_non_diagnostic_procedures_are_om
     assert "Cardiac" not in repr(data)
 
 
-def test_microbiology_poc_gases_echo_and_ecg_are_included():
+def test_microbiology_and_poc_gases_are_included_without_echo_or_ecg():
     source = (report("Microbiology", order("MRSA SURVEILLANCE (NP), ON ADMISSION", "q Mon", "30 Days"))
               + "Point of Care Testing\n"
               + order("POC CG8 VENOUS BY ISTAT (HMC, SJR, LMC, HSM, & HPD ONLY)", "Once", "1 Occurrences")
@@ -65,8 +65,7 @@ def test_microbiology_poc_gases_echo_and_ecg_are_included():
               + "ECG\n" + order("ECG 12 lead")
               + "Echocardiography\n" + order("Pediatric Transthoracic Echo (TTE)", "Once", "1 Occurrences"))
     text = active_orders_text(parsed(source))
-    assert "Labs: MRSA screen Mon x 30 days, VBG/CG8 x1, CBG/CG8 x1, ABG/CG8 Q6 x 3 days" in text
-    assert "Imaging: ECG QD, Echo x1" in text
+    assert text == "MRSA screen Mon x 30 days, VBG/CG8 x1, CBG/CG8 x1, ABG/CG8 Q6 x 3 days"
 
 
 def test_am_draw_is_not_changed_to_daily_and_occurrences_are_not_days():
@@ -74,12 +73,12 @@ def test_am_draw_is_not_changed_to_daily_and_occurrences_are_not_days():
                     order("CBC and differential", "AM draw", "1 Occurrences"),
                     order("Digoxin Level", "Daily", "30 Occurrences"))
     assert active_orders_text(parsed(source)) == (
-        "Labs: BMP AM draw x 1 week, CBC AM draw x1, Digoxin QD x 30 draws")
+        "BMP AM draw x 1 week, CBC AM draw x1, Digoxin QD x 30 draws")
 
 
 def test_occurrences_for_imaging_are_not_called_draws():
     source = report("Imaging", order("XR chest 1 view", "Daily", "3 Occurrences"))
-    assert active_orders_text(parsed(source)) == "Imaging: CXR QD x 3 studies"
+    assert active_orders_text(parsed(source)) == "CXR QD x 3 studies"
 
 
 @pytest.mark.parametrize("raw,expected", [
@@ -89,12 +88,12 @@ def test_occurrences_for_imaging_are_not_called_draws():
     ("at dialysis", "at dialysis"),
 ])
 def test_schedule_abbreviations_preserve_prn_and_unknown_frequency(raw, expected):
-    assert active_orders_text(parsed(report("Lab", order("Magnesium", raw)))) == "Labs: Mg " + expected
+    assert active_orders_text(parsed(report("Lab", order("Magnesium", raw)))) == "Mg " + expected
 
 
 def test_unknown_test_names_and_qualifiers_remain_readable():
     source = report("Lab", order("SYNTHETIC_SPECIAL_ASSAY (Research ONLY)", "Once", "1 Occurrences"))
-    assert active_orders_text(parsed(source)) == "Labs: SYNTHETIC_SPECIAL_ASSAY (Research ONLY) x1"
+    assert active_orders_text(parsed(source)) == "SYNTHETIC_SPECIAL_ASSAY (Research ONLY) x1"
 
 
 def test_exact_duplicates_collapse_but_distinct_source_names_and_schedules_survive():
@@ -105,7 +104,7 @@ def test_exact_duplicates_collapse_but_distinct_source_names_and_schedules_survi
               + order("Pediatric Transthoracic Echo (TTE)", "Once", "1 Occurrences") * 2)
     data = parsed(source)
     assert len(data["rows"]) == 4
-    assert active_orders_text(data) == "Labs: CBC STAT, CBC x1, CBC QD\nImaging: Echo x1"
+    assert active_orders_text(data) == "CBC STAT, CBC x1, CBC QD"
 
 
 @pytest.mark.parametrize("header", ["Active Orders", "Active IP Orders", "Active Inpatient Orders:"])

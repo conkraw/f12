@@ -1,22 +1,23 @@
-PICU Handoff 6.127
-Baseline: installed version 6.120 through 6.126
+PICU Handoff 6.128
+Baseline: installed version 6.120 through 6.127
 
 Copy every file in this cumulative package into the existing app repository.
 Preserve the templates and tests folder structure. Keep current Streamlit
-Secrets. Restart Streamlit and confirm Version 6.127.
+Secrets. Restart Streamlit and confirm Version 6.128.
 
-Re-paste each current patient's full SmartPhrase, including the AH Active IP
-Orders section. Active sequential compression device and TED stocking orders
-now display under DVT Prophylaxis in Heme as SCD, TEDS, or SCD/TEDS.
+The Lab / Imaging Schedule now uses one comma-separated line with CXR first,
+labs second, and CAPD screening last. Only chest X-rays are included for
+imaging. HEPARIN LOW MOLECULAR WEIGHT displays as Xa Level. Imaging: and Labs:
+prefixes are removed. Long schedules wrap naturally. Existing saved order
+data uses this format on the next render without re-pasting solely for this
+display change.
 
-The package includes the earlier Lab / Imaging Schedule and CAPD audit update.
-See V6126_README.md for those features and their audit definitions.
+The earlier SCD/TEDS display, Lab / Imaging Schedule, and CAPD audit updates
+are included in this cumulative package.
 
-Application files changed since 6.126:
+Application files changed since 6.127:
 active_orders.py
 app.py
-batching.py
-categories.py
 error_store.py
 exports.py
 
@@ -63,8 +64,8 @@ parser.py
 problem_review.py
 sbs.py
 
-See V6127_README.md, VALIDATION_MECHANICAL_DVT_6127.txt and
-BUILD_MANIFEST_6127.json for this release.
+See V6128_README.md, VALIDATION_COMPACT_SCHEDULE_6128.txt and
+BUILD_MANIFEST_6128.json for this release.
 
 This is an installable update package. It has not been deployed to the
 running Streamlit app. The package contains no supplied patient examples.
