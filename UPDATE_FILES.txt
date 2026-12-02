@@ -1,30 +1,34 @@
-PICU Handoff 6.125
-Baseline: installed version 6.120, 6.121, 6.122, 6.123, or 6.124
+PICU Handoff 6.126
+Baseline: installed version 6.120 through 6.125
 
-Copy every file in this cumulative package to the existing app repository.
-Preserve the templates and tests folder structure. Restart Streamlit and
-confirm Version 6.125.
+Copy every file in this cumulative package into the existing app repository.
+Preserve the templates and tests folder structure. Keep current Streamlit
+Secrets. Restart Streamlit and confirm Version 6.126.
 
-Open Audit in the sidebar and click CAPD Audit for the monthly report.
-A successful full-census Print all PDF download during Eastern PM hours
-records aggregate census, eligibility, and documentation counts. A later PM
-download replaces the same date's row. Compliance is calculated from the
-eligible count. History uses the existing private storage connection and
-survives clearing the patient census.
+Re-paste each current patient's full SmartPhrase, including the AH Active IP
+Orders section. The bottom Lab / Imaging Schedule replaces Goals / Follow-up.
+CAPD screening appears only when the active Cornell order is present and has
+no printed frequency.
 
-The package includes the Hospital Service, dated SBS, and previous note
-updates. The patient archive schema and runtime dependencies are unchanged.
-The audit has its own encrypted monthly files and background save worker.
+CAPD Audit now reports nursing documentation and physician order compliance
+separately. Existing eligibility exclusions and PM full-census print timing
+remain in effect. A missing active-orders report is unknown, not no order.
+Prior audit rows remain readable with N/A for historical order measures.
 
 Application files changed for this release:
+active_orders.py
 app.py
+batching.py
 capd_audit.py
-capd_audit_runtime.py
-capd_audit_store.py
-census_guard.py
 error_store.py
+exports.py
+import_review.py
+importing.py
+models.py
+parser.py
 
 Included Python application files:
+active_orders.py
 admin_access.py
 app.py
 batching.py
@@ -41,6 +45,7 @@ electrolyte_evidence.py
 error_store.py
 exports.py
 fen_gi.py
+import_review.py
 importing.py
 lab_calculations.py
 lab_layout.py
@@ -65,7 +70,8 @@ parser.py
 problem_review.py
 sbs.py
 
-See V6125_README.md, VALIDATION_CAPD_AUDIT_6125.txt, and BUILD_MANIFEST_6125.json.
+See V6126_README.md, VALIDATION_ACTIVE_ORDERS_6126.txt and
+BUILD_MANIFEST_6126.json for this release.
 
-This is an installable update package. Live deployment requires installing
-these files in the running app repository and restarting Streamlit.
+This is an installable update package. It has not been deployed to the
+running Streamlit app. The package contains no supplied patient examples.

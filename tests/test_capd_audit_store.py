@@ -62,6 +62,45 @@ def test_new_record_is_encrypted_in_separate_month_and_roundtrips():
     assert incoming == before
 
 
+def test_order_counts_roundtrip_with_legacy_rows_in_the_same_encrypted_month():
+    vault, http = store_with([])
+    legacy = record("2026-12-01")
+    incoming = dict(record("2026-12-02"), order_evaluable=8, ordered=5)
+    http.responses = checks() + [encrypted_response(vault, monthly([legacy]), "legacy-sha"),
+                                 Response(200, {"content": {"sha": "updated-sha"}})]
+    audit = CapdAuditStore(vault)
+    assert audit.upsert(incoming) == "saved"
+    put = puts(http)[0]
+    assert saved_payload(vault, put) == monthly([legacy, incoming])
+    assert "ordered" not in json.dumps(http.calls)
+    http.responses.extend(checks() + [Response(200, {"type": "file", "encoding": "base64",
+        "sha": "updated-sha", "content": put[2]["json"]["content"]})])
+    assert audit.load_month("2026-12") == [incoming, legacy]
+
+
+def test_newer_print_can_replace_legacy_day_with_documentation_and_order_counts():
+    vault, http = store_with([])
+    http.responses = checks() + [encrypted_response(vault),
+                                 Response(200, {"content": {"sha": "new-sha"}})]
+    incoming = dict(record(hour=22, documented=6), order_evaluable=8, ordered=7)
+    assert CapdAuditStore(vault).upsert(incoming) == "saved"
+    assert saved_payload(vault, puts(http)[0]) == monthly([incoming])
+
+
+@pytest.mark.parametrize("change", [
+    {"order_evaluable": 8}, {"ordered": 4},
+    {"order_evaluable": 9, "ordered": 4},
+    {"order_evaluable": 4, "ordered": 5},
+    {"order_evaluable": 8, "ordered": True},
+])
+def test_invalid_saved_order_counts_are_not_overwritten(change):
+    vault, http = store_with([])
+    http.responses = checks() + [encrypted_response(vault, monthly([dict(record(), **change)]))]
+    with pytest.raises(StorageError, match="could not be decrypted or validated"):
+        CapdAuditStore(vault).upsert(dict(record(hour=22), order_evaluable=8, ordered=4))
+    assert not puts(http)
+
+
 def test_missing_directory_and_month_are_empty_without_writes():
     vault, http = store_with(checks() + [Response(404)] + checks() + [Response(404)])
     audit = CapdAuditStore(vault)

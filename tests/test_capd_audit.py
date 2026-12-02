@@ -7,8 +7,9 @@ from io import StringIO
 import pytest
 
 from capd import parse_capd
-from capd_audit import (RECORD_KEYS, REPORT_COLUMNS, audit_csv, audit_report_rows,
-                        audit_snapshot, compliance_percentage, validate_audit_record)
+from capd_audit import (LEGACY_RECORD_KEYS, RECORD_KEYS, REPORT_COLUMNS, audit_csv, audit_report_rows,
+                        audit_snapshot, compliance_percentage, order_compliance_percentage,
+                        validate_audit_record)
 from import_review import diagnostic
 from lab_windows import EASTERN, display_clock
 from models import new_sheet
@@ -18,13 +19,15 @@ from sbs import sbs_display_rows
 PM = datetime(2026, 12, 1, 16, 0, tzinfo=EASTERN)
 
 
-def sheet(index=0, *, service=None, capd=None, sbs=None, when=None, kind="score"):
+def sheet(index=0, *, service=None, capd=None, sbs=None, when=None, kind="score", ordered=None):
     result = new_sheet("R" + str(index))
     result["fields"]["Diagnoses"] = "SYNTHETIC_TRAINING_DIAGNOSIS"
     if service is not None:
         result["hospital_service"] = service
     if capd is not None:
         result["neuro_vitals"]["y"] = parse_capd("CAPD: " + str(capd)).rows
+    if ordered is not None:
+        result["active_orders"] = {"schema": 1, "rows": [], "capd_ordered": ordered}
     if sbs is not None:
         recorded_at = (when or PM - timedelta(hours=1)).strftime("%m/%d/%Y %H:%M")
         result["sbs_observations"] = {
@@ -35,12 +38,13 @@ def sheet(index=0, *, service=None, capd=None, sbs=None, when=None, kind="score"
     return result
 
 
-def record(*, day=1, census=10, eligible=6, documented=3):
+def record(*, day=1, census=10, eligible=6, documented=3, order_evaluable=0, ordered=0):
     instant = PM.replace(day=day)
     return {
         "date": instant.date().isoformat(),
         "printed_at": instant.astimezone(timezone.utc).isoformat(timespec="microseconds"),
         "census": census, "eligible": eligible, "documented": documented,
+        "order_evaluable": order_evaluable, "ordered": ordered,
     }
 
 
@@ -246,7 +250,7 @@ def test_zero_eligible_has_no_percentage_and_report_is_newest_first():
     assert compliance_percentage(records[1]) is None
     rows = audit_report_rows(records)
     assert [row["Date"] for row in rows] == ["12/02/2026", "12/01/2026"]
-    assert [row["Compliance"] for row in rows] == ["N/A", "50.0%"]
+    assert [row["Nursing documentation compliance"] for row in rows] == ["N/A", "50.0%"]
     assert [tuple(row) for row in rows] == [REPORT_COLUMNS, REPORT_COLUMNS]
     assert rows[1]["Patient census"] == 10
     assert rows[1]["Eligible for CAPD"] == 6
@@ -261,7 +265,108 @@ def test_csv_matches_report_and_empty_export_keeps_headers():
     rows = list(csv.DictReader(StringIO(payload.decode("utf-8"))))
     assert rows == [{key: str(value) for key, value in row.items()}
                     for row in audit_report_rows(records)]
-    assert rows[0]["Compliance"] == "66.7%"
+    assert rows[0]["Nursing documentation compliance"] == "66.7%"
     empty = list(csv.reader(StringIO(audit_csv([]).decode("utf-8"))))
     assert empty == [list(REPORT_COLUMNS)]
     assert audit_report_rows([]) == []
+
+
+def test_documentation_and_orders_count_independently_with_the_same_eligible_denominator():
+    source = [
+        sheet(0, capd=0, ordered=False),
+        sheet(1, ordered=True),
+        sheet(2, capd=10, ordered=True),
+        sheet(3, ordered=False),
+    ]
+    before = deepcopy(source)
+    result = audit_snapshot(source, PM)
+    assert result == record(census=4, eligible=4, documented=2, order_evaluable=4, ordered=2)
+    assert compliance_percentage(result) == order_compliance_percentage(result) == 50.0
+    assert source == before
+    row = audit_report_rows([result])[0]
+    assert row["CAPD documented"] == row["CAPD orders"] == 2
+    assert row["Orders assessed"] == 4
+    assert row["Nursing documentation compliance"] == row["Physician order compliance"] == "50.0%"
+
+
+def test_missing_order_source_does_not_count_as_an_absent_order_or_shrink_the_denominator():
+    source = [sheet(0, capd=0, ordered=True), sheet(1, capd=9), sheet(2, ordered=False)]
+    result = audit_snapshot(source, PM)
+    assert result["eligible"] == 3
+    assert result["documented"] == 2
+    assert result["order_evaluable"] == 2 and result["ordered"] == 1
+    assert compliance_percentage(result) == pytest.approx(200 / 3)
+    assert order_compliance_percentage(result) is None
+    row = audit_report_rows([result])[0]
+    assert row["Orders assessed"] == 2 and row["CAPD orders"] == 1
+    assert row["Physician order compliance"] == "N/A"
+
+
+def test_failed_new_order_import_cannot_count_a_retained_capd_order():
+    patient = failed(sheet(capd=0, ordered=True), "ah")
+    result = audit_snapshot([patient], PM)
+    assert result["documented"] == 1
+    assert result["order_evaluable"] == result["ordered"] == 0
+    assert order_compliance_percentage(result) is None
+
+
+def test_capd_notes_and_scores_do_not_establish_a_physician_order():
+    patient = sheet(capd=8, ordered=False)
+    patient["fields"]["Neurologic"] = "Cornell Assessment of Pediatric Delirium: 8"
+    result = audit_snapshot([patient], PM)
+    assert result["documented"] == result["order_evaluable"] == 1
+    assert result["ordered"] == 0
+    assert order_compliance_percentage(result) == 0.0
+
+
+def test_eligibility_exclusions_apply_to_both_order_counts():
+    source = [
+        sheet(0, service="Peds Cardiothoracic Surgery", capd=0, ordered=True),
+        sheet(1, sbs=-2, capd=0, ordered=True),
+        sheet(2, sbs=-3, capd=0, ordered=True),
+        sheet(3, service="Ped Critical Care", capd=0, ordered=False),
+    ]
+    result = audit_snapshot(source, PM)
+    assert result["census"] == 4
+    assert result["eligible"] == result["documented"] == result["order_evaluable"] == 1
+    assert result["ordered"] == 0 and order_compliance_percentage(result) == 0.0
+
+
+def test_no_eligible_patients_has_no_order_percentage_even_when_coverage_is_zero():
+    result = audit_snapshot([sheet(sbs=-2, ordered=True)], PM)
+    assert result["eligible"] == result["order_evaluable"] == result["ordered"] == 0
+    assert order_compliance_percentage(result) is None
+
+
+def test_legacy_records_remain_valid_without_inventing_historical_order_data():
+    legacy = {key: value for key, value in record().items() if key in LEGACY_RECORD_KEYS}
+    before = deepcopy(legacy)
+    validate_audit_record(legacy)
+    assert compliance_percentage(legacy) == 50.0
+    assert order_compliance_percentage(legacy) is None
+    row = audit_report_rows([legacy])[0]
+    assert row["Orders assessed"] == row["CAPD orders"] == row["Physician order compliance"] == "N/A"
+    assert row["Nursing documentation compliance"] == "50.0%"
+    assert legacy == before
+
+
+@pytest.mark.parametrize("change", [
+    {"order_evaluable": True}, {"order_evaluable": -1}, {"order_evaluable": 7},
+    {"order_evaluable": 6.0}, {"ordered": True}, {"ordered": -1},
+    {"ordered": 2}, {"ordered": "0"},
+])
+def test_invalid_order_counts_fail_validation(change):
+    with pytest.raises(ValueError):
+        validate_audit_record(dict(record(), **change))
+
+
+def test_report_and_csv_preserve_mixed_historical_and_current_order_coverage():
+    old = {key: value for key, value in record(day=1).items() if key in LEGACY_RECORD_KEYS}
+    current = record(day=2, eligible=6, order_evaluable=6, ordered=4)
+    partial = record(day=3, eligible=6, order_evaluable=4, ordered=3)
+    rows = audit_report_rows([old, current, partial])
+    assert [row["Physician order compliance"] for row in rows] == ["N/A", "66.7%", "N/A"]
+    assert [row["Orders assessed"] for row in rows] == [4, 6, "N/A"]
+    assert [row["CAPD orders"] for row in rows] == [3, 4, "N/A"]
+    exported = list(csv.DictReader(StringIO(audit_csv([old, current, partial]).decode())))
+    assert exported == [{key: str(value) for key, value in row.items()} for row in rows]

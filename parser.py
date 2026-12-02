@@ -11,6 +11,7 @@ SECTION_NAMES = {
     "d": "Non-invasive Ventilation", "e": "VITALS", "f": "CULTURES",
     "g": "LABS", "h": "INTAKE/OUTPUT", "i": "NUTRITION", "j": "Wound Review",
     "k": "Target Arousal Level", "l": "WAT Score", "m": "ICP Trends", "n": "Date of Admission", "o": "Respiratory Viral Panel", "p": "Blood Gas", "q": "Complete Blood Count", "r": "Orders Placed This Encounter", "s": "Intake / Output totals", "t": "Feeds", "u": "Devices", "v": "Intracranial Pressure Monitor", "w": "Pacemaker", "x": "Diet", "y": "CAPD", "z": "ECG", "ab": "Dietary Orders", "ac": "Stool / bowel movement", "ad": "ECLS settings", "ae": "Code Status", "af": "PRN administrations", "ag": "Airway Clearance Device",
+    "ah": "Active IP Orders",
 }
 MAX_PASTE = 150_000
 DIVIDER = re.compile(r"^([a-z])\1{7,}$", re.I)
@@ -20,11 +21,14 @@ ECLS_DIVIDER = re.compile(r"^(?:ad){4,}a?$", re.I)
 CODE_STATUS_DIVIDER = re.compile(r"^(?:ae){4,}a?$", re.I)
 PRN_DIVIDER = re.compile(r"^(?:af){4,}a?$", re.I)
 AIRWAY_CLEARANCE_DIVIDER = re.compile(r"^(?:ag){4,}a?$", re.I)
+ACTIVE_ORDERS_DIVIDER = re.compile(r"^(?:ah){4,}a?$", re.I)
 NUMBER_OR_BULLET = re.compile(r"^\s*(?:\d+[.)]\s+|[•\-]\s+)")
 
 
 def _heading(line: str) -> str | None:
     text = line.replace("：", ":").strip().rstrip(":").strip().casefold()
+    if re.fullmatch(r"active\s+(?:ip\s+)?orders", text):
+        return "ah"
     if re.fullmatch(r"dietary\s+orders(?:\s*\(\s*from\s+admission\s*,?\s*onward\s*\))?", text):
         return "ab"
     if re.fullmatch(r"diet\s+orders", text):
@@ -67,7 +71,7 @@ class ParseResult:
 
 
 def parse_smartphrase(text: str) -> ParseResult:
-    """Accept a..z and alternating ab through ag dividers.
+    """Accept a..z and alternating ab through ah dividers.
 
     Ambiguous/missing/duplicate boundaries fail closed for that section.
     Issues in a later section do not invalidate a complete, unambiguous a block.
@@ -94,8 +98,9 @@ def parse_smartphrase(text: str) -> ParseResult:
         code_status_marker = CODE_STATUS_DIVIDER.fullmatch(line)
         prn_marker = PRN_DIVIDER.fullmatch(line)
         airway_clearance_marker = AIRWAY_CLEARANCE_DIVIDER.fullmatch(line)
-        if marker or dietary_marker or stool_marker or ecls_marker or code_status_marker or prn_marker or airway_clearance_marker:
-            key = "ag" if airway_clearance_marker else "af" if prn_marker else "ae" if code_status_marker else "ad" if ecls_marker else "ac" if stool_marker else "ab" if dietary_marker else marker.group(1).lower()
+        active_orders_marker = ACTIVE_ORDERS_DIVIDER.fullmatch(line)
+        if marker or dietary_marker or stool_marker or ecls_marker or code_status_marker or prn_marker or airway_clearance_marker or active_orders_marker:
+            key = "ah" if active_orders_marker else "ag" if airway_clearance_marker else "af" if prn_marker else "ae" if code_status_marker else "ad" if ecls_marker else "ac" if stool_marker else "ab" if dietary_marker else marker.group(1).lower()
             if active == key:
                 seen[key] = seen.get(key, 0) + 1
                 if seen[key] > 1:
@@ -117,6 +122,19 @@ def parse_smartphrase(text: str) -> ParseResult:
                     result.invalid.add(active)
                     result.issues.append(f"{SECTION_NAMES[active]} is missing its closing divider before line {n}.")
                 active, buffer = key, []
+            continue
+        # A mistyped AH boundary must not leave the previous order snapshot active.
+        near_active_orders_marker = (
+            len(line) >= 8 and line.isalpha()
+            and re.search(r"(?:ah){3,}", line, re.I)
+            and sum(char.casefold() == ("a" if index % 2 == 0 else "h")
+                    for index, char in enumerate(line)) / len(line) >= 0.75
+        )
+        if near_active_orders_marker:
+            result.invalid.add("ah")
+            if active:
+                result.invalid.add(active)
+            result.issues.append(f"Malformed divider on line {n}. Use an uninterrupted alternating ah line for Active IP Orders.")
             continue
         # Mistyped AG boundaries must not leak device rows into other sections.
         near_airway_clearance_marker = (
@@ -217,6 +235,13 @@ def parse_smartphrase(text: str) -> ParseResult:
         result.issues.append("Text outside the paired dividers was not imported.")
     for key, body in list(result.blocks.items()):
         nonempty = [ln.strip() for ln in body.splitlines() if ln.strip()]
+        if key == "ah":
+            # This report contains legitimate headings such as Diet, Code Status,
+            # ECG and CAPD order names. Its order parser validates the hierarchy.
+            if not nonempty or _heading(nonempty[0]) != "ah":
+                result.invalid.add(key)
+                result.issues.append("The Active IP Orders divider pair must begin with Active Orders or Active IP Orders.")
+            continue
         p_start = key in ("p", "q") and (not nonempty or
             re.match(r"^(?:results? from (?:the )?last |blood gases?:?$|latest blood gas:?$|complete blood count:?$|cbc:?$|lab\s+units\b|no results?\b|no lab exists for component:|none$)", nonempty[0], re.I))
         r_start = key == "r" and (not nonempty or _heading(nonempty[0]) == "r" or re.match(r"^no orders?\b", nonempty[0], re.I))

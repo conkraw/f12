@@ -10,6 +10,7 @@ import csv
 from datetime import date, datetime, timedelta, timezone
 from io import StringIO
 
+from active_orders import capd_order_status
 from capd import has_current_capd
 from demographics import hospital_service_text
 from lab_windows import EASTERN, clock, display_clock
@@ -17,9 +18,12 @@ from models import validate_sheet
 from sbs import sbs_display_rows
 
 
-RECORD_KEYS = frozenset({"date", "printed_at", "census", "eligible", "documented"})
+LEGACY_RECORD_KEYS = frozenset({"date", "printed_at", "census", "eligible", "documented"})
+RECORD_KEYS = LEGACY_RECORD_KEYS | {"order_evaluable", "ordered"}
 REPORT_COLUMNS = (
-    "Date", "Patient census", "Eligible for CAPD", "CAPD documented", "Compliance",
+    "Date", "Patient census", "Eligible for CAPD", "CAPD documented",
+    "Nursing documentation compliance", "Orders assessed", "CAPD orders",
+    "Physician order compliance",
 )
 EXCLUDED_SERVICES = frozenset({
     "ped cardiothoracic surgery", "peds cardiothoracic surgery",
@@ -43,10 +47,11 @@ def _excluded_sbs(sheet: dict, printed_at: datetime) -> bool:
 
 
 def audit_snapshot(sheets: list[dict], printed_at: datetime | None = None) -> dict | None:
-    """Count eligible handoffs and their displayed CAPD totals during Eastern PM.
+    """Count CAPD documentation and active orders independently during Eastern PM.
 
     Eligibility follows the printed hospital service and SBS value, including
     a value explicitly labelled SBS target. Zero is a documented CAPD score.
+    An absent or failed active-orders snapshot cannot establish a missing order.
     """
     if not isinstance(sheets, list) or len(sheets) > 100:
         raise ValueError("The CAPD audit requires a list of at most 100 handoffs.")
@@ -61,27 +66,33 @@ def audit_snapshot(sheets: list[dict], printed_at: datetime | None = None) -> di
         rooms.add(sheet["room"])
     if instant.hour < 12:
         return None
-    eligible = documented = 0
+    eligible = documented = order_evaluable = ordered = 0
     with display_clock(instant):
         for sheet in sheets:
             if _excluded_service(sheet) or _excluded_sbs(sheet, instant):
                 continue
             eligible += 1
             documented += int(has_current_capd(sheet))
+            order_status = capd_order_status(sheet)
+            if order_status is not None:
+                order_evaluable += 1
+                ordered += int(order_status)
     record = {
         "date": instant.date().isoformat(),
         "printed_at": instant.astimezone(timezone.utc).isoformat(timespec="microseconds"),
         "census": len(sheets),
         "eligible": eligible,
         "documented": documented,
+        "order_evaluable": order_evaluable,
+        "ordered": ordered,
     }
     validate_audit_record(record)
     return record
 
 
 def validate_audit_record(record: dict) -> None:
-    """Validate the exact anonymous daily-record schema without modifying it."""
-    if not isinstance(record, dict) or set(record) != RECORD_KEYS:
+    """Accept exact old or current anonymous records without filling missing data."""
+    if not isinstance(record, dict) or set(record) not in (LEGACY_RECORD_KEYS, RECORD_KEYS):
         raise ValueError("The CAPD audit record has an invalid structure.")
     if not isinstance(record["date"], str) or not isinstance(record["printed_at"], str):
         raise ValueError("The CAPD audit date and print time are invalid.")
@@ -106,11 +117,29 @@ def validate_audit_record(record: dict) -> None:
     if not (1 <= record["census"] <= 100
             and 0 <= record["documented"] <= record["eligible"] <= record["census"]):
         raise ValueError("The CAPD audit counts are inconsistent.")
+    if "order_evaluable" in record:
+        if any(type(record[key]) is not int for key in ("order_evaluable", "ordered")):
+            raise ValueError("The CAPD audit order counts must be whole numbers.")
+        if not 0 <= record["ordered"] <= record["order_evaluable"] <= record["eligible"]:
+            raise ValueError("The CAPD audit order counts are inconsistent.")
 
 
 def compliance_percentage(record: dict) -> float | None:
     validate_audit_record(record)
     return 100.0 * record["documented"] / record["eligible"] if record["eligible"] else None
+
+
+def order_compliance_percentage(record: dict) -> float | None:
+    """Use all eligible patients only when all have an assessable order snapshot.
+
+    Historical records have no order data. Incomplete source coverage is also
+    unknown, rather than treating unobserved orders as absent or changing the
+    denominator to a smaller set of patients.
+    """
+    validate_audit_record(record)
+    if not record["eligible"] or record.get("order_evaluable") != record["eligible"]:
+        return None
+    return 100.0 * record["ordered"] / record["eligible"]
 
 
 def audit_report_rows(records: list[dict]) -> list[dict]:
@@ -122,12 +151,16 @@ def audit_report_rows(records: list[dict]) -> list[dict]:
     rows = []
     for record in sorted(records, key=lambda item: item["date"], reverse=True):
         percentage = compliance_percentage(record)
+        order_percentage = order_compliance_percentage(record)
         rows.append({
             "Date": date.fromisoformat(record["date"]).strftime("%m/%d/%Y"),
             "Patient census": record["census"],
             "Eligible for CAPD": record["eligible"],
             "CAPD documented": record["documented"],
-            "Compliance": "N/A" if percentage is None else f"{percentage:.1f}%",
+            "Nursing documentation compliance": "N/A" if percentage is None else f"{percentage:.1f}%",
+            "Orders assessed": record.get("order_evaluable", "N/A"),
+            "CAPD orders": record.get("ordered", "N/A"),
+            "Physician order compliance": "N/A" if order_percentage is None else f"{order_percentage:.1f}%",
         })
     return rows
 

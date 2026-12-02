@@ -1,0 +1,58 @@
+PICU Handoff 6.126 validation
+Date: December 1, 2026, Eastern
+
+Source baseline
+The complete conkraw/f12 main source at commit
+39aec60db1984d40bb5e83f9c00f48a8c1b7ce36 matched every corresponding file in
+the previously delivered v6.125 cumulative update byte for byte.
+
+Focused automated checks
+51 passed: active-order parsing and formatting.
+28 passed: AH SmartPhrase boundaries, imports, replacement and diagnostics.
+47 passed: new schedule export integration, batch exports and archive security.
+222 passed: CAPD counts, legacy/new records, encrypted storage, background
+           persistence, audit UI and the PM full-census print trigger.
+261 passed: adaptive print layout, PDF caching, print feedback, devices and
+           medication export regression checks.
+Total: 609 focused tests passed across these disjoint test groups.
+
+Source examples
+All 13 supplied text examples imported their AH Active Orders section without
+an AH warning. Nine contained the active CAPD order and four did not, matching
+the independent source review. CAPD documentation elsewhere did not create a
+false order. All 13 generated PDFs retained the complete selected schedule.
+All 13 fitted one page using default test settings.
+
+Layout checks
+The synthetic schedule preview and a dense supplied example were rendered
+with Poppler and visually inspected. Schedule headings, wrapped content and
+footer placement were legible without clipping or overlap. Synthetic dense
+and overflow tests verify that orders and CAPD screening remain present on
+continuation pages. A separate 200-order case retained all identifiers across
+three PDF pages. Patient source text and rendered patient PDFs are not included
+in this update package.
+
+Performance and compatibility
+The AH parser's median time across the 13 supplied reports was 0.730 ms, with
+a maximum of 3.424 ms in this local run. This is a parser-only measurement,
+not end-to-end Streamlit or PDF timing.
+A synthetic 31-day audit month used 4,568 JSON bytes and 6,180 encrypted bytes.
+Legacy five-field audit rows and new seven-field rows load together.
+Existing handoff archives remain readable. New active-order snapshots survive
+encryption and reload. Failed or missing AH data does not retain stale orders.
+All changed Python files compile and pass whitespace checks.
+
+Existing unrelated test expectations
+A wider import regression run reproduced six failures from
+tests/test_prn_integration.py in both the changed app and untouched baseline.
+Five parametrized test_after_7am_print_keeps_yesterday_7am_through_entire_659_minute
+cases and test_pdf_cache_keeps_overnight_count_after_7am_and_changes_at_next_midnight
+expect an older PRN window ending before today's 07:00. The existing app uses
+yesterday at 07:00 through the print time inclusively. Those older test
+expectations and the PRN behavior were left unchanged.
+
+Scope
+Checks used local rendering, synthetic widget stubs and simulated storage.
+No live storage writes, live deployment, browser download confirmation or
+physical printer verification were performed. Order presence cannot establish
+the ordering clinician or twice-daily CAPD assessment completion.

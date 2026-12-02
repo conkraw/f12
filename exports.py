@@ -11,7 +11,7 @@ from datetime import datetime
 import time
 import re
 from import_review import review_summary
-from models import SYSTEMS, fields_with_medications, validate_sheet, automatic_vitals, section_label, respiratory_text
+from models import SYSTEMS, SCHEDULE_TITLE, fields_with_medications, validate_sheet, automatic_vitals, section_label, respiratory_text
 from infusions import (neuro_body, cardiovascular_body, hematology_body, is_infusion, infusion_entry,
                        system_body_blocks, render_body_blocks, INFUSION_SECTIONS)
 from lab_windows import cardiac_labs_summary, theophylline_summary, laboratory_data, stable_window_clock, clock as window_clock
@@ -39,7 +39,7 @@ COLUMNS = (("PATIENT", None), ("NEURO", "Neurologic"), ("RESP", "Respiratory"),
            ("CARDIAC", "Cardiovascular"), ("FEN / GI", "FEN / GI"),
            ("HEME", "Hematology"), ("ID", "Infectious Disease"))
 WIDTHS = (0.13, 0.16, 0.19, 0.14, 0.16, 0.11, 0.11)
-BOTTOM = ("Other Medications", "Lab Results / Trends", "Goals / Follow-up")
+BOTTOM = ("Other Medications", "Lab Results / Trends", SCHEDULE_TITLE)
 ACCESS_FIELDS = ("Airway", "Last Intubation", "Access", "Drains / Tubes")
 
 
@@ -71,7 +71,7 @@ def handoff_text(sheet: dict, printed_at: datetime | None = None, *, save_status
     if problem_text(sheet):
         parts.extend(["", PROBLEM_TITLE + ": " + problem_text(sheet)])
     for section in SYSTEMS:
-        if section == "Labs":
+        if section in ("Labs", "Goals / Follow-up"):
             continue
         content = fields[section].strip()
         if content:
@@ -80,6 +80,8 @@ def handoff_text(sheet: dict, printed_at: datetime | None = None, *, save_status
         parts.extend(["", "DEVICES", devices_text(sheet)])
     if airway_summary(sheet):
         parts.extend(["", AIRWAY_TITLE + ": " + airway_summary(sheet)])
+    if fields[SCHEDULE_TITLE].strip():
+        parts.extend(["", SCHEDULE_TITLE.upper(), fields[SCHEDULE_TITLE]])
     return "\n".join(parts) + "\n"
 
 
@@ -184,6 +186,8 @@ def handoff_html(sheet: dict, printed_at: datetime | None = None, *, save_status
         bands.append('<div class="band problem-review"><strong>' + escape(PROBLEM_TITLE) +
                      ':</strong> <span class="content">' + problems + '</span></div>')
     for key in BOTTOM:
+        if key == SCHEDULE_TITLE and not fields[key].strip():
+            continue
         lab_block = laboratory_html(laboratory_data(sheet), blood_gas=sheet['blood_gas'], cbc=sheet['cbc']) if key == 'Lab Results / Trends' else ''
         if key == 'Lab Results / Trends' and not lab_block and not fields[key].strip():
             continue
@@ -256,9 +260,8 @@ def handoff_pdf(sheet: dict, printed_at: datetime | None = None, *, target_pages
 
 # Print layout is independent of persisted handoff content or encryption schema.
 # Core clinical text may shrink only within this explicit, bounded range.
-# Secondary footer text has its own bounded size. Goals may be omitted from a
-# one-page print when needed, without changing the stored handoff. All other
-# content continues onto additional pages when the bounded layout cannot fit.
+# Secondary footer text has its own bounded size. The active order schedule
+# remains present at every print size and continues onto another page when needed.
 PRINT_FONT_SIZES = (8.0, 7.5, 7.2, 7.0, 6.8, 6.5)
 SECONDARY_FONT_SIZE = 6.0
 PRINT_MARGIN = 18.0
@@ -360,7 +363,8 @@ def _make_pdf_plan(sheet: dict, page_width: float, font_size: float, *, tight: b
                         text, secondary=compact_secondary and name == 'Other Medications',
                         inline=compact_secondary and name == 'Other Medications'))
              for name, text in band_items]
-    bands = [(name, items) for name, items in bands if name != 'Lab Results / Trends' or items]
+    bands = [(name, items) for name, items in bands
+             if name not in ('Lab Results / Trends', SCHEDULE_TITLE) or items]
     if compact_secondary:
         bands = [(name, items) for name, items in bands if name != 'Other Medications' or items]
     problems = problem_text(sheet, rich=True, esc=_clinical_markup)
@@ -511,34 +515,21 @@ def _select_pdf_plan(sheet: dict, width: float, height: float, target_pages: int
     plans = [original]
     if target_pages == 1:
         # Save room in the secondary footer before reducing the system text.
-        # For each bounded body size, retain Goals if possible. Only remove its
-        # print band when the otherwise identical layouts still need more room.
+        # Keep every clinical band, including the lab/imaging schedule, when
+        # tightening the layout. Overflow is printed on continuation pages.
         for size in PRINT_FONT_SIZES:
             compact = _make_pdf_plan(sheet, width, size, tight=True, compact_secondary=True)
-            variants = [compact]
             plans.append(compact)
             if _fits_one(compact, height):
                 compact.update(pages=1, target_pages=target_pages)
                 return compact, True
             balanced = _balanced_plan(deepcopy(compact))
             if balanced['balanced']:
-                variants.append(balanced)
                 plans.append(balanced)
                 if _fits_one(balanced, height):
                     balanced.update(pages=1, target_pages=target_pages)
                     return balanced, True
-            for variant in variants:
-                plan = deepcopy(variant)
-                plan['bands'] = [(label, queue) for label, queue in plan['bands']
-                                 if label != 'Goals / Follow-up']
-                plan['goals_omitted'] = True
-                plans.append(plan)
-                if _fits_one(plan, height):
-                    plan.update(pages=1, target_pages=target_pages)
-                    return plan, True
-        # Even without optional Goals, unusually long clinical content may
-        # require continuation pages. Measure it rather than cutting it off.
-        continuation_plans = [plan for plan in plans if plan['goals_omitted']]
+        continuation_plans = plans[1:]
         for plan in continuation_plans:
             pages = _measure_pdf_plan(sheet, plan, width, height)
             plan.update(pages=pages, target_pages=target_pages)
@@ -808,7 +799,7 @@ def pdf_content_signature(sheet: dict, printed_at: datetime | None = None, *,
     validate_sheet(sheet)
     fields = display_fields(sheet, include_lab_text=False)
     payload = {
-        'renderer': '6.108-hc-percentile-ibw-v1', 'target_pages': target_pages,
+        'renderer': '6.126-active-orders-schedule-v1', 'target_pages': target_pages,
         'sheet': {key: value for key, value in sheet.items()
                   if key not in ('created_at', 'updated_at')},
         'fields': fields,

@@ -59,6 +59,26 @@ def test_submit_returns_before_storage_finishes_and_only_copies_aggregate_data(m
     assert recorder.status()["last_saved_date"] == "2026-12-01"
 
 
+def test_background_retry_preserves_order_counts_without_patient_source_data(make_recorder):
+    attempts = []
+    def save(value):
+        attempts.append(deepcopy(value))
+        if len(attempts) == 1:
+            value["ordered"] = 0
+            raise RuntimeError("SYNTHETIC_FAILURE")
+        return "saved"
+    recorder = make_recorder(save)
+    source = dict(record(), order_evaluable=10, ordered=7)
+    assert recorder.submit(source)
+    idle(recorder)
+    assert recorder.status()["failed"] == 1
+    assert recorder.retry_failed() == 1
+    idle(recorder)
+    assert attempts == [source, source]
+    assert recorder.status()["failed"] == 0
+    assert "ordered" not in recorder.status()
+
+
 def test_one_worker_serializes_multiple_save_requests(make_recorder):
     entered, release = Event(), Event()
     calls = []

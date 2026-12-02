@@ -1,17 +1,21 @@
-# PICU Handoff 6.125
+# PICU Handoff 6.126
 
-Open Audit, then CAPD Audit, to view the dated compliance report. The final
-full-census PM PDF download records the day's census and CAPD documentation
-counts. A later PM download updates that date's row. Audit saving runs in the
-background and the report can be downloaded as CSV.
-Read [V6125_README.md](V6125_README.md) for the counting rules and installation.
-The cumulative package includes the Hospital Service, dated SBS, and prior
-note improvements. Use UPDATE_FILES.txt, VALIDATION_CAPD_AUDIT_6125.txt,
-and BUILD_MANIFEST_6125.json for this release.
+The bottom Lab / Imaging Schedule now reads current diagnostic orders from the
+AH Active IP Orders section and replaces Goals / Follow-up. CAPD screening is
+shown when its active nursing order is present, without a frequency.
+
+Open Audit, then CAPD Audit, to view separate nursing documentation and
+physician order compliance. The final full-census PM PDF download still records
+one daily row, updated by the latest qualifying download.
+
+Read [V6126_README.md](V6126_README.md) for the schedule rules, audit definitions
+and installation. The cumulative package includes the Hospital Service, dated
+SBS, and prior note improvements. Use UPDATE_FILES.txt,
+VALIDATION_ACTIVE_ORDERS_6126.txt and BUILD_MANIFEST_6126.json for this release.
 
 ## Historical release notes, 6.109 and earlier
 
-The instructions below describe earlier releases. Use V6125_README.md when
+The instructions below describe earlier releases. Use V6126_README.md when
 installing the current update.
 
 ## HC percentile beside the measurement in Labs / Vitals

@@ -160,7 +160,7 @@ def test_prepared_download_still_checks_shared_edits_at_actual_click(app, monkey
         callback()
 
 
-@pytest.mark.parametrize("change", ["selection", "order", "target", "generation", "source", "saved_time", "storage"])
+@pytest.mark.parametrize("change", ["selection", "order", "target", "generation", "source", "active_orders", "saved_time", "storage"])
 def test_readiness_signature_covers_packet_changes(change):
     a, b = new_sheet("P4102"), new_sheet("P4104")
     sheets, target, generation, shared = [a, b], 1, "generation", False
@@ -175,6 +175,10 @@ def test_readiness_signature_covers_packet_changes(change):
         generation = "new-generation"
     elif change == "source":
         a["fields"]["Neurologic"] = "NEW SYNTHETIC NOTE"
+    elif change == "active_orders":
+        a["active_orders"] = {"schema": 1, "rows": [
+            {"category": "lab", "name": "CBC and differential", "frequency": "Daily", "duration": "Until Specified"},
+        ], "capd_ordered": True}
     elif change == "saved_time":
         a["updated_at"] = "2026-11-21T14:30:00+00:00"
     else:
@@ -242,42 +246,42 @@ def test_ui_failure_disables_download_and_preserves_saved_handoffs(app, monkeypa
     assert ss["vault"] == before and PREPARATION_KEY not in ss
 
 
-def test_ready_ui_reports_overflow_and_print_only_goal_omission_without_refitting(app, monkeypatch):
+def test_ready_ui_reports_overflow_without_claiming_clinical_content_was_omitted(app, monkeypatch):
     ss, sheets, statuses, signature, ui = seed(app, monkeypatch)
     calls = []
     def packet(*args, **kwargs):
         calls.append("prepare")
-        for pages, omitted in ((1, True), (2, True)):
+        for pages in (1, 2):
             kwargs["on_report"]({"page_count": pages, "target_met": pages == 1,
-                                 "goals_omitted": omitted, "compact_secondary": True})
+                                 "goals_omitted": False, "compact_secondary": True})
         kwargs["on_progress"](2, 2, "complete")
         return b"%PDF-SYNTHETIC_UI_TEST"
     monkeypatch.setattr(app, "cached_handoffs_pdf", packet)
     events = render(app, monkeypatch, click=True)
     assert any(kind == "warning" and "1 handoff exceeds the 1-page target" in text
                for kind, text, *unused in events)
-    assert any(kind == "caption" and "omitted from 2 printed handoffs" in text
-               and "Saved notes are kept" in text for kind, text, *unused in events)
+    assert not any("Goals / Follow-up" in text or "omitted from" in text
+                   for kind, text, *unused in events if kind == "caption")
     assert any(kind == "success" and "3 pages" in text for kind, text, *unused in events)
     assert ss[PREPARATION_KEY]["pages"] == 3
     assert ss[PREPARATION_KEY]["overflow"] == 1
-    assert ss[PREPARATION_KEY]["goals_omitted"] == 2
+    assert ss[PREPARATION_KEY]["goals_omitted"] == 0
     render(app, monkeypatch)
     assert calls == ["prepare"]
 
 
-def test_optional_page_fit_explains_goals_and_secondary_compaction(app, monkeypatch):
+def test_optional_page_fit_explains_continuation_and_secondary_compaction(app, monkeypatch):
     equip(app, monkeypatch)
     events = []
     app.st.caption = lambda text: events.append(("caption", text))
     app.st.warning = lambda text: events.append(("warning", text))
-    report = {"page_count": 2, "target_met": False, "goals_omitted": True,
+    report = {"page_count": 2, "target_met": False, "goals_omitted": False,
               "compact_secondary": True}
     cache = SimpleNamespace(prepare=lambda *a, **k: SimpleNamespace(report=report))
     monkeypatch.setattr(app, "session_pdf_cache", lambda: cache)
     app.render_print_fit([new_sheet("P4102")], 1)
     assert any("remaining clinical content" in text for kind, text in events if kind == "warning")
-    assert any("Goals / Follow-up is omitted" in text for kind, text in events)
+    assert not any("Goals / Follow-up" in text or "omitted" in text for kind, text in events)
     assert any("Other Medications and Devices use compact" in text for kind, text in events)
 
 

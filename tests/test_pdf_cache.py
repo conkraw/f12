@@ -86,9 +86,31 @@ def test_edit_regenerates_only_the_changed_room(section):
     sheets[0]['fields'][section] = 'NEW_SYNTHETIC_FIELD_CONTENT'
     result = cached_handoffs_pdf(sheets, cache, NOW)
     assert cache.stats['builds'] == 3
-    # Labs is a legacy mapping field, not a printable free-text column.
-    if section != 'Labs':
+    # These legacy fields remain in encrypted records but no longer print.
+    if section not in ('Labs', 'Goals / Follow-up'):
         assert 'NEW_SYNTHETIC_FIELD_CONTENT' in ''.join(pdf_text(result).split())
+    else:
+        assert 'NEW_SYNTHETIC_FIELD_CONTENT' not in ''.join(pdf_text(result).split())
+
+
+def test_active_order_schedule_change_regenerates_only_its_room_and_replaces_old_frequency():
+    cache = SessionPdfCache()
+    sheets = [specimen(), specimen('P4104')]
+    sheets[0]['active_orders'] = {'schema': 1, 'rows': [
+        {'category': 'lab', 'name': 'CBC and differential', 'frequency': 'Daily', 'duration': 'Until Specified'},
+    ], 'capd_ordered': True}
+    try:
+        old = cached_handoffs_pdf(sheets, cache, NOW)
+        assert 'CBC QD' in pdf_text(old) and cache.stats['builds'] == 2
+        sheets[0]['active_orders']['rows'][0]['frequency'] = 'q12h'
+        sheets[0]['active_orders']['capd_ordered'] = False
+        new = cached_handoffs_pdf(sheets, cache, NOW)
+        text = pdf_text(new)
+        assert cache.stats['builds'] == 3
+        assert 'CBC Q12' in text and 'CBC QD' not in text
+        assert 'CAPD screening' not in text
+    finally:
+        cache.close()
 
 
 def test_room_replacement_never_uses_previous_pdf():

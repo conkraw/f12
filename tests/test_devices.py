@@ -283,8 +283,13 @@ def test_footer_at_bottom_of_one_page_pdf_and_manual_notes_kept():
     s=imported(block(PIV)+'\n'+block(EVD,'v'))
     s['fields']['Access']='MANUAL ACCESS'
     s['fields']['Other']='MANUAL OTHER'
+    s['active_orders']={'schema':1,'rows':[
+        {'category':'lab','name':'CBC and differential','frequency':'Daily','duration':'Until Specified'}
+    ],'capd_ordered':True}
     text=PdfReader(BytesIO(handoff_pdf(s))).pages[0].extract_text()
-    assert text.index('Goals / Follow-up')<text.index('Devices:')<text.index('MANUAL ACCESS')
+    assert text.index('Lab / Imaging Schedule')<text.index('Devices:')<text.index('MANUAL ACCESS')
+    assert 'CBC QD' in text and 'CAPD screening' in text
+    assert 'Goals / Follow-up' not in text
     assert 'MANUAL OTHER' in text
     assert print_layout_info(s)['fits_one_page']
 

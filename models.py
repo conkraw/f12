@@ -12,6 +12,7 @@ LEGACY_SYSTEMS = (
     "Labs", "Skin / Wounds", "Tasks", "Other",
 )
 SYSTEMS = LEGACY_SYSTEMS + ("Other Medications", "Lab Results / Trends", "Goals / Follow-up", "Airway", "Last Intubation", "Access", "Drains / Tubes")
+SCHEDULE_TITLE = "Lab / Imaging Schedule"
 from medications import validate_medication, validate_rules, format_medication, validate_visibility, visible
 from ventilation import validate_ventilation, format_ventilation
 from noninvasive import validate_noninvasive, format_noninvasive
@@ -29,6 +30,7 @@ from blood_gases import validate_gases
 from cbc import validate_cbc
 from output_text import medication_output
 from recurring_orders import validate_orders, orders_text
+from active_orders import validate_active_orders, active_orders_text
 from feeds import validate_feeds, feeds_for_output
 from devices import validate_devices, evd_text, lumbar_drain_text
 from pacemaker import validate_pacemaker, pacemaker_text
@@ -94,7 +96,7 @@ def new_vault() -> dict:
 
 
 def validate_sheet(sheet: dict) -> None:
-    if not isinstance(sheet, dict) or set(sheet) - {"anthropometrics", "age_as_of", "hospital_service", "problem_review", "difficult_airway", "empty_group_layout", "sbs_observations", "sbs_vent_mode", "ecg", "current_shift", "bowel_movement", "ecls", "code_status", "prn", "airway_clearance_devices", "circumferences"} != {"id", "room", "created_at", "updated_at", "fields", "medications", "ventilation", "noninvasive", "vitals", "labs", "neuro_vitals", "nutrition", "cultures", "dosing_weight", "admission_date", "viral_panel", "blood_gas", "cbc", "recurring_orders", "intake_output", "feeds", "devices", "neuro_devices", "pacemaker", "diet", "import_warnings"}:
+    if not isinstance(sheet, dict) or set(sheet) - {"anthropometrics", "age_as_of", "hospital_service", "problem_review", "difficult_airway", "empty_group_layout", "sbs_observations", "sbs_vent_mode", "ecg", "current_shift", "bowel_movement", "ecls", "code_status", "prn", "airway_clearance_devices", "circumferences", "active_orders"} != {"id", "room", "created_at", "updated_at", "fields", "medications", "ventilation", "noninvasive", "vitals", "labs", "neuro_vitals", "nutrition", "cultures", "dosing_weight", "admission_date", "viral_panel", "blood_gas", "cbc", "recurring_orders", "intake_output", "feeds", "devices", "neuro_devices", "pacemaker", "diet", "import_warnings"}:
         raise ValidationError("The handoff structure is invalid.")
     if not isinstance(sheet["id"], str) or not re.fullmatch(r"[0-9a-f]{32}", sheet["id"]):
         raise ValidationError("The handoff identifier is invalid.")
@@ -131,6 +133,7 @@ def validate_sheet(sheet: dict) -> None:
         validate_gases(sheet["blood_gas"])
         validate_cbc(sheet["cbc"])
         validate_orders(sheet["recurring_orders"])
+        validate_active_orders(sheet.get("active_orders"))
         validate_balance(sheet["intake_output"])
         validate_current_shift(sheet.get("current_shift"))
         validate_bowel_movement(sheet.get("bowel_movement"))
@@ -514,6 +517,13 @@ def apply_medications(sheet: dict, rows: list[dict]) -> dict:
 def fields_with_medications(sheet: dict, include_lab_text: bool = True) -> dict[str, str]:
     validate_sheet(sheet)
     result = dict(sheet["fields"])
+    # Keep the legacy field in saved archives while replacing its printed band.
+    # This schedule comes only from the explicit current Active IP Orders block.
+    result[SCHEDULE_TITLE] = (
+        "Active orders not imported. Review needed."
+        if "ah" in sheet.get("import_warnings", {})
+        else active_orders_text(sheet.get("active_orders"))
+    )
     from electrolyte_evidence import filtered_electrolyte_diagnoses
     result["Diagnoses"] = filtered_electrolyte_diagnoses(sheet, result["Diagnoses"])
     for row in sheet["medications"]:

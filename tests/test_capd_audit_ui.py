@@ -17,7 +17,9 @@ from lab_windows import EASTERN
 from test_callbacks import app
 
 
-COLUMNS = ["Date", "Patient census", "Eligible for CAPD", "CAPD documented", "Compliance"]
+COLUMNS = ["Date", "Patient census", "Eligible for CAPD", "CAPD documented",
+           "Nursing documentation compliance", "Orders assessed", "CAPD orders",
+           "Physician order compliance"]
 
 
 def record(day="2026-12-01", eligible=10, documented=5):
@@ -164,8 +166,8 @@ def test_report_has_date_first_requested_columns_and_matching_csv(report_ui):
     assert list(rows[0]) == options["column_order"] == COLUMNS
     assert options["hide_index"] is True
     assert rows == [
-        dict(zip(COLUMNS, ["12/02/2026", 10, 0, 0, "N/A"])),
-        dict(zip(COLUMNS, ["12/01/2026", 10, 10, 5, "50.0%"])),
+        dict(zip(COLUMNS, ["12/02/2026", 10, 0, 0, "N/A", "N/A", "N/A", "N/A"])),
+        dict(zip(COLUMNS, ["12/01/2026", 10, 10, 5, "50.0%", "N/A", "N/A", "N/A"])),
     ]
     label, payload, name, mime, _ = env.ui.downloads[-1]
     assert label == "Download CAPD audit (CSV)"
@@ -173,8 +175,20 @@ def test_report_has_date_first_requested_columns_and_matching_csv(report_ui):
     parsed = csv.DictReader(StringIO(payload.decode("utf-8")))
     assert parsed.fieldnames == COLUMNS
     csv_rows = list(parsed)
-    assert [row["Compliance"] for row in csv_rows] == ["N/A", "50.0%"]
+    assert [row["Nursing documentation compliance"] for row in csv_rows] == ["N/A", "50.0%"]
     assert "does not establish when an assessment was performed" in env.ui.text("caption")
+
+
+def test_current_report_displays_nursing_and_order_compliance_separately(report_ui):
+    env = report_ui
+    env.backend.records["2026-12"] = [dict(record(), order_evaluable=10, ordered=8)]
+    env.ui.clicks.add("open_capd_audit")
+    env.app.audit_page(env.store)
+    row = env.ui.tables[-1][0][0]
+    assert row["CAPD documented"] == 5 and row["CAPD orders"] == 8
+    assert row["Nursing documentation compliance"] == "50.0%"
+    assert row["Physician order compliance"] == "80.0%"
+    assert row["Orders assessed"] == 10
 
 
 def test_month_selector_loads_only_the_requested_month(report_ui):
@@ -197,12 +211,12 @@ def test_report_cache_avoids_repeated_reads_and_refresh_reloads(report_ui):
     env.backend.records["2026-12"][0]["documented"] = 8
     env.app.audit_page(env.store)
     assert env.backend.calls == [("list",), ("load", "2026-12")]
-    assert env.ui.tables[-1][0][1]["Compliance"] == "50.0%"
+    assert env.ui.tables[-1][0][1]["Nursing documentation compliance"] == "50.0%"
     env.ui.clicks.add("refresh_capd_audit")
     env.app.audit_page(env.store)
     assert env.backend.calls == [("list",), ("load", "2026-12"),
                                   ("list",), ("load", "2026-12")]
-    assert env.ui.tables[-1][0][1]["Compliance"] == "80.0%"
+    assert env.ui.tables[-1][0][1]["Nursing documentation compliance"] == "80.0%"
 
 
 @pytest.mark.parametrize("failure", ["list", "load"])

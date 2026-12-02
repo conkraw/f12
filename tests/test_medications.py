@@ -279,12 +279,18 @@ def test_mapping_and_meds_encrypted_roundtrip():
 
 
 def test_html_is_landscape_with_all_column_headers_and_bands():
-    html=handoff_html(apply_medications(new_sheet('P4102'),sample().rows))
+    sheet=apply_medications(new_sheet('P4102'),sample().rows)
+    sheet['active_orders']={'schema':1,'rows':[
+        {'category':'imaging','name':'XR chest 1 view','frequency':'Daily','duration':'7 Days'}
+    ],'capd_ordered':True}
+    html=handoff_html(sheet)
     assert 'letter landscape' in html
     for header in ['PATIENT','NEURO','RESP','CARDIAC','FEN / GI','HEME','ID']:
         assert '<th>'+header+'</th>' in html
-    for label in ['Other Medications','Goals / Follow-up','Airway','Last Intubation','Access','Drains / Tubes']:
+    for label in ['Other Medications','Lab / Imaging Schedule','Airway','Last Intubation','Access','Drains / Tubes']:
         assert label in html
+    assert 'CXR QD x 7 days' in html and 'CAPD screening' in html
+    assert 'Goals / Follow-up' not in html
 
 
 def test_medication_html_is_escaped():
@@ -323,11 +329,16 @@ def test_long_bottom_bands_and_access_continue():
     s=new_sheet('P4102')
     for section,prefix in [('Other Medications','MEDTOKEN'),('Lab Results / Trends','LABTOKEN'),('Airway','AIRWAYTOKEN'),('Tasks','TASKTOKEN')]:
         s['fields'][section]='\n'.join(f'{prefix}{i:04d}' for i in range(60))
+    s['active_orders']={'schema':1,'rows':[
+        {'category':'lab','name':f'SCHEDULETOKEN{i:04d}','frequency':'Daily','duration':'Until Specified'}
+        for i in range(60)
+    ],'capd_ordered':True}
     doc=fitz.open(stream=handoff_pdf(s),filetype='pdf')
     text=' '.join(p.get_text() for p in doc)
     assert len(doc)>1
-    for prefix in ['MEDTOKEN','LABTOKEN','AIRWAYTOKEN','TASKTOKEN']:
+    for prefix in ['MEDTOKEN','LABTOKEN','AIRWAYTOKEN','TASKTOKEN','SCHEDULETOKEN']:
         for i in range(60): assert text.count(f'{prefix}{i:04d}')==1
+    assert text.count('CAPD screening')==1
 
 
 @pytest.mark.parametrize('title,dose', [('drug injection 190 mg','90 mg'), ('drug injection 0.5 mg','5 mg'), ('drug injection 15 mg','5 mg')])

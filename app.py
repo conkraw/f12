@@ -1,4 +1,4 @@
-"""PICU Handoff v6.125: daily PM CAPD audit from the final census PDF."""
+"""PICU Handoff v6.126: active lab/imaging schedules and separate CAPD audits."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -38,7 +38,8 @@ from census_guard import guard_download, saved_room_version
 from pdf_cache import SessionPdfCache, cached_handoffs_pdf
 from processing_feedback import ProcessingFeedback
 from print_feedback import PREPARATION_KEY, PrintFeedback, elapsed_text, preparation_signature
-from capd_audit import audit_snapshot, audit_report_rows, audit_csv
+from capd_audit import audit_snapshot, audit_report_rows, audit_csv, REPORT_COLUMNS
+from active_orders import active_orders_text, capd_order_status
 from capd_audit_store import CapdAuditStore
 from capd_audit_runtime import CapdAuditRecorder
 from save_status import (room_save_status, saved_time_text, latest_saved_time,
@@ -2581,6 +2582,8 @@ def handoff_notes(sheet: dict) -> None:
     devices_editor(sheet)
     st.caption("These are your separate notes. Re-pasting medications or ventilation does not erase them.")
     for section in SYSTEMS:
+        if section == "Goals / Follow-up":
+            continue
         key = edit_key(sheet, section)
         if key not in ss:
             ss[key] = sheet["fields"][section]
@@ -2592,9 +2595,8 @@ def handoff_notes(sheet: dict) -> None:
                 current_shift_editor(sheet)
                 diet_editor(sheet)
                 feeds_editor(sheet)
-            if section == "Labs" and orders_text(sheet["recurring_orders"]):
-                st.text(orders_text(sheet["recurring_orders"]) + "\n-----")
-                st.caption("Edit the imported recurring orders in Labs/Imaging. Notes below stay separate.")
+            if section == "Labs":
+                active_orders_editor(sheet)
             if section in observed_vitals:
                 if section == "Cardiovascular" and sheet.get("ecg"):
                     st.markdown('<div style="white-space:pre-wrap">' + clinical_markup(observed_vitals[section] + "\n-----") + '</div>', unsafe_allow_html=True)
@@ -2747,7 +2749,7 @@ def handoff_page(store: GitHubVault | None) -> None:
             elif label == "Cultures":
                 cultures_editor(sheet)
             elif label == "Labs/Imaging":
-                recurring_orders_editor(sheet)
+                active_orders_editor(sheet)
             elif label == "Problems":
                 problem_review_editor(sheet)
             elif label == "Difficult airway":
@@ -2860,7 +2862,7 @@ def print_target_control(key: str) -> int:
     selected = choice if choice in (1, 2) else 1
     ss[preference] = selected
     if selected == 1:
-        st.caption("One-page auto-fit tightens Other Medications and Devices. Goals / Follow-up is omitted when needed for space. Saved notes are kept.")
+        st.caption("One-page auto-fit tightens Other Medications and Devices. The lab and imaging schedule stays included. Long handoffs continue onto another page when needed.")
     return selected
 
 
@@ -2874,8 +2876,6 @@ def render_print_fit(sheets: list[dict], target: int) -> None:
         else:
             st.caption(sheet["room"] + ": " + str(report["page_count"]) +
                        (" page." if report["page_count"] == 1 else " pages."))
-        if report.get("goals_omitted"):
-            st.caption(sheet["room"] + ": Goals / Follow-up is omitted from this PDF to save space. Saved notes are kept.")
         if report.get("compact_secondary"):
             st.caption(sheet["room"] + ": Other Medications and Devices use compact print text.")
 
@@ -2948,10 +2948,6 @@ def print_all_page(store: GitHubVault | None) -> None:
                 st.warning(str(prepared["overflow"]) +
                            (" handoff exceeds" if prepared["overflow"] == 1 else " handoffs exceed") +
                            " the " + str(target) + "-page target. These continue onto extra pages to retain the remaining clinical content.")
-            if prepared["goals_omitted"]:
-                st.caption("Goals / Follow-up is omitted from " + str(prepared["goals_omitted"]) +
-                           (" printed handoff" if prepared["goals_omitted"] == 1 else " printed handoffs") +
-                           " to save space. Saved notes are kept.")
         full_census = len(selected_sheets) == len(ready)
         if store is None:
             st.caption("CAPD audit saving is available when shared storage is connected.")
@@ -3024,7 +3020,7 @@ def capd_audit_save_status() -> None:
 
 def audit_page(store: GitHubVault | None) -> None:
     st.title("Audit")
-    st.caption("Track documentation in the final afternoon handoff.")
+    st.caption("Track CAPD nursing documentation and screening orders in the final afternoon handoff.")
     ss = st.session_state
     if st.button("CAPD Audit", key="open_capd_audit", type="primary", use_container_width=True):
         ss["capd_audit_open"] = True
@@ -3034,7 +3030,8 @@ def audit_page(store: GitHubVault | None) -> None:
         return
     st.subheader("CAPD Audit")
     st.caption("One row per date, based on the latest full-census PDF downloaded from 12:00 PM through 11:59 PM Eastern. Preparing a packet or downloading selected patients does not record an audit.")
-    st.caption("Compliance = eligible patients with a documented CAPD score / eligible patients. Ped/Peds Cardiothoracic Surgery and displayed SBS -2 or -3 are excluded. A CAPD score of 0 counts as documented. No eligible patients is shown as N/A.")
+    st.caption("Nursing documentation compliance = eligible patients with a documented CAPD score / eligible patients. Ped/Peds Cardiothoracic Surgery and displayed SBS -2 or -3 are excluded. A CAPD score of 0 counts as documented. No eligible patients is shown as N/A.")
+    st.caption("Physician order compliance = eligible patients with an active CAPD screening order / eligible patients. Orders assessed shows how many eligible handoffs include a readable active-orders report. Incomplete reports or older audit records show N/A for order compliance.")
     if store is None:
         st.info("Connect shared storage to save and view CAPD audit history. Session-only test prints are not recorded.")
         return
@@ -3074,11 +3071,11 @@ def audit_page(store: GitHubVault | None) -> None:
         st.info("No afternoon full-census prints have been recorded for this month yet.")
         return
     st.dataframe(rows, hide_index=True, use_container_width=True,
-                 column_order=["Date", "Patient census", "Eligible for CAPD", "CAPD documented", "Compliance"])
+                 column_order=list(REPORT_COLUMNS))
     st.download_button("Download CAPD audit (CSV)", audit_csv(records),
                        "capd_audit_" + month.replace("-", "_") + ".csv", "text/csv",
                        key="download_capd_audit", on_click="ignore")
-    st.caption("This report measures CAPD documentation present in the printed handoff. It does not establish when an assessment was performed.")
+    st.caption("This report measures CAPD documentation and active order presence in the printed handoff. It does not establish when an assessment was performed, twice-daily completion, or who entered the order.")
 
 
 def select_admin_rule() -> None:
@@ -3534,6 +3531,26 @@ def recurring_order_change(room: str, row_id: str, field: str, key: str) -> None
         note(str(exc) + " The order was not changed.", "error")
         return
     ss["drafts"][room]["recurring_orders"] = candidate
+
+
+def active_orders_editor(sheet: dict) -> None:
+    st.subheader("Lab / Imaging Schedule")
+    st.caption("From the current Epic Active IP Orders report. Re-paste the complete SmartPhrase to refresh.")
+    if "ah" in sheet.get("import_warnings", {}):
+        st.warning("Active orders could not be imported. Re-paste the complete AH section to refresh the schedule and CAPD order status.")
+        return
+    data = sheet.get("active_orders")
+    if data is None:
+        st.info("Include the Active IP Orders report between the ahahah dividers in your SmartPhrase.")
+        return
+    text = active_orders_text(data)
+    if text:
+        st.text(text)
+    else:
+        st.caption("No lab, imaging, or CAPD screening orders are listed.")
+    if capd_order_status(sheet) is False:
+        st.caption("CAPD screening order: not listed.")
+    st.caption("Durations are the ordered duration or number of draws, not the time remaining.")
 
 
 def recurring_orders_editor(sheet: dict) -> None:

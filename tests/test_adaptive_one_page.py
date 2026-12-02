@@ -9,18 +9,26 @@ from devices import parse_devices
 from difficult_airway import empty_airway
 from exports import (handoff_pdf, handoff_pdf_body, handoff_text, handoff_html,
                      print_fit_report, _make_pdf_plan, _select_pdf_plan)
-from models import new_sheet
+from models import new_sheet, SCHEDULE_TITLE
 from pdf_cache import SessionPdfCache, cached_handoffs_pdf
 
 
 NOW = datetime(2026, 11, 20, 20, tzinfo=timezone.utc)
 
 
-def goal_heavy_sheet():
+def schedule(name='SCHEDULE_KEEP_SENTINEL'):
+    return {'schema': 1, 'rows': [
+        {'category': 'lab', 'name': name, 'frequency': 'Daily', 'duration': 'Until Specified'},
+    ], 'capd_ordered': True}
+
+
+def schedule_heavy_sheet():
     sheet = new_sheet('P4102')
     sheet['fields']['Diagnoses'] = 'CORE_DIAGNOSIS_SENTINEL'
-    sheet['fields']['Goals / Follow-up'] = '\n'.join(
-        f'GOAL_{index:03d} Synthetic follow-up detail.' for index in range(60))
+    sheet['active_orders'] = {'schema': 1, 'rows': [
+        {'category': 'lab', 'name': f'SCHEDULE_{index:03d} Synthetic diagnostic study with detailed collection requirements and an explicitly recorded observation site',
+         'frequency': 'Daily', 'duration': 'Until Specified'} for index in range(80)
+    ], 'capd_ordered': True}
     return sheet
 
 
@@ -29,44 +37,49 @@ def pdf_text(data):
         return '\n'.join(page.get_text() for page in doc)
 
 
-def test_already_fitting_sheet_keeps_goals_and_original_type():
+def test_already_fitting_sheet_keeps_schedule_and_original_type():
     sheet = new_sheet('P4102')
-    sheet['fields']['Goals / Follow-up'] = 'GOAL_KEEP_SENTINEL'
+    sheet['active_orders'] = schedule()
     report = print_fit_report(sheet)
     assert report['page_count'] == 1 and report['font_size'] == 8
     assert not report['goals_omitted'] and not report['compact_secondary']
-    assert 'GOAL_KEEP_SENTINEL' in pdf_text(handoff_pdf(sheet, NOW))
+    text = pdf_text(handoff_pdf(sheet, NOW))
+    assert 'SCHEDULE_KEEP_SENTINEL' in text and 'CAPD screening' in text
 
 
-def test_goal_omission_is_print_only_and_keeps_largest_core_type():
-    sheet = goal_heavy_sheet()
+def test_schedule_compaction_preserves_all_orders_and_keeps_largest_core_type():
+    sheet = schedule_heavy_sheet()
     before = deepcopy(sheet)
     data, report = handoff_pdf_body(sheet, NOW)
     assert report['page_count'] == 1 and report['font_size'] == 8
-    assert report['goals_omitted'] and report['compact_secondary']
+    assert not report['goals_omitted'] and report['compact_secondary']
     text = pdf_text(data)
-    assert 'CORE_DIAGNOSIS_SENTINEL' in ''.join(text.split()) and 'GOAL_000' not in text
+    assert 'CORE_DIAGNOSIS_SENTINEL' in ''.join(text.split())
     assert 'Goals / Follow-up' not in text
-    assert 'GOAL_000' in handoff_text(sheet, NOW)
-    assert 'GOAL_059' in handoff_html(sheet, NOW)
+    for index in range(80):
+        assert text.count(f'SCHEDULE_{index:03d}') == 1
+    assert 'CAPD screening' in text and SCHEDULE_TITLE in text
+    assert 'SCHEDULE_000' in handoff_text(sheet, NOW)
+    assert 'SCHEDULE_079' in handoff_html(sheet, NOW)
     assert sheet == before
 
 
-def test_explicit_two_page_target_keeps_goals_and_original_layout():
-    sheet = goal_heavy_sheet()
+def test_explicit_two_page_target_keeps_schedule_and_original_layout():
+    sheet = schedule_heavy_sheet()
     data, report = handoff_pdf_body(sheet, NOW, target_pages=2)
     assert report['page_count'] == 2 and report['font_size'] == 8
     assert not report['goals_omitted'] and not report['compact_secondary']
     text = pdf_text(data)
-    for index in range(60):
-        assert text.count(f'GOAL_{index:03d}') == 1
+    for index in range(80):
+        assert text.count(f'SCHEDULE_{index:03d}') == 1
+    assert text.count('CAPD screening') == 1
 
 
 def test_secondary_compaction_keeps_all_orders_devices_and_airway_alert():
     sheet = new_sheet('P4102')
     sheet['fields']['Other Medications'] = '\n'.join(
         f'MED_TOKEN_{index:03d} recorded dose 1 mg oral daily' for index in range(60))
-    sheet['fields']['Goals / Follow-up'] = 'GOAL_KEEP_SENTINEL'
+    sheet['active_orders'] = schedule()
     sheet['fields']['Access'] = 'ACCESS_SENTINEL'
     sheet['devices'] = parse_devices(
         'PICC 11/19/26 Right Arm-Site Assessment: Clean\n'
@@ -81,7 +94,7 @@ def test_secondary_compaction_keeps_all_orders_devices_and_airway_alert():
         text = ''.join(page.get_text() for page in doc)
         for index in range(60):
             assert text.count(f'MED_TOKEN_{index:03d}') == 1
-        for value in ('PICC', 'Right Arm', '4 mm', '12 cm', 'GOAL_KEEP_SENTINEL',
+        for value in ('PICC', 'Right Arm', '4 mm', '12 cm', 'SCHEDULE_KEEP_SENTINEL',
                       'ACCESS_SENTINEL', 'AIRWAY_SENTINEL'):
             assert value in text
         spans = [span for page in doc for block in page.get_text('dict')['blocks']
@@ -105,24 +118,27 @@ def test_blank_footer_rows_removed_only_for_compact_plan():
     assert compact['access'] == []
 
 
-def test_continuation_preserves_every_core_note_and_still_omits_optional_goals():
+def test_continuation_preserves_every_core_note_and_the_active_schedule():
     sheet = new_sheet('P4102')
     sheet['fields']['Neurologic'] = '\n'.join(
         f'CORE_{index:03d} Synthetic clinical detail' for index in range(100))
-    sheet['fields']['Goals / Follow-up'] = 'GOAL_OMIT_SENTINEL'
+    sheet['active_orders'] = schedule()
+    sheet['fields']['Goals / Follow-up'] = 'ARCHIVED_GOAL_SENTINEL'
     before = deepcopy(sheet)
     data, report = handoff_pdf_body(sheet, NOW)
     assert report['page_count'] > 1 and not report['target_met']
-    assert report['goals_omitted'] and report['font_size'] >= 6.5
+    assert not report['goals_omitted'] and report['font_size'] >= 6.5
     text = pdf_text(data)
     for index in range(100):
         assert text.count(f'CORE_{index:03d}') == 1
-    assert 'GOAL_OMIT_SENTINEL' not in text and sheet == before
+    assert text.count('SCHEDULE_KEEP_SENTINEL') == 1
+    assert text.count('CAPD screening') == 1
+    assert 'ARCHIVED_GOAL_SENTINEL' not in text and sheet == before
 
 
 @pytest.mark.parametrize('target', [1, 2])
 def test_cached_fit_report_and_pdf_match_direct_output(target):
-    sheet = goal_heavy_sheet()
+    sheet = schedule_heavy_sheet()
     cache = SessionPdfCache()
     try:
         prepared = cache.prepare(sheet, NOW, target_pages=target)
@@ -138,7 +154,7 @@ def test_cached_fit_report_and_pdf_match_direct_output(target):
 
 
 def test_packet_progress_and_reports_are_ordered_anonymous_and_reusable():
-    sheets = [goal_heavy_sheet(), new_sheet('P4104')]
+    sheets = [schedule_heavy_sheet(), new_sheet('P4104')]
     cache = SessionPdfCache()
     events, reports = [], []
     try:
@@ -150,7 +166,8 @@ def test_packet_progress_and_reports_are_ordered_anonymous_and_reusable():
             assert data.startswith(b'%PDF-')
             assert events == [(0, 2, 'preparing'), (1, 2, 'preparing'),
                               (2, 2, 'preparing'), (2, 2, 'assembling'), (2, 2, 'complete')]
-            assert len(reports) == 2 and reports[0]['goals_omitted']
+            assert len(reports) == 2 and reports[0]['compact_secondary']
+            assert not any(report['goals_omitted'] for report in reports)
             assert all('room' not in report and 'id' not in report for report in reports)
         assert cache.stats['builds'] == 2
     finally:

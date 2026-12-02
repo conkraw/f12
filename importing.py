@@ -33,11 +33,12 @@ from ecls import parse_ecls
 from code_status import parse_code_status
 from prn_counts import parse_prn
 from airway_clearance_devices import parse_airway_clearance_devices
+from active_orders import parse_active_orders
 from fen_gi import apply_gi_rules
 from medication_groups import apply_group_rules
 from import_review import diagnostic, diagnostic_text
 
-SUPPORTED_SECTIONS = tuple("abcdefghiklmnopqrstuvwxyz") + ("ab", "ac", "ad", "ae", "af", "ag")
+SUPPORTED_SECTIONS = tuple("abcdefghiklmnopqrstuvwxyz") + ("ab", "ac", "ad", "ae", "af", "ag", "ah")
 
 
 @dataclass
@@ -82,7 +83,7 @@ def import_sections(sheet: dict, text: str, settings: dict, *, respiratory_first
     parsed = parse_smartphrase(text)
     relevant = set(SUPPORTED_SECTIONS) & (set(parsed.blocks) | parsed.invalid)
     if not relevant:
-        out.errors.append("No supported block was found. Use paired A, B, C, D, E, F, G, H, I, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, AB, AC, AD, AE, AF or AG dividers.")
+        out.errors.append("No supported block was found. Use paired A, B, C, D, E, F, G, H, I, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, AB, AC, AD, AE, AF, AG or AH dividers.")
         return out
     # Repeated paired sections can mean two patients were pasted together.
     # That document-wide identity ambiguity cannot be repaired by partial import.
@@ -125,11 +126,15 @@ def import_sections(sheet: dict, text: str, settings: dict, *, respiratory_first
         if group == 'ag':
             # A failed current table must not continue displaying old devices.
             candidate['airway_clearance_devices'] = []
+        if group == 'ah':
+            # An unreadable active-order snapshot is unknown, not a negative
+            # CAPD-order finding and not permission to display a previous list.
+            candidate['active_orders'] = None
         if group == 'i':
             # A rejected current measurement block must not keep prior girths.
             candidate.pop('circumferences', None)
         item = diagnostic(group, code,
-                          action='airway_clearance_devices_hidden' if group == 'ag' else 'prn_hidden' if group == 'af' else 'code_status_hidden' if group == 'ae' else 'ecls_hidden' if group == 'ad' else 'bowel_movement_hidden' if group == 'ac' else 'current_shift_hidden' if group == 'h' else 'orders_hidden' if group == 'r' else 'feeds_hidden' if group == 't' else 'devices_hidden' if group == 'u' else 'neuro_devices_hidden' if group == 'v' else 'pacemaker_hidden' if group == 'w' else 'diet_hidden' if group in ('x', 'ab') else 'ecg_hidden' if group == 'z' else 'not_updated', line=line)
+                          action='active_orders_hidden' if group == 'ah' else 'airway_clearance_devices_hidden' if group == 'ag' else 'prn_hidden' if group == 'af' else 'code_status_hidden' if group == 'ae' else 'ecls_hidden' if group == 'ad' else 'bowel_movement_hidden' if group == 'ac' else 'current_shift_hidden' if group == 'h' else 'orders_hidden' if group == 'r' else 'feeds_hidden' if group == 't' else 'devices_hidden' if group == 'u' else 'neuro_devices_hidden' if group == 'v' else 'pacemaker_hidden' if group == 'w' else 'diet_hidden' if group in ('x', 'ab') else 'ecg_hidden' if group == 'z' else 'not_updated', line=line)
         candidate['import_warnings'][group] = [item]
         out.diagnostics.append(item)
         if group not in out.skipped:
@@ -404,6 +409,15 @@ def import_sections(sheet: dict, text: str, settings: dict, *, respiratory_first
                     continue
                 candidate["airway_clearance_devices"] = clearance.devices
                 out.imported.append("airway clearance devices" if clearance.devices else "airway clearance device display cleared")
+            elif letter == "ah":
+                active = parse_active_orders(parsed.blocks[letter])
+                if active.error:
+                    out.errors.append(active.error)
+                    continue
+                candidate["active_orders"] = active.data
+                out.notices.extend(active.issues)
+                count = len(active.data["rows"])
+                out.imported.append(str(count) + " active lab/imaging orders and CAPD order status")
             elif letter == "z":
                 ecg = parse_ecg(parsed.blocks[letter])
                 if ecg.error:
@@ -499,7 +513,7 @@ def import_replacement(room: str, text: str, settings: dict, *, respiratory_firs
                        "devices_hidden", "neuro_devices_hidden", "pacemaker_hidden",
                        "diet_hidden", "ecg_hidden", "current_shift_hidden",
                        "bowel_movement_hidden", "ecls_hidden", "code_status_hidden", "prn_hidden",
-                       "airway_clearance_devices_hidden"}
+                       "airway_clearance_devices_hidden", "active_orders_hidden"}
     for entries in result.sheet.get("import_warnings", {}).values():
         for item in entries:
             if item["section"] in result.skipped and item["action"] in omitted_actions:
