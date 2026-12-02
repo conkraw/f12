@@ -1,7 +1,7 @@
 """Parse explicitly recorded demographic values without inference.
 
 The I block owns measured/dosing weights. The N block owns admission date.
-The A block owns hospital service.
+The A block owns hospital service and level of care.
 Dosing-weight values are never substituted for measured weight or calculated
 from doses, pump rates, relative ages, or any prior handoff.
 """
@@ -16,8 +16,11 @@ DOSE_HEADING = re.compile(r"^\s*(?:dosing\s+weight|dose\s+calculation\s+weight|d
 DATE_PREFIX = re.compile(r"^(\d{1,2}/\d{1,2}/(?:\d{4}|\d{2}))(?=\s|$)")
 MISSING = {"", "-", "--", "---", "n/a", "na", "none", "not documented", "not recorded", "no data", "no results found"}
 SERVICE_HEADING = re.compile(r"^\s*hospital[ \t]+service\s*[:\uff1a][ \t]*(.*)$", re.I)
+LEVEL_OF_CARE_HEADING = re.compile(r"^\s*level[ \t]+of[ \t]+care\s*[:\uff1a][ \t]*(.*)$", re.I)
+LEVEL_OF_CARE_CODE = re.compile(r"\s*\[\s*\d+\s*\]\s*$")
 SERVICE_MISSING = MISSING | {"unknown", "no data recorded", "***"}
 MAX_HOSPITAL_SERVICE = 200
+MAX_LEVEL_OF_CARE = 200
 
 
 def validate_hospital_service(value: str) -> None:
@@ -26,34 +29,47 @@ def validate_hospital_service(value: str) -> None:
         raise ValueError("The hospital service must be single-line text of at most 200 characters.")
 
 
+def validate_level_of_care(value: str) -> None:
+    if (not isinstance(value, str) or len(value) > MAX_LEVEL_OF_CARE
+            or any(ord(char) < 32 or ord(char) == 127 for char in value)):
+        raise ValueError("The level of care must be single-line text of at most 200 characters.")
+
+
 @dataclass
 class HospitalServiceResult:
     service: str = ""
     remainder: str = ""
     present: bool = False
     error: str = ""
+    level_of_care: str = ""
+    level_of_care_present: bool = False
 
 
-def extract_hospital_service(block: str) -> HospitalServiceResult:
-    """Remove one labelled service value before parsing A demographics/diagnoses.
+def extract_a_demographics(block: str) -> HospitalServiceResult:
+    """Remove labelled service and care values before parsing age/sex/diagnoses.
 
     Accept a same-line value or the next nonempty line. A blank field must
     never consume another heading, a numbered diagnosis, or a divider.
+    Read both fields together so a blank field cannot consume text across
+    a neighboring field that has already been removed.
     """
     out = HospitalServiceResult()
     remaining = []
-    pending = False
+    pending = ""
     for raw in block.replace("\r\n", "\n").replace("\r", "\n").splitlines():
         text = raw.replace("\u00a0", " ").strip()
-        heading = SERVICE_HEADING.fullmatch(text)
+        service_heading = SERVICE_HEADING.fullmatch(text)
+        care_heading = LEVEL_OF_CARE_HEADING.fullmatch(text)
+        heading = service_heading or care_heading
         if heading:
-            out.present = True
+            name = "service" if service_heading else "level_of_care"
+            setattr(out, "present" if service_heading else "level_of_care_present", True)
             value = heading.group(1).strip()
-            pending = not value
+            pending = name if not value else ""
             if pending:
                 continue
         elif pending and text:
-            pending = False
+            name, pending = pending, ""
             boundary = (re.match(r"^[^:\uff1a]{1,100}[:\uff1a]", text)
                         or re.match(r"^(?:\d+[.)]\s+|[\u2022-]\s+)", text)
                         or re.fullmatch(r"([a-z])\1{7,}|(?:a[b-g]){4,}a?", text, re.I))
@@ -65,21 +81,30 @@ def extract_hospital_service(block: str) -> HospitalServiceResult:
             remaining.append(raw)
             continue
         value = " ".join(value.split())
+        if name == "level_of_care":
+            value = LEVEL_OF_CARE_CODE.sub("", value).strip()
         if (value.casefold().rstrip(".") in SERVICE_MISSING
                 or re.fullmatch(r"@[^@]+@", value)):
             continue
         try:
-            validate_hospital_service(value)
+            (validate_hospital_service if name == "service" else validate_level_of_care)(value)
         except ValueError as exc:
             out.error = str(exc)
             return out
-        if out.service and out.service.casefold() != value.casefold():
-            out.error = "Conflicting hospital services were supplied in section A. Review the source."
+        previous = getattr(out, name)
+        if previous and previous.casefold() != value.casefold():
+            label = "hospital services" if name == "service" else "levels of care"
+            out.error = "Conflicting " + label + " were supplied in section A. Review the source."
             return out
-        if not out.service:
-            out.service = value
+        if not previous:
+            setattr(out, name, value)
     out.remainder = "\n".join(remaining)
     return out
+
+
+def extract_hospital_service(block: str) -> HospitalServiceResult:
+    """Retain the existing section-A extraction API."""
+    return extract_a_demographics(block)
 
 
 def hospital_service_text(sheet: dict) -> str:
@@ -88,6 +113,14 @@ def hospital_service_text(sheet: dict) -> str:
         return ""
     value = sheet.get("hospital_service", "").strip()
     return "Hospital Service: " + value if value else ""
+
+
+def level_of_care_text(sheet: dict) -> str:
+    """Display the description explicitly imported from the current A section."""
+    if "a" in sheet.get("import_warnings", {}):
+        return ""
+    value = sheet.get("level_of_care", "").strip()
+    return "Level of Care: " + value if value else ""
 
 
 def validate_dosing_weight(value: str) -> None:

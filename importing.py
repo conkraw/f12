@@ -106,8 +106,9 @@ def import_sections(sheet: dict, text: str, settings: dict, *, respiratory_first
     def reject(group, code='section_parse_failed', line=0):
         nonlocal candidate
         if group == 'a':
-            # A failed new service snapshot must not keep the previous service.
+            # A failed new A snapshot must not keep the previous service or care level.
             candidate.pop('hospital_service', None)
+            candidate.pop('level_of_care', None)
         if group == 'h':
             # Never restore an old shift after a failed new H import, including
             # after acknowledgment of the import warning.
@@ -173,6 +174,12 @@ def import_sections(sheet: dict, text: str, settings: dict, *, respiratory_first
                     out.imported.append("Hospital Service")
                 elif parsed.hospital_service_present or previous_service:
                     out.imported.append("Hospital Service display cleared")
+                previous_level = candidate.pop("level_of_care", "")
+                if parsed.level_of_care:
+                    candidate["level_of_care"] = parsed.level_of_care
+                    out.imported.append("Level of Care")
+                elif parsed.level_of_care_present or previous_level:
+                    out.imported.append("Level of Care display cleared")
                 if parsed.demographics:
                     candidate.setdefault("anthropometrics", empty_anthropometrics()).update(parsed.demographics)
                     record_age_as_of(candidate, parsed.demographics)

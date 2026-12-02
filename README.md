@@ -1,4 +1,10 @@
-# PICU Handoff 6.130
+# PICU Handoff 6.131
+
+Level of Care now appears below Hospital Service in the patient demographic
+section. The app reads the labelled value from section A and removes the
+trailing numeric category code. For example, Intensive Care [3] displays as
+Level of Care: Intensive Care. Any descriptive level name is supported.
+Re-paste section A to populate the new field in an existing handoff.
 
 Lab card headings now read simply CBC and BMP. The bottom page footer text
 has been removed from the app handoff and PDF. That space is available for
@@ -32,7 +38,7 @@ Open Audit, then CAPD Audit, to view separate nursing documentation and
 physician order compliance. The final full-census PM PDF download still records
 one daily row, updated by the latest qualifying download.
 
-Read [V6130_README.md](V6130_README.md) for this update and installation. The
+Read [V6131_README.md](V6131_README.md) for this update and installation. The
 cumulative package includes the Lab / Imaging Schedule, CAPD audit, Hospital
 Service, dated SBS, and prior note improvements. V6126_README.md describes the
 schedule rules and audit definitions. Use UPDATE_FILES.txt,

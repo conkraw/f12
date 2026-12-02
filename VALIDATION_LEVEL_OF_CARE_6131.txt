@@ -1,0 +1,23 @@
+PICU Handoff 6.131 validation
+
+164 tests passed across the new Level of Care checks and the existing
+Hospital Service, age/sex header, and PDF cache suites.
+
+Verified same-line and next-line values, unfamiliar descriptive level names,
+numeric bracket removal, blank/missing fields, neighboring field boundaries,
+refresh and clearing behavior, legacy handoff compatibility, encrypted storage,
+HTML escaping, and single appearance in text, HTML, and individual/batch PDFs.
+
+The supplied sample imports Intensive Care [3] as Intensive Care. All sections
+were accepted. Existing stored fields match version 6.130 after excluding the
+new field and removing the source Level of Care field from the baseline input.
+
+The supplied sample PDF remains one page. Its Level of Care line appears once
+below Hospital Service. The final PDF was rendered and visually inspected.
+
+All changed Python files and the new regression file compile. Independent
+review found no blocking production issue. Existing dependency deprecation
+warnings do not affect these passing checks.
+
+Validation is local. The running Streamlit app has not been deployed.
+No supplied patient text or rendered patient handoffs are included in this ZIP.

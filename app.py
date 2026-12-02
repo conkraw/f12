@@ -1,4 +1,4 @@
-"""PICU Handoff v6.130: simpler lab headings and a larger device section."""
+"""PICU Handoff v6.131: level of care in patient demographics."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -69,7 +69,7 @@ from vitals import validate_vitals, text_by_system
 from lab_layout import laboratory_html
 from observations import NEURO_SECTIONS, validate_neuro, validate_nutrition, format_nutrition
 from demographics import (validate_dosing_weight, validate_admission_date, demographic_weight_text,
-                          hospital_service_text)
+                          hospital_service_text, level_of_care_text)
 from code_status import MAX_CODE_STATUS, validate_code_status, code_status_text
 from airway_clearance_devices import airway_clearance_devices_text
 from mrsa import mrsa_screen_text
@@ -903,6 +903,8 @@ def neuro_weight_editor(sheet: dict) -> None:
     st.subheader("Demographics / Weight")
     if hospital_service_text(sheet):
         st.text(hospital_service_text(sheet))
+    if level_of_care_text(sheet):
+        st.text(level_of_care_text(sheet))
     st.caption("The patient column shows admission, measured weight, dosing weight and available growth measurements. A blank dosing-weight field prints Dosing weight: none. The imported weight-chart z score is kept here for reference. The handoff prints the age-appropriate weight-for-length or BMI-for-age z score.")
     field = "admission_date"
     key = "demo_" + sheet["id"] + "_" + field
@@ -2604,6 +2606,8 @@ def handoff_notes(sheet: dict) -> None:
                     st.text(observed_vitals[section] + "\n-----")
             if section == "Demographics / Weight" and hospital_service_text(sheet):
                 st.markdown('<div style="white-space:pre-wrap">' + clinical_markup(hospital_service_text(sheet)) + '</div>', unsafe_allow_html=True)
+            if section == "Demographics / Weight" and level_of_care_text(sheet):
+                st.markdown('<div style="white-space:pre-wrap">' + clinical_markup(level_of_care_text(sheet)) + '</div>', unsafe_allow_html=True)
             if section == "Demographics / Weight" and sheet["admission_date"]:
                 st.text("Admission: " + sheet["admission_date"])
             if section == "Demographics / Weight" and code_status_text(sheet):
