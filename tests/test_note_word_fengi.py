@@ -66,8 +66,8 @@ def test_selected_age_table_replaces_generic_anchor_and_contains_its_medications
     assert label in text(table) and expected_token in text(table) and excluded_token not in text(table)
     cell = medication_cell(table)
     assert [text(p) for p in cell.iter(W + "p")] == [
-        "Drips: Synthetic GI infusion at 20 mL/hr", "Scheduled: Pantoprazole 20 mg Q24H",
-        "Calcium carbonate 500 mg Q12H", "PRN: Ondansetron 2 mg Q6H PRN",
+        "Drips:", "Synthetic GI infusion at 20 mL/hr", "Scheduled:", "Pantoprazole 20 mg Q24H",
+        "Calcium carbonate 500 mg Q12H", "PRNs:", "Ondansetron 2 mg Q6H PRN",
     ]
     for values in result["medications"]["sections"]["FEN / GI"].values():
         for value in values:
@@ -100,19 +100,19 @@ def test_transplanted_table_is_byte_identical_except_medications_and_heading_pag
 
 
 @pytest.mark.parametrize("variant", SOURCE_HASHES)
-def test_empty_age_table_clears_only_medication_stars_and_preserves_other_placeholders(variant):
+def test_empty_age_table_marks_medications_none_and_preserves_other_placeholders(variant):
     original_data = FENGI_TEMPLATE_FILES[variant].read_bytes()
     original, source_table = raw_table(original_data, normalize_pagination=True)
     placeholder = note_word._medication_placeholder(source_table)
-    expected = (original[source_table.start:placeholder.start]
-                + original[placeholder.start:placeholder.end].replace(b"***", b"")
-                + original[placeholder.end:source_table.end])
     rendered = render_note_docx({"fengi_variant": variant, "selected_plan_tokens": []})
     generated, inserted_table = raw_table(rendered, normalize_pagination=True)
-    assert generated[inserted_table.start:inserted_table.end] == expected
+    inserted = generated[inserted_table.start:inserted_table.end]
+    assert inserted.startswith(original[source_table.start:placeholder.start])
+    assert inserted.endswith(original[placeholder.end:source_table.end])
     root = tree(rendered)
     cell = medication_cell(section_table(root, HEADING))
-    assert text(cell) == "" and cell.find("w:p", NS) is not None
+    assert [text(p) for p in cell.findall("w:p", NS)] == ["None"]
+    assert cell.find("w:p/w:pPr/w:jc", NS).get(W + "val") == "left"
     assert text(root).count("***") == 2
     assert "with ***." in text(section_table(root, "ASSESSMENT"))
 

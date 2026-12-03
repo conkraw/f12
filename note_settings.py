@@ -4,6 +4,18 @@ from __future__ import annotations
 import re
 
 
+CRITICAL_CARE_TIME_PHRASE = "ACKZCRITICALCARETIME"
+
+
+def with_critical_care_time(tokens: list[str], phrase_style: str) -> list[str]:
+    """End every note with the requested phrase, without supplying a duration."""
+    if phrase_style not in ("at", "dot"):
+        raise ValueError("Choose template references or dot phrases for the note.")
+    references = ("@" + CRITICAL_CARE_TIME_PHRASE + "@", "." + CRITICAL_CARE_TIME_PHRASE)
+    footer = references[0 if phrase_style == "at" else 1]
+    return [token for token in tokens if token not in references] + [footer]
+
+
 def normalize_phrase_name(value: str) -> str:
     """Accept a copied reference, but store only its exact identifier."""
     if not isinstance(value, str):

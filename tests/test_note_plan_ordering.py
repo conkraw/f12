@@ -84,13 +84,15 @@ def _word_paragraphs(data):
 
 def _assert_matching_plan_formats(result, note_type):
     tokens = result["selected_plan_tokens"]
+    footer = "@ACKZCRITICALCARETIME@" if result["phrase_style"] == "at" else ".ACKZCRITICALCARETIME"
+    expected = tokens + [footer]
     # Exact Plan paragraphs also reject additional system or subcategory
     # headings without forbidding the original template's examination labels.
     text_plan = result["text"].rsplit("\nPLAN\n", 1)[1]
-    assert [line for line in text_plan.splitlines() if line.strip()] == tokens
+    assert [line for line in text_plan.splitlines() if line.strip()] == expected
     paragraphs = _word_paragraphs(render_note_docx(result, note_type=note_type))
     plan_index = paragraphs.index("PLAN")
-    assert [line for line in paragraphs[plan_index + 1:] if line] == tokens
+    assert [line for line in paragraphs[plan_index + 1:] if line] == expected
     return paragraphs
 
 
@@ -134,10 +136,10 @@ def test_first_generated_note_orders_systems_and_groups_detected_viruses(note_ty
     assert "@ACKZARRHYTHMIA@" in result["selected_plan_tokens"]
     assert "ACZKARRHYTHMIA" not in result["text"]
     if note_type == "progress":
-        for label in ("Drips:", "Scheduled:", "PRN:"):
-            assert any(line.startswith(label) for line in paragraphs)
-        assert "Drips: Fentanyl at 2 mcg/kg/hr" in paragraphs
-        assert "PRN: Fentanyl 20 mcg Q1H PRN" in paragraphs
+        for label in ("Drips:", "Scheduled:", "PRNs:"):
+            assert label in paragraphs
+        assert paragraphs[paragraphs.index("Drips:") + 1] == "Fentanyl at 2 mcg/kg/hr"
+        assert paragraphs[paragraphs.index("PRNs:") + 1] == "Fentanyl 20 mcg Q1H PRN"
     else:
         assert "MEDICATIONS FOR REVIEW" not in paragraphs
         assert not any("Fentanyl" in value or "Pantoprazole" in value for value in paragraphs)
@@ -169,7 +171,7 @@ def test_manual_plan_selection_uses_system_order_instead_of_click_order(note_typ
 
 def test_every_catalog_entry_has_one_system_and_catalog_systems_follow_requested_order():
     catalog = get_phrase_catalog()
-    assert len(catalog) == 100
+    assert len(catalog) == 101
     assert len({row["id"] for row in catalog}) == len(catalog)
     assert {row["system"] for row in catalog} == set(SYSTEM_NAMES)
     positions = [SYSTEM_NAMES.index(row["system"]) for row in catalog]
@@ -218,5 +220,6 @@ def test_milrinone_and_low_albumin_follow_cv_then_fengi_in_both_exports(note_typ
     if note_type == "attestation":
         assert not any("Milrinone" in line for line in paragraphs)
     else:
-        assert "Drips: Milrinone at 0.5 mcg/kg/min" in paragraphs
+        assert "Drips:" in paragraphs
+        assert paragraphs[paragraphs.index("Drips:") + 1] == "Milrinone at 0.5 mcg/kg/min"
     assert sheet == before

@@ -162,7 +162,7 @@ def test_exact_template_tokens_and_medications_stay_in_their_main_sections():
     assert "{ACKNEUROEXAM:45450}" in neuro
     assert "Drips:\nFentanyl at 2 mcg/kg/hr" in neuro
     assert "Scheduled:\nClobazam 100 mg Q12H" in neuro
-    assert "PRN:\nFentanyl 20 mcg Q1H PRN" in neuro
+    assert "PRNs:\nFentanyl 20 mcg Q1H PRN" in neuro
     assert "Antiepileptic" not in neuro
     assert "Pantoprazole" in text.split("{ACKFENGI:45365}")[1].split("HEMATOLOGY")[0]
     assert "Ferrous sulfate" in text.split("HEMATOLOGY")[1].split("INFECTIOUS DISEASES")[0]
@@ -390,7 +390,9 @@ def test_held_pantoprazole_does_not_select_ulcer_risk():
 def test_manual_selection_can_add_catalog_plans_and_clear_all_defaults():
     sheet = sheet_with(order("Pantoprazole", "20 mg", section="FEN / GI"))
     assert "@ACKZATRISKFORGASTRICULCERS@" in generate_note(sheet)["text"]
-    assert generate_note(sheet, selected_ids=[])["text"].rstrip().endswith("PLAN")
+    empty = generate_note(sheet, selected_ids=[])
+    assert empty["selected_plan_tokens"] == []
+    assert empty["text"].rsplit("\nPLAN\n", 1)[1] == "@ACKZCRITICALCARETIME@\n"
     result = generate_note(sheet, phrase_style="dot", selected_ids=["tbi", "rhinovirus"])
     assert ".ACKZTBI" in result["text"] and ".ACKZRHINOVIRUS" in result["text"]
     assert "@ACKZATRISKFORGASTRICULCERS@" not in result["text"]
@@ -409,7 +411,7 @@ def test_alternate_diagnoses_destination_is_supported_without_scanning_all_notes
 
 def test_catalog_is_independent_and_invalid_names_cannot_insert_arbitrary_note_text():
     catalog = get_phrase_catalog()
-    assert sum(row["verified"] for row in catalog) == 100
+    assert sum(row["verified"] for row in catalog) == 101
     assert next(row for row in catalog if row["id"] == "metabolic_acidosis")["verified"] is True
     assert len({row["id"] for row in catalog}) == len(catalog)
     original_phrase = catalog[0]["phrase"]
@@ -513,7 +515,7 @@ PLAN
     assert indexed(result)["gastric_ulcer_risk"]["selected"]
     assert "Fentanyl" not in result["text"] and "Pantoprazole" not in result["text"]
     assert "Clobazam" not in result["text"] and "MEDICATIONS" not in result["text"]
-    assert all(label not in result["text"] for label in ("Drips:", "Scheduled:", "PRN:"))
+    assert all(label not in result["text"] for label in ("Drips:", "Scheduled:", "PRNs:"))
     assert sheet == before
 
 
@@ -523,12 +525,12 @@ def test_attestation_uses_only_selected_tokens_and_supports_dot_format_and_custo
         note_type="attestation", phrase_style="dot", selected_ids=["tbi", "acute_hypoxemic_invasive"],
         phrase_overrides={"acute_hypoxemic_invasive": "MYINVASIVEPHRASE"},
     )
-    assert result["text"].split("\nPLAN\n")[1] == ".ACKZTBI\n.MYINVASIVEPHRASE\n"
+    assert result["text"].split("\nPLAN\n")[1] == ".ACKZTBI\n.MYINVASIVEPHRASE\n.ACKZCRITICALCARETIME\n"
     assert result["selected_plan_tokens"] == [".ACKZTBI", ".MYINVASIVEPHRASE"]
     assert result["phrase_style"] == "dot"
     assert "@ACKZATRISKFORGASTRICULCERS@" not in result["text"]
     empty = generate_note(sheet_with(), note_type="attestation", selected_ids=[])
-    assert empty["text"].endswith("\nPLAN\n")
+    assert empty["text"].rsplit("\nPLAN\n", 1)[1] == "@ACKZCRITICALCARETIME@\n"
     assert empty["selected_plan_tokens"] == []
 
 

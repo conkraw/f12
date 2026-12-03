@@ -1,4 +1,17 @@
-# PICU Handoff 6.132
+# PICU Handoff 6.133
+
+Progress note medication sections now show `None` when empty. Populated
+sections place `Drips:`, `Scheduled:`, and `PRNs:` on their own lines, with
+each medication below its label. All medication content is left aligned.
+Documented hypothyroidism or a matching diagnostic code adds the
+`ACKZHYPOTHYROIDISM` plan suggestion. Both note types end with one
+`ACKZCRITICALCARETIME` reference, using the selected phrase style.
+
+Read [V6133_README.md](V6133_README.md) for installation and note details.
+Use UPDATE_FILES.txt, VALIDATION_NOTE_UPDATES_6133.txt, and
+BUILD_MANIFEST_6133.json for this release.
+
+## Retained from 6.132
 
 PT/OT and CAPD screening orders now appear on a Neuro Care line at the bottom
 of Neuro, after the existing medications and notes. Only ordered items are
@@ -22,13 +35,11 @@ the compact lab cards and larger device text, dated SBS, SCD/TEDS in Heme,
 and the earlier note improvements. Level of Care retains descriptive text
 without the trailing numeric category code.
 
-Read [V6132_README.md](V6132_README.md) for installation and display details.
-Use UPDATE_FILES.txt, VALIDATION_ORDER_SECTIONS_6132.txt, and
-BUILD_MANIFEST_6132.json for this release.
+Read [V6132_README.md](V6132_README.md) for the earlier order-placement details.
 
 ## Historical release notes, 6.109 and earlier
 
-The instructions below describe earlier releases. Use V6132_README.md when
+The instructions below describe earlier releases. Use V6133_README.md when
 installing the current update.
 
 ## HC percentile beside the measurement in Labs / Vitals

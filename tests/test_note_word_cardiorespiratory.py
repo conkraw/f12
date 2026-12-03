@@ -79,9 +79,9 @@ def test_every_selected_table_replaces_its_anchor_and_contains_each_medication_o
     assert anchor not in text(root)
     assert sum(text(p) == heading for p in root.iter(W + "p")) == 1
     assert [text(p) for p in cell.iter(W + "p")] == [
-        f"Drips: Synthetic {section} infusion at 2 mcg/kg/hr",
-        f"Scheduled: Synthetic {section} medication 10 mg Q12H",
-        f"PRN: Synthetic {section} medication 2 mg Q6H PRN",
+        "Drips:", f"Synthetic {section} infusion at 2 mcg/kg/hr",
+        "Scheduled:", f"Synthetic {section} medication 10 mg Q12H",
+        "PRNs:", f"Synthetic {section} medication 2 mg Q6H PRN",
     ]
     for values in result["medications"]["sections"][section].values():
         for value in values:
@@ -114,19 +114,19 @@ def test_each_source_table_is_byte_identical_except_medications_and_heading_pagi
 
 
 @pytest.mark.parametrize("family,variant", SOURCE_HASHES)
-def test_empty_medications_clear_only_the_selected_medication_placeholder(family, variant):
+def test_empty_medications_mark_only_the_selected_medication_cell_none(family, variant):
     paths, key, _, heading, _ = FAMILIES[family]
     source, source_table = raw_table(paths[variant].read_bytes(), heading, normalize_pagination=True)
     placeholder = note_word._medication_placeholder(source_table)
-    expected = (source[source_table.start:placeholder.start]
-                + source[placeholder.start:placeholder.end].replace(b"***", b"")
-                + source[placeholder.end:source_table.end])
     output = render_note_docx({key: variant, "selected_plan_tokens": []})
     generated, generated_table = raw_table(output, heading, normalize_pagination=True)
-    assert generated[generated_table.start:generated_table.end] == expected
+    inserted = generated[generated_table.start:generated_table.end]
+    assert inserted.startswith(source[source_table.start:placeholder.start])
+    assert inserted.endswith(source[placeholder.end:source_table.end])
     root = tree(output)
     cell = medication_cell(section_table(root, heading))
-    assert text(cell) == "" and cell.find("w:p", NS) is not None
+    assert [text(p) for p in cell.findall("w:p", NS)] == ["None"]
+    assert cell.find("w:p/w:pPr/w:jc", NS).get(W + "val") == "left"
     assert text(root).count("***") == 1
     assert "with ***." in text(section_table(root, "ASSESSMENT"))
 
@@ -212,7 +212,7 @@ def test_clinical_heading_rows_keep_the_following_row_without_changing_visual_fo
 
 
 @pytest.mark.parametrize("first_group", ["Drips", "Scheduled", "PRN"])
-def test_inline_group_labels_keep_the_first_medication_in_the_same_paragraph_without_keep_chains(first_group):
+def test_group_labels_have_separate_bold_lines_without_long_keep_chains(first_group):
     values = [f"Synthetic layout medication {index} with a long recorded order description" for index in range(60)]
     result = {"cardiovascular_variant": "art_cvl_ecls", "cardiovascular_include_pacemaker": True,
               "medications": {"sections": {"Cardiovascular": {first_group: values}}}}
@@ -222,18 +222,22 @@ def test_inline_group_labels_keep_the_first_medication_in_the_same_paragraph_wit
     table = section_table(root, "CARDIOVASCULAR")
     cell = medication_cell(table)
     paragraphs = cell.findall("w:p", NS)
-    assert text(paragraphs[0]) == first_group + ": " + values[0]
+    label = "PRNs:" if first_group == "PRN" else first_group + ":"
+    assert text(paragraphs[0]) == label
+    assert text(paragraphs[1]) == values[0]
     runs = paragraphs[0].findall("w:r", NS)
-    assert len(runs) == 2 and text(runs[0]) == first_group + ": " and text(runs[1]) == values[0]
+    assert len(runs) == 1 and text(runs[0]) == label
     assert runs[0].find("w:rPr/w:b", NS) is not None
-    assert runs[1].find("w:rPr/w:b", NS) is None
+    assert paragraphs[1].find("w:r/w:rPr/w:b", NS) is None
     assert not paragraphs[0].findall(".//w:br", NS)
     assert not cell.findall(".//w:tbl", NS)
     for value in values:
         assert text(root).count(value) == 1
     for paragraph in paragraphs:
-        assert paragraph.find("w:pPr/w:keepNext", NS).get(W + "val") == "0"
+        expected_keep = "1" if text(paragraph) in ("Drips:", "Scheduled:", "PRNs:") else "0"
+        assert paragraph.find("w:pPr/w:keepNext", NS).get(W + "val") == expected_keep
         assert paragraph.find("w:pPr/w:keepLines", NS).get(W + "val") == "0"
+        assert paragraph.find("w:pPr/w:jc", NS).get(W + "val") == "left"
 
 
 @pytest.mark.parametrize("flag", [False, True])

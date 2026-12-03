@@ -185,11 +185,12 @@ def test_new_tokens_are_deduplicated_system_ordered_editable_and_identical_in_wo
     expected = ["@" + catalog[key]["phrase"] + "@" if style == "at" else "." + catalog[key]["phrase"] for key in expected_ids]
     assert result["selected_plan_tokens"] == expected
     assert len(expected) == len(set(expected))
-    assert result["text"].split("\nPLAN\n", 1)[1].split() == expected
+    footer = "@ACKZCRITICALCARETIME@" if style == "at" else ".ACKZCRITICALCARETIME"
+    assert result["text"].split("\nPLAN\n", 1)[1].split() == expected + [footer]
     with ZipFile(BytesIO(render_note_docx(result, note_type=note_type))) as archive:
         document = ET.fromstring(archive.read("word/document.xml"))
     paragraphs = ["".join(t.text or "" for t in p.iter(W + "t")) for p in document.iter(W + "p")]
-    assert [p for p in paragraphs[paragraphs.index("PLAN") + 1:] if p] == expected
+    assert [p for p in paragraphs[paragraphs.index("PLAN") + 1:] if p] == expected + [footer]
     assert sheet == before
     manual = generate_note(sheet, selected_ids=["hlhs", "trisomy21"], note_type=note_type)
     assert manual["selected_plan_tokens"] == ["@ACKZTRISOMY21@", "@ACKZHLHS@"]
@@ -207,7 +208,7 @@ def test_new_catalog_entries_preserve_six_system_order_and_exact_names():
     assert list(dict.fromkeys(row["system"] for row in catalog)) == [
         "Neurologic", "Respiratory", "Cardiovascular", "FEN / GI", "Hematology", "Infectious Disease",
     ]
-    assert len(catalog) == 96
+    assert len(catalog) == 101
 
 
 def test_custom_diagnosis_destination_and_duplicate_source_lines_remain_read_only():

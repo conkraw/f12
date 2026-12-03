@@ -19,6 +19,7 @@ from note_fengi import FENGI_TEMPLATE_FILES
 from note_neuro import NEURO_TEMPLATE_FILES
 from note_respiratory import RESP_TEMPLATE_FILES
 from note_cardiovascular import CV_TEMPLATE_FILES
+from note_settings import with_critical_care_time
 
 
 TEMPLATE_FILES = {
@@ -467,25 +468,41 @@ def _sections(result: dict) -> dict:
     return sections
 
 
+def _medication_formatting(formatting: tuple[bytes, bytes]) -> tuple[bytes, bytes]:
+    # Medication paragraphs use direct alignment, independent of the source
+    # assessment paragraph or an inherited paragraph/table style. Preserve all
+    # its other spacing and run properties.
+    paragraph_properties, run_properties = formatting
+    alignment = b'<w:jc w:val="left"/>'
+    paragraph_properties, aligned = re.subn(
+        rb'<w:jc\b[^>]*(?:/>|>.*?</w:jc\s*>)', alignment,
+        paragraph_properties, flags=re.S,
+    )
+    if not aligned:
+        # These properties follow justification in the Word paragraph schema.
+        following = re.search(
+            rb'<w:(?:textDirection|textAlignment|textboxTightWrap|outlineLvl|divId|cnfStyle|rPr|sectPr|pPrChange)\b',
+            paragraph_properties,
+        )
+        offset = following.start() if following else len(paragraph_properties)
+        paragraph_properties = paragraph_properties[:offset] + alignment + paragraph_properties[offset:]
+    return paragraph_properties, run_properties
+
+
 def _medication_paragraphs(groups: dict, formatting: tuple[bytes, bytes], *, table_cell: bool = False) -> bytes:
+    formatting = _medication_formatting(formatting)
     if not any(groups.get(group) for group in _GROUPS):
-        return b""
+        return _new_paragraph("None", formatting)
     pieces = []
     for group in _GROUPS:
         values = groups.get(group) or []
         if not values:
             continue
-        if table_cell:
-            # An inline label cannot be stranded when its table row splits.
-            # Keep only the generated label bold, and avoid paragraph keep
-            # chains that can push an oversized medication row to a new page.
-            first = _new_paragraph(group + ": ", formatting, heading=True, keep_next=False)
-            first = first[:-len(b"</w:p>")] + _new_run(values[0], formatting[1]) + b"</w:p>"
-            pieces.append(first)
-            pieces.extend(_new_paragraph(value, formatting) for value in values[1:])
-        else:
-            pieces.append(_new_paragraph(group + ":", formatting, heading=True))
-            pieces.extend(_new_paragraph(value, formatting) for value in values)
+        label = "PRNs" if group == "PRN" else group
+        # Keep only the group heading with its first medication. Each medication
+        # remains a separate wrapping paragraph, without a long keep-next chain.
+        pieces.append(_new_paragraph(label + ":", formatting, heading=True))
+        pieces.extend(_new_paragraph(value, formatting) for value in values)
     return b"".join(pieces)
 
 
@@ -552,11 +569,11 @@ def _neuro_content(source: bytes, groups: dict, formatting: tuple[bytes, bytes])
 
 
 def _plan_tokens(result: dict) -> list[str]:
+    style = result.get("phrase_style", "at")
+    if style not in ("at", "dot"):
+        raise NoteWordError("The generated note phrase format is invalid.")
     supplied = result.get("selected_plan_tokens")
     if supplied is None:
-        style = result.get("phrase_style", "at")
-        if style not in ("at", "dot"):
-            raise NoteWordError("The generated note phrase format is invalid.")
         supplied = []
         for row in result.get("suggestions") or []:
             if row.get("selected") and row.get("phrase"):
@@ -571,7 +588,7 @@ def _plan_tokens(result: dict) -> list[str]:
             raise NoteWordError("A selected plan item is not a valid Epic phrase token.")
         if token not in tokens:
             tokens.append(token)
-    return tokens
+    return with_critical_care_time(tokens, style)
 
 
 def _insert_content(source: bytes, result: dict, note_type: str, fengi_source: bytes | None = None,
@@ -617,12 +634,13 @@ def _insert_content(source: bytes, result: dict, note_type: str, fengi_source: b
             edits.extend(_table_heading_edits(table, source))
         standard = {name for name, _ in _SYSTEM_ANCHORS} | {"Hematology", "Infectious Disease"}
         extra = []
+        medication_formatting = _medication_formatting(formatting)
         for section, groups in sections.items():
             if section not in standard and any(groups.values()):
-                extra.append(_new_paragraph(section, formatting, heading=True))
+                extra.append(_new_paragraph(section, medication_formatting, heading=True))
                 extra.append(_medication_paragraphs(groups, formatting))
         if extra:
-            content = _new_paragraph("ADDITIONAL MEDICATIONS", formatting, heading=True) + b"".join(extra)
+            content = _new_paragraph("ADDITIONAL MEDICATIONS", medication_formatting, heading=True) + b"".join(extra)
             offset = _table(root, "ASSESSMENT").start
             edits.append((offset, offset, content))
     # Attestation intentionally never reads the medication payload. The source

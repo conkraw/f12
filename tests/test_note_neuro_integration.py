@@ -98,9 +98,14 @@ def test_all_seven_selected_sections_have_neuro_medications_once_in_the_correct_
     if variant in ("tbi", "icp_monitoring"):
         assert plain.count("{ICPMONITORSITE:45483}") == text(neuro).count("{ICPMONITORSITE:45483}") == 1
         assert "{???}" not in plain + text(neuro)
+    med_lines = [text(p) for p in cell.findall(W + "p")]
     for group in ("Drips", "Scheduled", "PRN"):
-        assert group + ":" in plain and group + ":" in text(cell)
-        for medication in result["medications"]["sections"]["Neurologic"][group]:
+        label = "PRNs:" if group == "PRN" else group + ":"
+        assert label in plain.splitlines() and label in med_lines
+        values = result["medications"]["sections"]["Neurologic"][group]
+        start = med_lines.index(label) + 1
+        assert med_lines[start:start + len(values)] == values
+        for medication in values:
             assert result["text"].count(medication) == text(root).count(medication) == 1
             assert medication in plain and medication in text(cell)
     paragraphs = [text(p) for p in root.iter(W + "p")]
@@ -112,7 +117,7 @@ def test_all_seven_selected_sections_have_neuro_medications_once_in_the_correct_
 
 
 @pytest.mark.parametrize("variant,phrase,distinctive", VARIANTS)
-def test_empty_neuro_medication_cell_removes_its_placeholder_without_removing_exam_or_monitoring(variant, phrase, distinctive):
+def test_empty_neuro_medication_cell_shows_none_without_removing_exam_or_monitoring(variant, phrase, distinctive):
     sheet = example(variant)
     sheet["medications"] = []
     result = generate_note(sheet)
@@ -120,7 +125,8 @@ def test_empty_neuro_medication_cell_removes_its_placeholder_without_removing_ex
     root = tree(render_note_docx(result))
     neuro = section(root, "NEUROLOGY")
     cell = medication_cell(neuro)
-    assert text(cell).strip() == "" and cell.find(W + "p") is not None
+    assert [text(p) for p in cell.findall(W + "p")] == ["None"]
+    assert "MEDICATIONS\nNone" in result["text"].split("NEUROLOGY", 1)[1].split("\n\nRESPIRATORY\n", 1)[0]
     assert "{ACKNEUROEXAM:45450}" in text(neuro)
     assert distinctive in text(neuro)
     assert "***" not in text(neuro)
@@ -177,6 +183,6 @@ def test_attestation_does_not_acquire_neuro_tables_or_medications(variant, phras
     assert result["neuro_variant"] is None
     assert result["neuro_phrase"] == result["neuro_reason"] == ""
     root = tree(render_note_docx(result, note_type="attestation"))
-    for value in ("NEUROLOGY", "Fentanyl", "Clobazam", "Drips:", "Scheduled:", "PRN:"):
+    for value in ("NEUROLOGY", "Fentanyl", "Clobazam", "Drips:", "Scheduled:", "PRNs:"):
         assert value not in result["text"] + text(root)
     assert text(root).count("***") == result["text"].count("***") == 1

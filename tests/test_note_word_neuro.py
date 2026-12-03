@@ -57,8 +57,8 @@ def test_selected_neuro_table_replaces_anchor_and_contains_each_medication_once(
     assert "{CKNEUROSMARTLIST:45213}" not in text(root)
     cell = medication_cell(table)
     assert [text(p) for p in cell.iter(W + "p")] == [
-        "Drips: Fentanyl at 2 mcg/kg/hr", "Scheduled: Clobazam 100 mg Q12H",
-        "PRN: Fentanyl 20 mcg Q1H PRN",
+        "Drips:", "Fentanyl at 2 mcg/kg/hr", "Scheduled:", "Clobazam 100 mg Q12H",
+        "PRNs:", "Fentanyl 20 mcg Q1H PRN",
     ]
     for values in result["medications"]["sections"]["Neurologic"].values():
         for value in values:
@@ -93,19 +93,19 @@ def test_neuro_table_is_byte_identical_except_medications_and_heading_pagination
 
 
 @pytest.mark.parametrize("variant", SOURCE_HASHES)
-def test_empty_neuro_medications_clear_only_the_designated_cell(variant):
+def test_empty_neuro_medications_mark_only_the_designated_cell_none(variant):
     original_data = NEURO_TEMPLATE_FILES[variant].read_bytes()
     source, original_table = raw_table(original_data, normalize_pagination=True)
     placeholder = note_word._medication_placeholder(original_table)
-    expected = (source[original_table.start:placeholder.start]
-                + source[placeholder.start:placeholder.end].replace(b"***", b"")
-                + source[placeholder.end:original_table.end])
     generated_data = render_note_docx({"neuro_variant": variant, "selected_plan_tokens": []})
     generated, inserted_table = raw_table(generated_data, normalize_pagination=True)
-    assert generated[inserted_table.start:inserted_table.end] == expected
+    inserted = generated[inserted_table.start:inserted_table.end]
+    assert inserted.startswith(source[original_table.start:placeholder.start])
+    assert inserted.endswith(source[placeholder.end:original_table.end])
     root = tree(generated_data)
     cell = medication_cell(section_table(root, HEADING))
-    assert text(cell) == "" and cell.find("w:p", NS) is not None
+    assert [text(p) for p in cell.findall("w:p", NS)] == ["None"]
+    assert cell.find("w:p/w:pPr/w:jc", NS).get(W + "val") == "left"
     assert text(root).count("***") == 1
     assert "with ***." in text(section_table(root, "ASSESSMENT"))
 
@@ -157,7 +157,8 @@ def test_selected_neuro_template_keeps_plan_heading_with_first_item_without_chan
     empty = package(render_note_docx({"neuro_variant": "none", "selected_plan_tokens": []}))["word/document.xml"]
     empty_root = note_word._parse_xml(empty)
     empty_header = note_word._paragraph(note_word._table(empty_root, "PLAN"), "PLAN")
-    assert empty[empty_header.start:empty_header.end] == original_paragraph
+    assert empty[empty_header.start:empty_header.end] == original_paragraph.replace(
+        b"<w:pPr>", b"<w:pPr><w:keepNext/>", 1)
 
 
 @pytest.mark.parametrize("fengi_variant", ["under_2", "age_2_plus"])

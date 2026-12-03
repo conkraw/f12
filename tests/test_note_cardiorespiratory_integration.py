@@ -96,9 +96,14 @@ def test_all_supplied_sections_select_from_handoff_and_keep_medications_in_the_c
         assert "Clobazam" not in text(table) + plain[system]
         assert "Pantoprazole" not in text(table) + plain[system]
         assert "***" not in text(cell) + plain[system]
+        med_lines = [text(p) for p in cell.findall(W + "p")]
         for group in ("Drips", "Scheduled", "PRN"):
-            assert group + ":" in text(cell) and group + ":" in plain[system]
-            for medication in result["medications"]["sections"][system][group]:
+            label = "PRNs:" if group == "PRN" else group + ":"
+            assert label in med_lines and label in plain[system].splitlines()
+            values = result["medications"]["sections"][system][group]
+            start = med_lines.index(label) + 1
+            assert med_lines[start:start + len(values)] == values
+            for medication in values:
                 assert text(root).count(medication) == result["text"].count(medication) == 1
                 assert medication in text(cell) and medication in plain[system]
     titles = [text(next(table.iter(W + "p"))) for table in root.find(W + "body").findall(W + "tbl")]
@@ -117,7 +122,7 @@ def test_all_supplied_sections_select_from_handoff_and_keep_medications_in_the_c
 
 
 @pytest.mark.parametrize("resp,cv,resp_phrase,cv_phrase,distinctive", CASES)
-def test_empty_medication_cells_do_not_keep_placeholders_or_change_selection(resp, cv, resp_phrase, cv_phrase, distinctive):
+def test_empty_medication_cells_show_none_without_changing_selection(resp, cv, resp_phrase, cv_phrase, distinctive):
     sheet = example(resp, cv)
     sheet["medications"] = []
     result = generate_note(sheet)
@@ -125,7 +130,8 @@ def test_empty_medication_cells_do_not_keep_placeholders_or_change_selection(res
     assert result["respiratory_variant"] == resp and result["cardiovascular_variant"] == cv
     for title in ("RESPIRATORY", "CARDIOVASCULAR"):
         cell = medication_cell(section(root, title))
-        assert text(cell) == "" and cell.find(W + "p") is not None
+        assert [text(p) for p in cell.findall(W + "p")] == ["None"]
+    assert all("MEDICATIONS\nNone" in plain for plain in plain_sections(result).values())
     assert text(root).count("***") == 2
 
 

@@ -18,6 +18,7 @@ from note_neuro import NEURO_TEMPLATE_FILES, select_neuro_variant
 from note_respiratory import RESP_TEMPLATE_FILES, select_respiratory_variant
 from note_cardiovascular import CV_TEMPLATE_FILES, select_cardiovascular_variant
 from note_medications import build_note_medications
+from note_settings import with_critical_care_time
 from note_medication_rules import medication_note_candidates
 from note_findings import clinical_note_candidates
 from diagnostic_triggers import ELECTROLYTE_IDS, diagnosis_trigger_records
@@ -25,6 +26,17 @@ from electrolyte_evidence import electrolyte_supported_ids
 from capd import has_current_capd
 from ventilation import mode_rule
 from ventilator_modes import spec
+
+
+# Specific hypothyroidism codes, including dotted and compact Epic exports.
+# E01/E06/P72 thyroid disorders need explicit hypothyroidism wording because
+# those broader codes do not establish hypothyroidism on their own.
+# Source: CMS ICD-10-CM Definitions Manual, thyroid and endocrine diagnoses.
+# https://www.cms.gov/icd10m/FY2027-nprm-v44-fullcode-cms/fullcode_cms/P1313.html
+# https://www.cms.gov/icd10m/FY2027-nprm-v44-fullcode-cms/fullcode_cms/P0264.html
+_HYPOTHYROIDISM_CODES = re.compile(
+    r"\b(?:E02|E03(?:\.?[0-589])?|E89\.?0)\b(?![A-Z0-9]|\.\d)", re.I
+)
 
 
 # Exact phrase names transcribed from the supplied screenshots, with the
@@ -86,6 +98,9 @@ _RULES = (
     ("hypomagnesemia", "Hypomagnesemia", "ACKZHYPOMAGNESEMIA", r"hypomagnes(?:ae|e)mia"),
     ("hyponatremia", "Hyponatremia", "ACKZHYPONATREMIA", r"hyponatr(?:ae|e)mia"),
     ("hypophosphatemia", "Hypophosphatemia", "ACKZHYPOPHOSPHATEMIA", r"hypophosphat(?:ae|e)mia"),
+    ("hypothyroidism", "Hypothyroidism", "ACKZHYPOTHYROIDISM",
+     r"hypothyroidism|underactive[- ]thyroid|thyroid (?:hypofunction|hormone deficiency)|myx(?:oe|e)dema coma|"
+     + _HYPOTHYROIDISM_CODES.pattern),
     ("medication_hypotension", "Hypotension due to medication", "ACKZHYPOTENSIONDUETOMEDICATION", r"hypotension (?:due to|secondary to|from) (?:medication|sedation|sedatives|fentanyl|midazolam)|(?:medication|sedation)[- ](?:related|induced) hypotension"),
     ("hypovolemic_shock", "Hypovolemic shock", "ACKZHYPOVOLEMICSHOCK", r"hypovol(?:ae|e)mic shock"),
     ("influenza", "Influenza", "ACKZINFLUENZA", r"influenza(?: [AB])?"),
@@ -166,7 +181,7 @@ _PLAN_GROUPS = (
         "acute_liver_failure", "transaminitis", "rhabdomyolysis",
         "hyperkalemia", "hypokalemia", "hypernatremia", "hyponatremia",
         "hypocalcemia", "hypomagnesemia", "hypophosphatemia", "hypoglycemia",
-        "stress_hyperglycemia", "diabetic_ketoacidosis",
+        "stress_hyperglycemia", "diabetic_ketoacidosis", "hypothyroidism",
     )),
     ("Hematology", (
         "anemia", "thrombocytopenia", "coagulopathy",
@@ -204,7 +219,7 @@ _RESP_FAILURE = re.compile(
 )
 _AGITATION = re.compile(r"\b(?:restlessness(?: and agitation)?|agitation)\b", re.I)
 _BASELINE_IDS = frozenset({
-    "hlhs", "metachromatic_leukodystrophy", "prematurity", "trisomy13", "trisomy18", "trisomy21",
+    "hlhs", "metachromatic_leukodystrophy", "prematurity", "trisomy13", "trisomy18", "trisomy21", "hypothyroidism",
 })
 _NEW_DIAGNOSIS_IDS = _BASELINE_IDS | {"chylous_effusion"}
 _RELATIVE = r"(?:mother|father|sibling|brother|sister|cousin|aunt|uncle|grandmother|grandfather|grandparent)"
@@ -382,6 +397,20 @@ def _mld_is_diagnosis(line: str, match: re.Match) -> bool:
             or bool(re.fullmatch(r"\s*(?:(?:primary|known|confirmed)\s+)?(?:diagnosis|dx)\s*:\s*", line[:match.start()], re.I)))
 
 
+def _hypothyroidism_assertion(line: str, match: re.Match) -> str | None:
+    """Keep code brackets from hiding a negated or resolved diagnosis."""
+    def context(value: str) -> str:
+        value = _HYPOTHYROIDISM_CODES.sub(" ", value)
+        # "Without goiter" describes E03.1. It does not negate hypothyroidism.
+        value = re.sub(r"(\bhypothyroidism\s*,?\s+)without\s+goit(?:er|re)\b", r"\1", value, flags=re.I)
+        return re.sub(r"[\[\]()]", " ", value)
+
+    before, after = context(line[:match.start()]), context(line[match.end():])
+    normalized = before + "hypothyroidism" + after
+    normalized_match = _PATTERNS["hypothyroidism"].match(normalized, len(before))
+    return _new_diagnosis_assertion("hypothyroidism", normalized, normalized_match)
+
+
 def _prematurity_evidence(line: str):
     for match in _PATTERNS["prematurity"].finditer(line):
         yield match, None
@@ -475,6 +504,8 @@ def _suggestions(sheet: dict, medications: dict, catalog: list[dict], settings: 
         if key in ELECTROLYTE_IDS and key not in corroborated_electrolytes:
             return
         states = assertions.get(key, set())
+        if key == "hypothyroidism" and not states & {"positive", "uncertain"}:
+            return
         if states and states <= {"negative", "history", "risk"}:
             return
         if key not in found:
@@ -540,7 +571,8 @@ def _suggestions(sheet: dict, medications: dict, catalog: list[dict], settings: 
             for match in _PATTERNS[key].finditer(line):
                 if key == "metachromatic_leukodystrophy" and not _mld_is_diagnosis(line, match):
                     continue
-                state = _new_diagnosis_assertion(key, line, match)
+                state = (_hypothyroidism_assertion(line, match) if key == "hypothyroidism"
+                         else _new_diagnosis_assertion(key, line, match))
                 if state is not None:
                     reason = ("Uncertain diagnosis in handoff: " if state == "uncertain" else "Documented diagnosis: ") + line
                     record(key, state, reason)
@@ -677,10 +709,10 @@ def _medication_lines(groups: dict | None) -> str:
     for group in ("Drips", "Scheduled", "PRN"):
         values = (groups or {}).get(group) or []
         if values:
-            lines.append(group + ":")
+            lines.append(("PRNs" if group == "PRN" else group) + ":")
             lines.extend(str(value) for value in values)
             lines.append("")
-    return "\n".join(lines).rstrip()
+    return "\n".join(lines).rstrip() or "None"
 
 
 def _template_section_rows(template_path) -> list[list[str]]:
@@ -748,7 +780,7 @@ def _render_note(medications: dict, suggestions: list[dict], phrase_style: str,
                  cardiovascular_variant: str | None = None,
                  cardiovascular_include_pacemaker: bool = False,
                  include_capd: bool = False) -> str:
-    phrases = _selected_plan_tokens(suggestions, phrase_style)
+    phrases = with_critical_care_time(_selected_plan_tokens(suggestions, phrase_style), phrase_style)
     if note_type == "attestation":
         return _ATTESTATION_TEMPLATE + ("\n".join(phrases) + "\n" if phrases else "")
     sections: dict[str, dict] = {}
@@ -804,7 +836,7 @@ MRSA SCREEN
     extras = []
     for section, groups in sections.items():
         meds = _medication_lines(groups)
-        if section not in standard_sections and meds:
+        if section not in standard_sections and any(groups.get(group) for group in ("Drips", "Scheduled", "PRN")):
             extras.append(str(section) + "\n" + meds)
     if extras:
         blocks.append("ADDITIONAL MEDICATIONS\n\n" + "\n\n".join(extras))

@@ -1,6 +1,26 @@
-# PICU Handoff 6.122
+# PICU Handoff note utility, 6.133
 
-## New in this update
+## New in 6.133
+
+Progress note systems without medications display one left-aligned `None`.
+Populated groups use separate `Drips:`, `Scheduled:`, and `PRNs:` label lines,
+with one medication per line below. All generated medication content is left
+aligned in Word. The text preview uses the same labels and line breaks.
+
+Documented hypothyroidism or a matching E02, E03, or E89.0 diagnosis code
+adds `ACKZHYPOTHYROIDISM` to the FEN/GI plan suggestions. The patient's own
+documented history is eligible. Family history, screening, negated or resolved
+diagnoses, and medication or laboratory evidence alone do not add this plan.
+
+Every progress note and attending attestation ends with one
+`ACKZCRITICALCARETIME` reference in the selected phrase style. This required
+footer follows the optional diagnosis references and remains present when
+all optional plans are removed. It does not supply a time value.
+The ROS SmartList remains left aligned.
+
+See V6133_README.md for installation and validation details.
+
+## Retained from 6.122
 
 The note generator now applies the requested toxidrome, brain hemorrhage and
 nonaccidental trauma references. Electrolyte plans require matching laboratory
@@ -49,7 +69,7 @@ Both exports use the original uploaded Word templates. Existing styles, tables, 
 
 The progress note selects full neurologic, respiratory, and cardiovascular sections from the supplied templates. Each system's medications appear inside its selected table's Medications cell. The age-appropriate FEN/GI section appears immediately before Hematology, with its medications inside the supplied table's Medications cell. Hematology and Infectious Diseases use their existing medication blocks. The extra medication review captions are omitted.
 
-Each main system keeps the simple Drips, Scheduled, and PRN lists. Inside a Word table, each group starts with its bold label and first medication on the same line. Additional medications appear on their own lines, keeping long lists readable across pages. Therapeutic category names such as Bowel Regimen, GI prophylaxis, and Antiepileptic help identify suggested plans internally and do not become medication subheadings in the Word document or plain-text note. Recorded doses and rates are copied without new dose, weight, fluid, nutrition, or PRN-count calculations. A missing drip rate is marked for review. Held or stopped orders carry their status instead of a stale rate and do not supply active-medication plan suggestions.
+Each main system keeps the simple Drips, Scheduled, and PRN lists. Each populated group starts with its bold label on a separate left-aligned line, displayed as Drips:, Scheduled:, or PRNs:. Every medication follows on its own left-aligned line, keeping long lists readable across pages. A system without medications displays one left-aligned None. Therapeutic category names such as Bowel Regimen, GI prophylaxis, and Antiepileptic help identify suggested plans internally and do not become medication subheadings in the Word document or plain-text note. Recorded doses and rates are copied without new dose, weight, fluid, nutrition, or PRN-count calculations. A missing drip rate is marked for review. Held or stopped orders carry their status instead of a stale rate and do not supply active-medication plan suggestions.
 
 The attending attestation keeps its original wording, examination SmartLists, assessment, and clinical-indication reference. Its plan uses the same automatic suggestions, but the document contains no medication lists.
 
@@ -136,7 +156,7 @@ The attending attestation retains its original structure and does not acquire a 
 
 ## Automatic plan references
 
-Plan references are arranged in this order: Neurologic, Respiratory, Cardiovascular, FEN/GI, Hematology, then Infectious Diseases. The plan contains only the diagnosis references. It does not add system names or therapeutic subcategory headings. This order is the same in the preview, progress-note Word download, attending-attestation Word download, and optional manual plan selections.
+Plan references are arranged in this order: Neurologic, Respiratory, Cardiovascular, FEN/GI, Hematology, then Infectious Diseases. The selected diagnosis references are followed by the required ACKZCRITICALCARETIME reference. The plan does not add system names or therapeutic subcategory headings. This order is the same in the preview, progress-note Word download, attending-attestation Word download, and optional manual plan selections.
 
 When more than one supported virus is present, the viral references are adjacent within the infectious-disease portion of the plan. Each virus keeps its own exact SmartPhrase. Repeated evidence for the same diagnosis still produces only one reference.
 

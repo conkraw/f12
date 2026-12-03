@@ -85,9 +85,12 @@ def test_age_selected_section_precedes_hematology_with_its_medications_inside(ag
     for group in ("Drips", "Scheduled", "PRN"):
         values = result["medications"]["sections"]["FEN / GI"][group]
         assert values
-        for index, value in enumerate(values):
-            expected_line = group + ": " + value if index == 0 else value
-            assert expected_line in med_lines and plain_section.count(value) == 1
+        label = "PRNs:" if group == "PRN" else group + ":"
+        assert label in med_lines and label in plain_section.splitlines()
+        start = med_lines.index(label) + 1
+        assert med_lines[start:start + len(values)] == values
+        for value in values:
+            assert value in med_lines and plain_section.count(value) == 1
             assert text(document).count(value) == 1
     for other_medication in ("Clobazam", "Ferrous sulfate", "Ceftriaxone"):
         assert other_medication not in text(section)
@@ -103,16 +106,15 @@ def test_age_selected_section_precedes_hematology_with_its_medications_inside(ag
 
 
 @pytest.mark.parametrize("age", ["18 months", "24 months"])
-def test_empty_age_selected_section_keeps_other_placeholders_and_has_an_empty_medication_cell(age):
+def test_empty_age_selected_section_keeps_other_placeholders_and_marks_medications_none(age):
     sheet = example(age)
     sheet["medications"] = []
     result = generate_note(sheet)
     section = table(word_tree(result), FENGI_TITLE)
     cell = medication_cell(section)
-    assert text(cell).strip() == ""
-    assert cell.find(W + "p") is not None
+    assert [text(p) for p in cell.findall(W + "p")] == ["None"]
     assert text(section).count("***") == 1
-    assert "MEDICATIONS\nABDOMINAL IMAGING INTERPRETATION" in result["text"]
+    assert "MEDICATIONS\nNone\nABDOMINAL IMAGING INTERPRETATION" in result["text"]
 
 
 @pytest.mark.parametrize("age", ["", "unknown", "104 weeks"])
@@ -134,6 +136,6 @@ def test_attestation_stays_free_of_the_progress_fengi_table_and_medications(age)
     assert result["fengi_variant"] is None
     assert not any("FEN/GI" in warning for warning in result["warnings"])
     output = text(word_tree(result, "attestation"))
-    for absent in (FENGI_TITLE, "Pantoprazole", "Drips:", "Scheduled:", "PRN:"):
+    for absent in (FENGI_TITLE, "Pantoprazole", "Drips:", "Scheduled:", "PRNs:"):
         assert absent not in result["text"] and absent not in output
     assert output.count("***") == 1

@@ -1,0 +1,61 @@
+PICU Handoff 6.133 validation
+Release date: 2026-12-02
+
+Source
+Repository: conkraw/f12
+Verified baseline commit: 7672749f3b9d7be4a633926c59b4fa7a92ea2857
+Prior cumulative update: PICU_Handoff_v6_132_Update.zip
+The package also retains the subsequent ROS alignment correction already
+present in the verified repository baseline.
+
+Focused automated tests: 731 passed in 36.23 seconds
+Command: python -m pytest <the 14 suites listed below> -q
+
+test_note_updates_6133.py
+test_note_generator.py
+test_note_new_diagnoses.py
+test_note_plan_ordering.py
+test_note_word.py
+test_note_word_neuro.py
+test_note_word_fengi.py
+test_note_word_cardiorespiratory.py
+test_note_neuro_integration.py
+test_note_fengi_integration.py
+test_note_cardiorespiratory_integration.py
+test_note_utility_native.py
+test_note_utility_access.py
+test_note_settings.py
+
+Verified behavior
+- Empty standard medication systems display one None line.
+- Populated groups use separate Drips:, Scheduled:, and PRNs: label lines.
+- Every medication is a separate left-aligned Word paragraph.
+- Left alignment is explicit even when source paragraphs are centered or
+  right aligned. Existing non-alignment paragraph properties are retained.
+- Medication counts, order, doses, rates, source immutability, and the
+  existing selected-system template behavior pass the focused checks.
+- Hypothyroidism wording and bounded dotted or compact diagnosis codes add
+  ACKZHYPOTHYROIDISM once in the existing plan order.
+- Family history, negative or resolved diagnoses, screening, unrelated
+  thyroid codes, malformed codes, and medication or lab evidence alone do
+  not automatically add the hypothyroidism plan.
+- Congenital hypothyroidism without goiter remains an eligible diagnosis.
+- Pretibial or localized myxedema alone does not add the hypothyroidism
+  plan. The myxedema synonym requires an explicit coma diagnosis.
+- Both note types and both phrase styles end with ACKZCRITICALCARETIME once.
+- Removing all optional plans retains the critical-care-time footer.
+- Selected plan tokens retain their existing diagnosis-only meaning.
+- The note format version is updated so newly generated documents use 6.133.
+- Native Streamlit note generation and download workflow checks pass.
+
+Word visual review
+Populated progress note: all 6 rendered pages reviewed.
+Empty-medication progress note: all 6 rendered pages reviewed.
+Attending attestation: both rendered pages reviewed.
+All 14 pages show the expected layout without clipping, overlap, missing
+text, or missing glyphs. ROS remains left aligned. The required footer is
+the final line. Synthetic samples are excluded from the update package.
+
+Deployment
+This is an update package for the existing installed application.
+The running Streamlit app has not been deployed by this package.

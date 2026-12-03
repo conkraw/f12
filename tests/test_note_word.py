@@ -113,28 +113,34 @@ def sample_result():
     }
 
 
-def test_empty_attestation_returns_the_original_template_unchanged():
+def test_empty_attestation_keeps_template_parts_and_adds_required_closing_phrase():
     result = {"medications": {"sections": {}}, "selected_plan_tokens": []}
-    assert render_note_docx(result, note_type="attestation") == TEMPLATE_FILES["attestation"].read_bytes()
+    original = package(TEMPLATE_FILES["attestation"].read_bytes())
+    generated = package(render_note_docx(result, note_type="attestation"))
+    assert set(original) == set(generated)
+    assert all(original[name] == generated[name] for name in original if name != "word/document.xml")
+    root = ET.fromstring(generated["word/document.xml"])
+    assert text(root).count("@ACKZCRITICALCARETIME@") == 1
+    assert [text(p) for p in root.iter(W + "p")][-1] == "@ACKZCRITICALCARETIME@"
+    assert "None" not in text(root)
 
 
-def test_empty_progress_clears_only_medication_placeholders_and_sets_heading_pagination():
+def test_empty_progress_marks_standard_medication_sections_none_and_keeps_template_resources():
     original_data = TEMPLATE_FILES["progress"].read_bytes()
     original = package(original_data)
     source = original["word/document.xml"]
     assert source.count(b"<w:t>***</w:t>") == 2
     result = {"medications": {"sections": {}}, "selected_plan_tokens": []}
     generated_data = render_note_docx(result)
-    expected = dict(original)
-    expected["word/document.xml"] = source.replace(b"<w:t>***</w:t>", b"<w:t></w:t>")
     generated_parts = package(generated_data)
-    generated_parts["word/document.xml"] = without_heading_keep_next(generated_parts["word/document.xml"])
-    expected["word/document.xml"] = without_heading_keep_next(expected["word/document.xml"])
-    assert generated_parts == expected
+    assert set(generated_parts) == set(original)
+    assert all(generated_parts[name] == original[name] for name in original if name != "word/document.xml")
     document = tree(generated_data)
     for label in ("HEMATOLOGY", "INFECTIOUS DISEASES"):
         cell = medication_cell(section_table(document, label))
-        assert text(cell) == "" and cell.find("w:p", NS) is not None
+        assert [text(p) for p in cell.findall("w:p", NS)] == ["None"]
+        assert cell.find("w:p/w:pPr/w:jc", NS).get(W + "val") == "left"
+    assert sum(text(p) == "None" for p in document.iter(W + "p")) == 6
     assert "with ***." in text(section_table(document, "ASSESSMENT"))
     assert text(document).count("***") == 1
     assert TEMPLATE_FILES["progress"].read_bytes() == original_data
@@ -191,7 +197,7 @@ def test_medications_are_below_smartlists_and_inside_the_correct_original_cells(
     for section, medication in ((heme, "Ferrous sulfate 15 mg Daily"), (infectious, "Ceftriaxone 500 mg Q24H")):
         cell = medication_cell(section)
         assert medication in text(cell)
-        assert [text(p) for p in cell.iter(W + "p")] == ["Scheduled: " + medication]
+        assert [text(p) for p in cell.iter(W + "p")] == ["Scheduled:", medication]
     assert "Unmapped example 1 mg Daily" in text(document)
     assert "ADDITIONAL MEDICATIONS" in text(document)
     assert "MEDICATIONS FOR REVIEW" not in text(document)
@@ -266,9 +272,9 @@ def test_only_medication_placeholders_are_removed_when_split_across_word_runs(tm
         assert "*" not in text(cell)
         assert cell.find("w:p", NS) is not None
         if populated:
-            assert [text(p) for p in cell.iter(W + "p")][0].startswith("Scheduled: ")
+            assert [text(p) for p in cell.iter(W + "p")][0] == "Scheduled:"
         else:
-            assert text(cell) == ""
+            assert [text(p) for p in cell.iter(W + "p")] == ["None"]
     assert "with ***." in text(section_table(document, "ASSESSMENT"))
     assert path.read_bytes() == template_before
     assert package(path.read_bytes())["word/document.xml"] == changed
@@ -307,7 +313,7 @@ def test_selected_plan_tokens_consume_empty_tail_placeholders_without_blank_para
     body = list(document.find("w:body", NS))
     plan = section_table(document, "PLAN")
     tail = body[body.index(plan) + 1:]
-    assert [text(node) for node in tail if node.tag == W + "p"] == tokens
+    assert [text(node) for node in tail if node.tag == W + "p"] == tokens + ["@ACKZCRITICALCARETIME@"]
     assert tail[-1].tag == W + "sectPr"
 
 
@@ -342,7 +348,7 @@ def test_plan_placeholder_supports_both_empty_xml_paragraph_forms(tmp_path, monk
     body = list(document.find("w:body", NS))
     plan_table = section_table(document, "PLAN")
     tail = body[body.index(plan_table) + 1:]
-    assert [text(node) for node in tail if node.tag == W + "p"] == ["@ACKZTBI@"]
+    assert [text(node) for node in tail if node.tag == W + "p"] == ["@ACKZTBI@", "@ACKZCRITICALCARETIME@"]
     assert tail[-1].tag == W + "sectPr"
 
 
@@ -366,3 +372,38 @@ def test_missing_required_anchor_fails_instead_of_silently_dropping_medications(
 def test_invalid_plan_tokens_cannot_add_unreviewed_text(token):
     with pytest.raises(NoteWordError, match="valid Epic phrase token"):
         render_note_docx({"selected_plan_tokens": [token]}, note_type="attestation")
+
+
+@pytest.mark.parametrize("alignment", ["center", "right"])
+def test_medications_override_source_alignment_without_changing_the_assessment(tmp_path, monkeypatch, alignment):
+    original = TEMPLATE_FILES["progress"].read_bytes()
+    source = package(original)["word/document.xml"]
+    root = note_word._parse_xml(source)
+    assessment = next(p for p in note_word._nodes(root, "p") if note_word._text(p).startswith("The patient is a "))
+    properties = next(node for node in assessment.children if node.name == note_word._W + "pPr")
+    changed = source[:properties.close_start] + ('<w:jc w:val="' + alignment + '"/>').encode() + source[properties.close_start:]
+    path = tmp_path / "aligned_assessment.docx"
+    write_with_document(original, changed, path)
+    monkeypatch.setitem(TEMPLATE_FILES, "progress", path)
+    result = sample_result()
+    result["medications"]["sections"]["Respiratory"] = {}
+    generated = tree(render_note_docx(result))
+    medication_values = {
+        value for groups in result["medications"]["sections"].values()
+        for values in groups.values() for value in values
+    }
+    medication_values.update({"Drips:", "Scheduled:", "PRNs:", "None", "ADDITIONAL MEDICATIONS", "Other Medications"})
+    actual = {}
+    for paragraph in generated.iter(W + "p"):
+        if text(paragraph) in medication_values:
+            actual[text(paragraph)] = paragraph
+            assert [node.get(W + "val") for node in paragraph.findall("w:pPr/w:jc", NS)] == ["left"]
+    assert set(actual) == medication_values
+    assessment = next(p for p in generated.iter(W + "p") if text(p).startswith("The patient is a "))
+    assert assessment.find("w:pPr/w:jc", NS).get(W + "val") == alignment
+
+
+@pytest.mark.parametrize("note_type", ["progress", "attestation"])
+def test_invalid_phrase_style_is_rejected_even_with_supplied_plan_tokens(note_type):
+    with pytest.raises(NoteWordError, match="phrase format is invalid"):
+        render_note_docx({"phrase_style": "invalid", "selected_plan_tokens": []}, note_type=note_type)
