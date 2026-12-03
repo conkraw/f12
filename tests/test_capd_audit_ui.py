@@ -4,6 +4,7 @@ These tests exercise the page and fragment functions with a widget stub.
 They do not claim to emulate a browser or a physical printer.
 """
 from copy import deepcopy
+from contextlib import nullcontext
 import csv
 from datetime import datetime, timezone
 from io import StringIO
@@ -47,6 +48,8 @@ class AuditUI:
                                 raising=False)
         for name in ("button", "selectbox", "dataframe", "download_button", "rerun"):
             monkeypatch.setattr(app.st, name, getattr(self, name), raising=False)
+        monkeypatch.setattr(app.st, "columns", lambda count: [nullcontext() for _ in range(count)],
+                            raising=False)
 
     def button(self, label, **kwargs):
         key = kwargs.get("key")
@@ -54,6 +57,8 @@ class AuditUI:
         clicked = key in self.clicks and not kwargs.get("disabled", False)
         if clicked:
             self.clicks.remove(key)
+            if callable(kwargs.get("on_click")):
+                kwargs["on_click"](*kwargs.get("args", ()), **kwargs.get("kwargs", {}))
         return clicked
 
     def selectbox(self, label, options, **kwargs):
@@ -139,7 +144,7 @@ def report_ui(app, monkeypatch):
     monkeypatch.setattr(app, "CapdAuditStore", backend_factory)
     monkeypatch.setattr(app, "session_capd_audit_recorder", lambda value: recorder)
     monkeypatch.setattr(app, "display_time", lambda: datetime(2026, 12, 3, 16, tzinfo=EASTERN))
-    app.st.session_state.update(page="Audit", capd_audit_recorder=recorder,
+    app.st.session_state.update(page="Patient Safety Check", capd_audit_recorder=recorder,
                                 capd_audit_context="synthetic-storage-context")
     return SimpleNamespace(app=app, ui=ui, recorder=recorder, backend=backend,
                            store=store, creations=creations)
@@ -147,21 +152,27 @@ def report_ui(app, monkeypatch):
 
 def test_audit_landing_has_named_button_and_no_history_read_until_clicked(report_ui):
     env = report_ui
-    env.app.audit_page(env.store)
+    env.app.patient_safety_page(env.store)
     assert any(event[:3] == ("button", "CAPD Audit", "open_capd_audit")
                for event in env.ui.events)
+    assert env.ui.text("title") == "Patient Safety Check"
+    assert [event[1] for event in env.ui.events if event[0] == "button"] == [
+        "CAPD Audit", "Foley Catheters", "CVC"]
     assert env.backend.calls == [] and env.creations == []
     assert env.ui.tables == []
     env.ui.clicks.add("open_capd_audit")
-    env.app.audit_page(env.store)
+    env.app.patient_safety_page(env.store)
     assert env.backend.calls == [("list",), ("load", "2026-12")]
     assert env.app.st.session_state["capd_audit_open"] is True
+    assert "One row per date" not in env.ui.text("caption")
+    assert "Nursing documentation compliance =" not in env.ui.text("caption")
+    assert "Physician order compliance =" not in env.ui.text("caption")
 
 
 def test_report_has_date_first_requested_columns_and_matching_csv(report_ui):
     env = report_ui
     env.ui.clicks.add("open_capd_audit")
-    env.app.audit_page(env.store)
+    env.app.patient_safety_page(env.store)
     rows, options = env.ui.tables[-1]
     assert list(rows[0]) == options["column_order"] == COLUMNS
     assert options["hide_index"] is True
@@ -176,14 +187,14 @@ def test_report_has_date_first_requested_columns_and_matching_csv(report_ui):
     assert parsed.fieldnames == COLUMNS
     csv_rows = list(parsed)
     assert [row["Nursing documentation compliance"] for row in csv_rows] == ["N/A", "50.0%"]
-    assert "does not establish when an assessment was performed" in env.ui.text("caption")
+    assert "does not establish when an assessment was performed" not in env.ui.text("caption")
 
 
 def test_current_report_displays_nursing_and_order_compliance_separately(report_ui):
     env = report_ui
     env.backend.records["2026-12"] = [dict(record(), order_evaluable=10, ordered=8)]
     env.ui.clicks.add("open_capd_audit")
-    env.app.audit_page(env.store)
+    env.app.patient_safety_page(env.store)
     row = env.ui.tables[-1][0][0]
     assert row["CAPD documented"] == 5 and row["CAPD orders"] == 8
     assert row["Nursing documentation compliance"] == "50.0%"
@@ -195,7 +206,7 @@ def test_month_selector_loads_only_the_requested_month(report_ui):
     env = report_ui
     env.ui.clicks.add("open_capd_audit")
     env.ui.selections["capd_audit_month"] = "2026-11"
-    env.app.audit_page(env.store)
+    env.app.patient_safety_page(env.store)
     assert env.backend.calls == [("list",), ("load", "2026-11")]
     selector = next(item for item in env.ui.events if item[0] == "selectbox")
     assert selector[1] == "Reporting month"
@@ -207,13 +218,13 @@ def test_month_selector_loads_only_the_requested_month(report_ui):
 def test_report_cache_avoids_repeated_reads_and_refresh_reloads(report_ui):
     env = report_ui
     env.ui.clicks.add("open_capd_audit")
-    env.app.audit_page(env.store)
+    env.app.patient_safety_page(env.store)
     env.backend.records["2026-12"][0]["documented"] = 8
-    env.app.audit_page(env.store)
+    env.app.patient_safety_page(env.store)
     assert env.backend.calls == [("list",), ("load", "2026-12")]
     assert env.ui.tables[-1][0][1]["Nursing documentation compliance"] == "50.0%"
     env.ui.clicks.add("refresh_capd_audit")
-    env.app.audit_page(env.store)
+    env.app.patient_safety_page(env.store)
     assert env.backend.calls == [("list",), ("load", "2026-12"),
                                   ("list",), ("load", "2026-12")]
     assert env.ui.tables[-1][0][1]["Nursing documentation compliance"] == "80.0%"
@@ -224,7 +235,7 @@ def test_storage_errors_are_static_and_visible_without_claiming_an_empty_report(
     env = report_ui
     env.backend.fail = failure
     env.ui.clicks.add("open_capd_audit")
-    env.app.audit_page(env.store)
+    env.app.patient_safety_page(env.store)
     assert "could not be loaded" in env.ui.text("error")
     assert "Refresh report" in env.ui.text("error")
     assert "PRIVATE_STORAGE_RESPONSE" not in str(env.ui.events)
@@ -235,7 +246,7 @@ def test_storage_errors_are_static_and_visible_without_claiming_an_empty_report(
 def test_session_only_mode_explicitly_has_no_audit_persistence(report_ui):
     env = report_ui
     env.ui.clicks.add("open_capd_audit")
-    env.app.audit_page(None)
+    env.app.patient_safety_page(None)
     assert "Session-only test prints are not recorded" in env.ui.text("info")
     assert env.backend.calls == [] and env.creations == []
     assert env.ui.tables == [] and env.ui.downloads == []
@@ -289,7 +300,7 @@ def test_completed_revision_refreshes_audit_once_without_extending_session_activ
     assert ss["last_activity"] == activity
     env.app.capd_audit_save_status()
     assert env.ui.reruns == 1 and env.backend.calls == []
-    env.app.audit_page(env.store)
+    env.app.patient_safety_page(env.store)
     assert env.backend.calls == [("list",), ("load", "2026-12")]
 
 
@@ -307,7 +318,7 @@ def test_retry_button_queues_failed_audits_without_writing_from_the_ui(report_ui
     env.app.st.session_state["capd_audit_open"] = True
     env.recorder.state.update(failed=1, revision=1)
     env.ui.clicks.add("retry_capd_audit")
-    env.app.audit_page(env.store)
+    env.app.patient_safety_page(env.store)
     assert env.recorder.retries == 1
     assert env.recorder.status()["pending"] == 1
     assert "Retry started" in env.ui.text("info")

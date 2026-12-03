@@ -1,24 +1,24 @@
-PICU Handoff 6.134
-Baseline: installed version 6.120 through 6.133
+PICU Handoff 6.135
+Baseline: installed version 6.120 through 6.134
 
 Copy every file in this cumulative update into the existing app repository.
 Preserve the templates and tests folder structure. Keep current Streamlit
-Secrets. Restart Streamlit and confirm Version 6.134. Reopen or print the handoff.
+Secrets. Include the new patient_safety.py file. Restart Streamlit and confirm
+Version 6.135. Open Patient Safety Check from the workspace menu.
 
-Level of Care displays ICU, PIMCU, or Med Surg for the corresponding imported
-description. MRSA Screen places the result and date on a separate line below
-the label. Clear negatives display as Not Detected. The newest included,
-eligible screen supplies the result and date.
+Patient Safety Check replaces Audit. CAPD Audit remains available with the
+long explanations removed. Foley Catheters lists current rooms with a Foley.
+CVC lists current central venous catheters and PICCs with line days and an
+exclamation point at 10 days or more.
 
-Earlier note medications, hypothyroidism, critical-care-time, ROS alignment,
-system order placement, layout, PT/OT detection, and CAPD audit updates are
-included. This is an update package for the existing app.
+Earlier Level of Care, MRSA, note medications, hypothyroidism, critical-care-
+time, ROS alignment, system order placement, layout, PT/OT detection, and
+CAPD audit updates are included. This updates the existing app.
 
-Application files changed since the verified 6.133 repository baseline:
+Application files changed since the verified 6.134 repository baseline:
 app.py
-demographics.py
 error_store.py
-mrsa.py
+patient_safety.py (new)
 
 Template correction retained from the prior ROS update:
 templates/attending_attestation.docx
@@ -64,12 +64,13 @@ note_utility.py
 note_word.py
 observations.py
 parser.py
+patient_safety.py
 problem_review.py
 sbs.py
 workspace_ui.py
 
-See V6134_README.md, VALIDATION_DEMOGRAPHICS_6134.txt, and
-BUILD_MANIFEST_6134.json for this release.
+See V6135_README.md, VALIDATION_PATIENT_SAFETY_6135.txt, and
+BUILD_MANIFEST_6135.json for this release.
 
 The package has not been deployed to the running Streamlit app. It contains
 no supplied patient examples or patient handoffs.

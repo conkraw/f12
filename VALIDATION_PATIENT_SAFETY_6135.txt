@@ -1,0 +1,56 @@
+PICU Handoff 6.135 validation
+Release date: 2026-12-02
+
+Source
+Repository: conkraw/f12
+Verified baseline commit: 92ec83faf0dfcc28b8383d04b57e9b5a7ca39887
+Prior cumulative update: PICU_Handoff_v6_134_Update.zip
+All 167 prior package files matched the current remote baseline.
+The existing devices.py dependency was also verified against remote main.
+Git blob: 33291598292a73f7122d8bdd06a82a357d3bf9e9
+
+Focused automated tests: 194 passed in 14.49 seconds
+test_patient_safety.py
+test_patient_safety_ui.py
+test_capd_audit_ui.py
+test_capd_audit_print.py
+test_capd_audit.py
+
+Eight UI tests use actual Streamlit AppTest widgets. All test handoffs and
+storage backends are synthetic. Network requests are blocked in native UI
+tests. The runtime reported six existing pypdf deprecation warnings.
+
+Verified behavior
+- Patient Safety Check replaces the Audit workspace name.
+- CAPD Audit, Foley Catheters, and CVC occupy one row of buttons.
+- The selected button is immediately highlighted.
+- The requested long CAPD explanations are removed.
+- CAPD report columns, CSV values, recording rules, and retry status pass.
+- Device buttons do not load CAPD history or create an audit recorder.
+- Foley lists one row per room with a qualifying current catheter.
+- Explicit non-Foley urinary devices are excluded.
+- CVC includes CVCs, PICCs, and recognized archived CVL entries.
+- PIVs and arterial lines are excluded from CVC.
+- CVC lists each distinct recorded line with its own day count.
+- Repeated U/V device entries are consolidated by documented identity.
+- Day 9 has no alert. Day 10 and later show an exclamation point.
+- Day counts use Eastern dates with insertion counted as Day 1.
+- Missing, invalid, and future insertion dates remain unknown.
+- Removed, excluded, and hidden failed-import device rows are omitted.
+- Hidden device sections produce a room-specific review message.
+- Current open drafts take precedence over saved versions of the same room.
+- Draft-only rooms are included and source handoffs are never modified.
+- Empty census and empty device lists receive distinct messages.
+
+Scope
+Production changes are limited to app.py, error_store.py, and new
+patient_safety.py. Existing device parsing, CAPD storage, compliance rules,
+Word notes, and handoff export templates are carried forward.
+
+Verification limit
+Native Streamlit widget tests passed. Browser screenshot validation was
+not performed because the local Chromium executable was unavailable.
+
+Deployment
+This package has not been deployed to the running app. No uploaded clinical
+examples or local preview artifacts are included.

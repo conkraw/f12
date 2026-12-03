@@ -1,4 +1,4 @@
-"""PICU Handoff v6.134: concise level of care and MRSA screen display."""
+"""PICU Handoff v6.135: Patient Safety Check with Foley and CVC lists."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -42,6 +42,7 @@ from capd_audit import audit_snapshot, audit_report_rows, audit_csv, REPORT_COLU
 from active_orders import lab_schedule_text
 from capd_audit_store import CapdAuditStore
 from capd_audit_runtime import CapdAuditRecorder
+from patient_safety import patient_safety_rows
 from save_status import (room_save_status, saved_time_text, latest_saved_time,
                          most_recent_save_caption, save_status_table)
 from parser import MAX_PASTE, SECTION_NAMES
@@ -2290,7 +2291,9 @@ def main() -> None:
         # Retire the old instructions workspace without discarding room drafts.
         if st.session_state.get("page") == "Instructions / SmartPhrase":
             st.session_state["page"] = "Handoff"
-        page = st.radio("Workspace", ["Handoff", "Print all", "Audit", "Utilities", "Admin", "Import errors"], key="page", on_change=workspace_changed, args=(store,))
+        if st.session_state.get("page") == "Audit":
+            st.session_state["page"] = "Patient Safety Check"
+        page = st.radio("Workspace", ["Handoff", "Print all", "Patient Safety Check", "Utilities", "Admin", "Import errors"], key="page", on_change=workspace_changed, args=(store,))
         st.caption("Shared storage connected" if store else "Session-only testing. No persistence.")
         st.button("Reload saved archive", on_click=reload_archive, args=(store,), disabled=store is None)
         st.button("Log out", on_click=clear_session)
@@ -2312,8 +2315,8 @@ def main() -> None:
         import_errors_page(store)
     elif page == "Print all":
         print_all_page(store)
-    elif page == "Audit":
-        audit_page(store)
+    elif page == "Patient Safety Check":
+        patient_safety_page(store)
     else:
         handoff_page(store)
 
@@ -3008,11 +3011,11 @@ def capd_audit_save_status() -> None:
     if status["pending"]:
         st.caption("Saving the CAPD audit. Your PDF is ready.")
     if status["failed"]:
-        st.warning("A CAPD audit has not been saved. Open Audit and retry before closing this session.")
+        st.warning("A CAPD audit has not been saved. Open Patient Safety Check and retry before closing this session.")
     elif not status["pending"] and status["last_saved_date"]:
         label = datetime.strptime(status["last_saved_date"], "%Y-%m-%d").strftime("%m/%d/%Y")
         st.caption("CAPD audit saved for " + label + ".")
-    if ss.get("page") == "Audit" and ss.get("capd_audit_open"):
+    if ss.get("page") == "Patient Safety Check" and ss.get("capd_audit_open"):
         observed = ss.setdefault("capd_audit_observed_revision", status["revision"])
         if observed != status["revision"]:
             ss["capd_audit_observed_revision"] = status["revision"]
@@ -3022,20 +3025,61 @@ def capd_audit_save_status() -> None:
                 st.rerun()
 
 
-def audit_page(store: GitHubVault | None) -> None:
-    st.title("Audit")
-    st.caption("Track CAPD nursing documentation and screening orders in the final afternoon handoff.")
+def patient_safety_device_list(view: str) -> None:
+    """Read current saved handoffs and newer drafts without recording a history."""
     ss = st.session_state
-    if st.button("CAPD Audit", key="open_capd_audit", type="primary", use_container_width=True):
-        ss["capd_audit_open"] = True
+    st.subheader("Foley Catheters" if view == "foley" else "Central Venous Catheters")
+    rooms = dict(ss.get("vault", {}).get("rooms", {}))
+    rooms.update(ss.get("drafts", {}))
+    if not rooms:
+        st.info("No current handoffs.")
+        return
+    report = patient_safety_rows(list(rooms.values()), display_time())
+    rows = report[view]
+    if rows:
+        count = len({row["Room"] for row in rows})
+        st.caption(str(count) + (" patient" if count == 1 else " patients"))
+        if view == "cvc":
+            rows = [{**row, "Days": "Unknown" if row["Days"] is None else str(row["Days"])}
+                    for row in rows]
+        st.dataframe(rows, hide_index=True, use_container_width=True,
+                     column_order=["Room"] if view == "foley" else ["Room", "Line", "Days", "Alert"])
+    else:
+        label = "Foley catheters" if view == "foley" else "central venous catheters"
+        st.info("No " + label + " are listed in the current handoffs.")
+    if view == "cvc":
+        st.caption("! = 10 days or more. PICCs are included.")
+    if report["unavailable_rooms"]:
+        st.caption("Device data needs review: " + ", ".join(report["unavailable_rooms"]) + ".")
+
+
+def select_patient_safety_check(view: str) -> None:
+    ss = st.session_state
+    ss["patient_safety_view"] = view
+    ss["capd_audit_open"] = view == "capd"
+    if view == "capd":
         ss.pop("capd_audit_months", None)
         ss.pop("capd_audit_report_cache", None)
-    if not ss.get("capd_audit_open"):
+
+
+def patient_safety_page(store: GitHubVault | None) -> None:
+    st.title("Patient Safety Check")
+    ss = st.session_state
+    view = ss.get("patient_safety_view", "capd" if ss.get("capd_audit_open") else "")
+    buttons = (("CAPD Audit", "open_capd_audit", "capd"),
+               ("Foley Catheters", "open_foley_check", "foley"),
+               ("CVC", "open_cvc_check", "cvc"))
+    for column, (label, key, name) in zip(st.columns(3), buttons):
+        with column:
+            st.button(label, key=key, type="primary" if view == name else "secondary",
+                      use_container_width=True, on_click=select_patient_safety_check, args=(name,))
+    view = ss.get("patient_safety_view", view)
+    if view in ("foley", "cvc"):
+        patient_safety_device_list(view)
+        return
+    if view != "capd":
         return
     st.subheader("CAPD Audit")
-    st.caption("One row per date, based on the latest full-census PDF downloaded from 12:00 PM through 11:59 PM Eastern. Preparing a packet or downloading selected patients does not record an audit.")
-    st.caption("Nursing documentation compliance = eligible patients with a documented CAPD score / eligible patients. Ped/Peds Cardiothoracic Surgery and displayed SBS -2 or -3 are excluded. A CAPD score of 0 counts as documented. No eligible patients is shown as N/A.")
-    st.caption("Physician order compliance = eligible patients with an active CAPD screening order / eligible patients. Orders assessed shows how many eligible handoffs include a readable active-orders report. Incomplete reports or older audit records show N/A for order compliance.")
     if store is None:
         st.info("Connect shared storage to save and view CAPD audit history. Session-only test prints are not recorded.")
         return
@@ -3079,7 +3123,6 @@ def audit_page(store: GitHubVault | None) -> None:
     st.download_button("Download CAPD audit (CSV)", audit_csv(records),
                        "capd_audit_" + month.replace("-", "_") + ".csv", "text/csv",
                        key="download_capd_audit", on_click="ignore")
-    st.caption("This report measures CAPD documentation and active order presence in the printed handoff. It does not establish when an assessment was performed, twice-daily completion, or who entered the order.")
 
 
 def select_admin_rule() -> None:

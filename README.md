@@ -1,13 +1,22 @@
-# PICU Handoff 6.134
+# PICU Handoff 6.135
+
+Patient Safety Check replaces the Audit workspace. Its buttons open the
+existing CAPD Audit report, a current Foley catheter room list, or a CVC
+list with line days and an exclamation point at 10 days or more. PICCs are
+included in the CVC list. The long CAPD explanations have been removed.
+
+Read [V6135_README.md](V6135_README.md) for installation and feature details.
+Use UPDATE_FILES.txt, VALIDATION_PATIENT_SAFETY_6135.txt, and
+BUILD_MANIFEST_6135.json for this release.
+
+## Retained from 6.134
 
 Level of Care now displays ICU, PIMCU, or Med Surg for the corresponding
 imported descriptions. The MRSA screen result and date appear together on
 their own line below the label. Clear negative results display as
 `Not Detected`, using the newest eligible screening result.
 
-Read [V6134_README.md](V6134_README.md) for installation and display details.
-Use UPDATE_FILES.txt, VALIDATION_DEMOGRAPHICS_6134.txt, and
-BUILD_MANIFEST_6134.json for this release.
+Read [V6134_README.md](V6134_README.md) for the earlier demographic display details.
 
 ## Retained from 6.133
 
@@ -48,7 +57,7 @@ Read [V6132_README.md](V6132_README.md) for the earlier order-placement details.
 
 ## Historical release notes, 6.109 and earlier
 
-The instructions below describe earlier releases. Use V6134_README.md when
+The instructions below describe earlier releases. Use V6135_README.md when
 installing the current update.
 
 ## HC percentile beside the measurement in Labs / Vitals
