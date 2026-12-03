@@ -1,0 +1,49 @@
+PICU Handoff 6.134 validation
+Release date: 2026-12-02
+
+Source
+Repository: conkraw/f12
+Verified baseline commit: 2f6e607d3d3bfbf041a5c1cdef25e04f2e6c8bc9
+Prior cumulative update: PICU_Handoff_v6_133_Update.zip
+All 164 files in the prior package matched the current remote baseline.
+
+Focused automated test suites
+test_mrsa_demographics.py
+test_level_of_care_6131.py
+test_pdf_cache.py
+test_pending_updates_integration.py
+
+165 tests passed in 15.44 seconds.
+The test runtime reported 100 existing pypdf deprecation warnings.
+No application failures were reported.
+
+Verified behavior
+- Intensive Care displays as ICU.
+- Intermediate Care displays as PIMCU.
+- Med Surg displays as Med Surg.
+- Unknown care descriptions retain their wording, without numeric bracket codes.
+- Original descriptions are retained in imported and saved encrypted records.
+- Clear negative MRSA results display as Not Detected.
+- Result and recorded date share a line below MRSA Screen:.
+- The newest included eligible result wins across MRSADNA and MRSANPADM.
+- Older positive results do not override a newer negative or pending result.
+- Positive, pending, and qualified result wording remains visible.
+- Future, excluded, missing, and failed-import screening behavior is retained.
+- Raw laboratory records and source handoffs are not mutated for display.
+- Text, HTML, individual PDFs, combined PDFs, and cached PDF behavior pass.
+
+Provided examples
+Both uploaded examples imported without errors. Each displayed PIMCU and
+the latest negative MRSA result with its collection date. Each produced a
+single-page PDF. Both pages were rendered and visually reviewed, with no
+clipping or overlap introduced by these changes.
+
+Independent review
+Only demographics.py and mrsa.py change display behavior. app.py and
+error_store.py contain version updates. The review found no unrelated
+production changes. All prior note functionality is carried forward.
+
+Deployment
+This is an update package for the existing app. The running app has not
+been deployed by this package. Uploaded clinical examples and rendered
+verification files are excluded from the package.

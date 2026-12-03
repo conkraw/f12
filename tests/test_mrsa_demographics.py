@@ -1,4 +1,4 @@
-"""Synthetic screening results retain polarity, dates, and archive identity."""
+"""Synthetic screening displays retain polarity, dates, and archive identity."""
 from copy import deepcopy
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -23,29 +23,35 @@ def imported(source: str, sheet: dict | None = None) -> dict:
     return out.sheet
 
 
-@pytest.mark.parametrize("value", ["Negative", "Not detected", "Positive", "Detected", "Pending", "Positive (A)"])
+@pytest.mark.parametrize("value,expected", [
+    ("Negative", "Not Detected"), ("Not detected", "Not Detected"),
+    ("Positive", "Positive"), ("Detected", "Detected"),
+    ("Pending", "Pending"), ("Positive (A)", "Positive (A)"),
+])
 @pytest.mark.parametrize("separator", ["\t", " "])
-def test_exact_text_polarity_is_preserved(value, separator):
+def test_result_polarity_and_date_are_preserved_on_their_own_line(value, expected, separator):
     sheet = imported(separator.join(("MRSADNA", value, "11/10/2026 08:30")))
-    assert mrsa_screen_text(sheet, NOW) == "MRSA Screen: " + value + " [11/10/2026 08:30]"
+    before = deepcopy(sheet)
+    assert mrsa_screen_text(sheet, NOW) == "MRSA Screen:\n" + expected + " [11/10/2026 08:30]"
+    assert sheet == before
 
 
 def test_exact_code_is_case_insensitive_and_allows_label_colon():
     sheet = imported("mrsadna:Not detected 11/10/2026")
-    assert mrsa_screen_text(sheet, NOW) == "MRSA Screen: Not detected [11/10/2026]"
+    assert mrsa_screen_text(sheet, NOW) == "MRSA Screen:\nNot Detected [11/10/2026]"
 
 
 def test_newest_negative_or_pending_does_not_reuse_older_positive():
-    for value in ("Not detected", "Pending"):
+    for value, expected in (("Not detected", "Not Detected"), ("Pending", "Pending")):
         sheet = imported("MRSADNA\tPositive\t11/09/2026 10:00\n"
                          "MRSADNA\t" + value + "\t11/10/2026 09:00\n"
                          "MRSADNA\tPositive\t11/10/2026 08:00")
-        assert mrsa_screen_text(sheet, NOW) == "MRSA Screen: " + value + " [11/10/2026 09:00]"
+        assert mrsa_screen_text(sheet, NOW) == "MRSA Screen:\n" + expected + " [11/10/2026 09:00]"
 
 
 def test_date_only_ties_follow_existing_epic_order_without_inventing_a_time():
     sheet = imported("MRSADNA\tNegative\t11/10/2026\nMRSADNA\tPositive\t11/10/2026")
-    assert mrsa_screen_text(sheet, NOW) == "MRSA Screen: Negative [11/10/2026]"
+    assert mrsa_screen_text(sheet, NOW) == "MRSA Screen:\nNot Detected [11/10/2026]"
 
 
 def test_screen_appears_once_in_demographics_with_original_date_and_not_lab_card():
@@ -53,11 +59,11 @@ def test_screen_appears_once_in_demographics_with_original_date_and_not_lab_card
     sheet["fields"]["Demographics / Weight"] = "Manual demographic note"
     with display_clock(NOW):
         fields = fields_with_medications(sheet)
-    assert fields["Demographics / Weight"] == "Manual demographic note\nMRSA Screen: Not detected [11/10/2026]"
+    assert fields["Demographics / Weight"] == "Manual demographic note\nMRSA Screen:\nNot Detected [11/10/2026]"
     assert "MRSADNA" not in repr(result_cards(sheet["labs"]))
     text = handoff_text(sheet, printed_at=NOW)
     assert text.count("MRSA Screen:") == 1
-    assert "Not detected [11/10/2026]" in text
+    assert "MRSA Screen:\nNot Detected [11/10/2026]" in text
 
 
 def test_included_results_only_and_no_unprovided_negative():
@@ -72,7 +78,7 @@ def test_included_results_only_and_no_unprovided_negative():
 def test_future_result_not_displayed_before_collection():
     sheet = imported("MRSADNA\tPositive\t11/10/2026 14:00\n"
                      "MRSADNA\tNegative\t11/09/2026")
-    assert mrsa_screen_text(sheet, NOW) == "MRSA Screen: Negative [11/09/2026]"
+    assert mrsa_screen_text(sheet, NOW) == "MRSA Screen:\nNot Detected [11/09/2026]"
 
 
 def test_failed_lab_import_does_not_present_retained_mrsa_as_refreshed():
@@ -97,10 +103,46 @@ def test_successful_reimport_clears_absent_screen_without_changing_manual_notes(
 def test_mrsa_markup_escapes_result_and_bolds_only_label():
     sheet = imported("MRSADNA\tNot detected <review>\t11/10/2026")
     markup = handoff_html(sheet, printed_at=NOW)
-    assert "<b>MRSA Screen:</b> Not detected &lt;review&gt; [11/10/2026]" in markup
+    assert "<b>MRSA Screen:</b>\nNot detected &lt;review&gt; [11/10/2026]" in markup
     assert "<b>Not detected" not in markup
 
 
 def test_unparseable_text_analyte_keeps_existing_recovery_behavior():
     result = parse_labs("UNRECOGNIZED Not detected 11/10/2026")
     assert result.error
+
+
+@pytest.mark.parametrize("value", [
+    "MRSA not detected", "MRSA DNA: Not Detected", "MRSADNA: negative",
+    "MRSANPADM Negative", "No MRSA detected", "No MRSA isolated.",
+])
+def test_clear_negative_wording_uses_one_concise_result(value):
+    sheet = imported("MRSANPADM\t" + value + "\t11/10/2026")
+    assert mrsa_screen_text(sheet, NOW) == "MRSA Screen:\nNot Detected [11/10/2026]"
+    assert sheet["labs"]["rows"][0]["value"] == value
+
+
+@pytest.mark.parametrize("value", [
+    "Pending (reference: Not Detected)",
+    "MRSA detected (A)",
+    "Not detected <review>",
+])
+def test_qualifiers_and_nonnegative_results_are_not_hidden(value):
+    sheet = imported("MRSANPADM\t" + value + "\t11/10/2026")
+    assert mrsa_screen_text(sheet, NOW) == "MRSA Screen:\n" + value + " [11/10/2026]"
+
+
+def test_newest_screen_wins_across_both_components_without_repeating_old_result():
+    sheet = imported("MRSANPADM\tMRSA detected (A)\t08/22/2026\n"
+                     "MRSADNA\tNot Detected\t11/09/2026")
+    before = deepcopy(sheet)
+    with display_clock(NOW):
+        fields = fields_with_medications(sheet)
+        text = handoff_text(sheet, NOW)
+        markup = handoff_html(sheet, NOW)
+    expected = "MRSA Screen:\nNot Detected [11/09/2026]"
+    assert fields["Demographics / Weight"] == expected
+    assert text.count(expected) == 1
+    assert "<b>MRSA Screen:</b>\nNot Detected [11/09/2026]" in markup
+    assert "MRSA detected (A)" not in fields["Demographics / Weight"]
+    assert sheet == before

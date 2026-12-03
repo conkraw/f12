@@ -6,6 +6,7 @@ from io import BytesIO
 import pytest
 from pypdf import PdfReader
 
+from demographics import level_of_care_text
 from exports import handoff_html, handoff_pdf, handoff_text, handoffs_pdf
 from importing import import_replacement, import_sections
 from lab_windows import EASTERN, display_clock
@@ -179,20 +180,75 @@ def test_legacy_sheet_and_level_description_survive_encrypted_storage():
     assert open_vault(seal_vault(vault, key), key) == vault
 
 
-def test_level_prints_once_in_demographics_in_text_html_and_pdf():
-    sheet = imported()
+@pytest.mark.parametrize("description,label", [
+    ("Intensive Care", "ICU"),
+    ("Intermediate Care", "PIMCU"),
+    ("Med Surg", "Med Surg"),
+])
+def test_level_prints_once_in_demographics_in_text_html_and_pdf(description, label):
+    sheet = imported(source(description + " [3]"))
     before = deepcopy(sheet)
     with display_clock(NOW):
         fields = fields_with_medications(sheet)
         outputs = [handoff_text(sheet, NOW), handoff_html(sheet, NOW),
                    pdf_text(handoff_pdf(sheet, NOW)), pdf_text(handoffs_pdf([sheet], NOW))]
-    assert fields["Demographics / Weight"].count("Level of Care: Intensive Care") == 1
+    assert fields["Demographics / Weight"].count("Level of Care: " + label) == 1
     assert "Level of Care" not in fields["Diagnoses"]
     for output in outputs:
         assert output.count("Level of Care:") == 1
-        assert "Intensive Care" in " ".join(output.split())
+        assert label in " ".join(output.split())
         assert "[3]" not in output
     assert sheet == before
+
+
+@pytest.mark.parametrize("value,label", [
+    ("intensive care", "ICU"),
+    ("INTENSIVE CARE [3]", "ICU"),
+    ("intermediate care", "PIMCU"),
+    (" Intermediate  Care [ 42 ] ", "PIMCU"),
+    ("MED SURG", "Med Surg"),
+    ("med surg [1]", "Med Surg"),
+    ("Unlisted monitoring tier [483]", "Unlisted monitoring tier"),
+    ("Special & Complex <review>", "Special & Complex <review>"),
+    ("Intensive Care Unit", "Intensive Care Unit"),
+    ("Monitoring [review]", "Monitoring [review]"),
+])
+def test_display_labels_are_case_insensitive_and_keep_unknown_descriptions(value, label):
+    sheet = {"level_of_care": value}
+    before = deepcopy(sheet)
+    assert level_of_care_text(sheet) == "Level of Care: " + label
+    assert sheet == before
+
+
+@pytest.mark.parametrize("value", [None, "", " \t", "[3]", " [ 3 ] "])
+def test_empty_saved_level_does_not_create_a_display_label(value):
+    sheet = {"level_of_care": value}
+    before = deepcopy(sheet)
+    assert level_of_care_text(sheet) == ""
+    assert level_of_care_text({}) == ""
+    assert sheet == before
+
+
+@pytest.mark.parametrize("description,label", [
+    ("Intensive Care [3]", "ICU"),
+    ("Intermediate Care [2]", "PIMCU"),
+    ("Med Surg [1]", "Med Surg"),
+])
+def test_archived_descriptions_use_current_display_labels_without_reimport(description, label):
+    sheet = imported()
+    sheet["level_of_care"] = description
+    vault = save_sheet_in(new_vault(), sheet)
+    key = generate_key()
+    restored = open_vault(seal_vault(vault, key), key)["rooms"][sheet["room"]]
+    before = deepcopy(restored)
+    assert restored["level_of_care"] == description
+    with display_clock(NOW):
+        assert "Level of Care: " + label in fields_with_medications(restored)["Demographics / Weight"]
+        assert "Level of Care: " + label in handoff_text(restored, NOW)
+        markup = handoff_html(restored, NOW)
+        assert label in markup
+        assert description not in markup
+    assert restored == before
 
 
 def test_level_description_is_html_escaped_and_plain_text_is_preserved():

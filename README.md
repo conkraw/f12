@@ -1,4 +1,15 @@
-# PICU Handoff 6.133
+# PICU Handoff 6.134
+
+Level of Care now displays ICU, PIMCU, or Med Surg for the corresponding
+imported descriptions. The MRSA screen result and date appear together on
+their own line below the label. Clear negative results display as
+`Not Detected`, using the newest eligible screening result.
+
+Read [V6134_README.md](V6134_README.md) for installation and display details.
+Use UPDATE_FILES.txt, VALIDATION_DEMOGRAPHICS_6134.txt, and
+BUILD_MANIFEST_6134.json for this release.
+
+## Retained from 6.133
 
 Progress note medication sections now show `None` when empty. Populated
 sections place `Drips:`, `Scheduled:`, and `PRNs:` on their own lines, with
@@ -7,9 +18,7 @@ Documented hypothyroidism or a matching diagnostic code adds the
 `ACKZHYPOTHYROIDISM` plan suggestion. Both note types end with one
 `ACKZCRITICALCARETIME` reference, using the selected phrase style.
 
-Read [V6133_README.md](V6133_README.md) for installation and note details.
-Use UPDATE_FILES.txt, VALIDATION_NOTE_UPDATES_6133.txt, and
-BUILD_MANIFEST_6133.json for this release.
+Read [V6133_README.md](V6133_README.md) for the earlier note details.
 
 ## Retained from 6.132
 
@@ -39,7 +48,7 @@ Read [V6132_README.md](V6132_README.md) for the earlier order-placement details.
 
 ## Historical release notes, 6.109 and earlier
 
-The instructions below describe earlier releases. Use V6133_README.md when
+The instructions below describe earlier releases. Use V6134_README.md when
 installing the current update.
 
 ## HC percentile beside the measurement in Labs / Vitals

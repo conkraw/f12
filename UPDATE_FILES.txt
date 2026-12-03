@@ -1,27 +1,24 @@
-PICU Handoff 6.133
-Baseline: installed version 6.120 through 6.132
+PICU Handoff 6.134
+Baseline: installed version 6.120 through 6.133
 
 Copy every file in this cumulative update into the existing app repository.
 Preserve the templates and tests folder structure. Keep current Streamlit
-Secrets. Restart Streamlit and confirm Version 6.133. Generate a new note.
+Secrets. Restart Streamlit and confirm Version 6.134. Reopen or print the handoff.
 
-Progress note medication sections use separate Drips:, Scheduled:, and PRNs:
-label lines. All medication content is left aligned. Empty systems show None.
-Documented hypothyroidism or a matching diagnosis code adds the
-ACKZHYPOTHYROIDISM plan. Both note types end with ACKZCRITICALCARETIME once.
-The earlier ROS alignment correction is also included.
+Level of Care displays ICU, PIMCU, or Med Surg for the corresponding imported
+description. MRSA Screen places the result and date on a separate line below
+the label. Clear negatives display as Not Detected. The newest included,
+eligible screen supplies the result and date.
 
-Earlier system order placement, Level of Care, layout, PT/OT detection,
-and CAPD audit updates are included. This is an update package for the
-existing app.
+Earlier note medications, hypothyroidism, critical-care-time, ROS alignment,
+system order placement, layout, PT/OT detection, and CAPD audit updates are
+included. This is an update package for the existing app.
 
-Application files changed since the verified 6.132 repository baseline:
+Application files changed since the verified 6.133 repository baseline:
 app.py
+demographics.py
 error_store.py
-note_generator.py
-note_settings.py
-note_utility.py
-note_word.py
+mrsa.py
 
 Template correction retained from the prior ROS update:
 templates/attending_attestation.docx
@@ -71,8 +68,8 @@ problem_review.py
 sbs.py
 workspace_ui.py
 
-See V6133_README.md, VALIDATION_NOTE_UPDATES_6133.txt, and
-BUILD_MANIFEST_6133.json for this release.
+See V6134_README.md, VALIDATION_DEMOGRAPHICS_6134.txt, and
+BUILD_MANIFEST_6134.json for this release.
 
 The package has not been deployed to the running Streamlit app. It contains
 no supplied patient examples or patient handoffs.

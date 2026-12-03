@@ -206,7 +206,7 @@ def test_future_mrsa_becomes_eligible_without_source_edit():
     b = cache.prepare(sheet, NOW + timedelta(minutes=2))
     assert a.signature != b.signature
     assert 'MRSA Screen:' not in pdf_text(a.data)
-    assert 'MRSA Screen: Positive' in pdf_text(b.data)
+    assert 'MRSA Screen:\nPositive' in pdf_text(b.data)
 
 
 def test_future_lab_value_change_rebuilds_even_when_date_is_unchanged():

@@ -18,6 +18,11 @@ MISSING = {"", "-", "--", "---", "n/a", "na", "none", "not documented", "not rec
 SERVICE_HEADING = re.compile(r"^\s*hospital[ \t]+service\s*[:\uff1a][ \t]*(.*)$", re.I)
 LEVEL_OF_CARE_HEADING = re.compile(r"^\s*level[ \t]+of[ \t]+care\s*[:\uff1a][ \t]*(.*)$", re.I)
 LEVEL_OF_CARE_CODE = re.compile(r"\s*\[\s*\d+\s*\]\s*$")
+LEVEL_OF_CARE_LABELS = {
+    "intensive care": "ICU",
+    "intermediate care": "PIMCU",
+    "med surg": "Med Surg",
+}
 SERVICE_MISSING = MISSING | {"unknown", "no data recorded", "***"}
 MAX_HOSPITAL_SERVICE = 200
 MAX_LEVEL_OF_CARE = 200
@@ -116,10 +121,11 @@ def hospital_service_text(sheet: dict) -> str:
 
 
 def level_of_care_text(sheet: dict) -> str:
-    """Display the description explicitly imported from the current A section."""
+    """Abbreviate known descriptions for display without changing stored text."""
     if "a" in sheet.get("import_warnings", {}):
         return ""
-    value = sheet.get("level_of_care", "").strip()
+    value = LEVEL_OF_CARE_CODE.sub("", sheet.get("level_of_care") or "").strip()
+    value = LEVEL_OF_CARE_LABELS.get(" ".join(value.split()).casefold(), value)
     return "Level of Care: " + value if value else ""
 
 

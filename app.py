@@ -1,4 +1,4 @@
-"""PICU Handoff v6.133: clearer note medications and required note phrases."""
+"""PICU Handoff v6.134: concise level of care and MRSA screen display."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
