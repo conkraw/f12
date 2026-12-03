@@ -1,4 +1,4 @@
-"""PICU Handoff v6.136: morning CAPD audit collection."""
+"""PICU Handoff v6.137: save-and-print and direct saved-handoff printing."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -2059,6 +2059,12 @@ def reload_archive(store: GitHubVault | None) -> bool:
             note("The patient list changed. The archive is reloaded and older open drafts were discarded for removed patients. Edits to retained handoffs were kept.", "warning")
         else:
             note("Saved archive reloaded. Open drafts were kept.")
+        revoked = st.session_state.get("download_revocation")
+        if revoked is not None and revoked.is_set():
+            # Old callbacks retain their cancelled event. Only downloads
+            # created from this successfully reloaded archive can resume.
+            st.session_state["download_revocation"] = Event()
+            st.session_state.pop(PREPARATION_KEY, None)
         return True
     except (StorageError, ValidationError, ValueError, TypeError, KeyError) as exc:
         note(str(exc), "error")
@@ -2684,7 +2690,7 @@ def handoff_page(store: GitHubVault | None) -> None:
     choices = list(dict.fromkeys(settings["rooms"] + list(ss["vault"]["rooms"]) + list(ss.get("drafts", {}))))
     if "room_choice" not in ss:
         ss["room_choice"] = ss.get("current_room", "Choose a room")
-    select, save, tools = st.columns([3, 1.3, 1.3], vertical_alignment="bottom")
+    select, save, print_action, tools = st.columns([3, 1.3, 1.8, 1.3], vertical_alignment="bottom")
     with select:
         st.selectbox("Room", ["Choose a room"] + choices + ["Other room"], key="room_choice",
                      on_change=room_changed, args=(store,), label_visibility="collapsed")
@@ -2692,6 +2698,11 @@ def handoff_page(store: GitHubVault | None) -> None:
     selected = ss.get("room_choice") not in ("Choose a room", "Other room")
     with save:
         st.button("Save handoff", on_click=save_room, args=(store,), disabled=not (room and selected))
+    with print_action:
+        st.button("Save and go to print", key="save_and_go_to_print",
+                  on_click=save_and_go_to_print, args=(store,), type="primary",
+                  disabled=not (room and selected),
+                  help="Save all open handoffs and prepare the full list for printing.")
     with tools:
         handoff_tools(store, choices)
     if ss.get("room_choice") == "Other room":
@@ -2889,18 +2900,17 @@ def render_print_fit(sheets: list[dict], target: int) -> None:
 
 def print_all_page(store: GitHubVault | None) -> None:
     st.title("Print all handoffs")
+    ss = st.session_state
+    prepare_on_open = ss.pop("print_prepare_on_open", False)
     if not autosave_before_print_all(store):
         st.error("Print all paused because saving was not confirmed. Your edits are kept. Return to Handoff and resolve the save alert.")
         return
-    st.caption("To reset the list, open Delete all handoff data on Handoff or in Admin.")
-    ss = st.session_state
-    ready = available_handoffs(ss["vault"], ss.get("drafts", {}))
+    ready = available_handoffs(ss["vault"], {})
     if not ready:
         st.info("Create a handoff first. Saved handoffs will also appear here after sign-in.")
         return
-    st.caption("Open handoffs are saved before printing. Current prepared PDFs are reused. Blank sheets are omitted.")
-    st.button("Save all open handoffs", on_click=save_all_rooms, args=(store,),
-              kwargs={"prepare_pdf": False})
+    st.caption("Use Print saved handoffs below to print the most recently saved work. You do not need to prepare it first.")
+    st.caption("When making changes, use Save and go to print on the Handoff page. Open edits are also saved when you enter Print all.")
     st.caption(most_recent_save_caption(ss["vault"]["rooms"], session_only=store is None))
     options = list(ready)
     # A fresh room list selects all rooms. Explicit selections survive normal reruns.
@@ -2914,16 +2924,14 @@ def print_all_page(store: GitHubVault | None) -> None:
         return
     statuses = {sheet["room"]: display_room_save_status(sheet["room"], store) for sheet in selected_sheets}
     unsaved = sum(status.unsaved for status in statuses.values())
-    st.caption(str(len(selected_sheets)) + " handoffs selected. Each room starts on a new page.")
-    render_room_save_table([sheet["room"] for sheet in selected_sheets], store)
-    st.caption("Save times are Eastern (EST/EDT) and come from the loaded archive. Reload saved archive to see saves from another session." if store else
-               "Session-only testing: these save times are not durable shared saves.")
+    st.caption(str(len(selected_sheets)) + (" handoff selected." if len(selected_sheets) == 1 else " handoffs selected.") +
+               " Each room starts on a new page.")
     if unsaved:
         st.error("Some selected handoffs are not saved. Resolve the save alert before printing.")
         return
     try:
-        target = print_target_control("all_print_target")
-        with st.expander("Page-fit details", expanded=False):
+        with st.expander("Print options", expanded=False):
+            target = print_target_control("all_print_target")
             if st.button("Check page count", key="check_all_page_fit"):
                 with PrintFeedback(st, len(selected_sheets)) as feedback:
                     for index, sheet in enumerate(selected_sheets):
@@ -2936,9 +2944,12 @@ def print_all_page(store: GitHubVault | None) -> None:
         if not isinstance(prepared, dict) or prepared.get("signature") != signature:
             ss.pop(PREPARATION_KEY, None)
             prepared = None
-        st.caption("Prepare the packet to see an elapsed timer and the number of handoffs ready. The timer covers PDF preparation, not the browser download or printer queue.")
-        if st.button("Prepare selected handoffs" if prepared is None else "Prepare again",
-                     key="prepare_all_pdf", type="primary" if prepared is None else "secondary"):
+        print_action, prepare_action = st.columns([2, 1.4], vertical_alignment="bottom")
+        with prepare_action:
+            prepare_clicked = st.button("Prepare PDF first (optional)" if prepared is None else "Prepare PDF again",
+                                        key="prepare_all_pdf", type="secondary",
+                                        help="Show a progress timer while the PDF is prepared. You can also print saved handoffs directly.")
+        if prepare_clicked or (prepare_on_open and prepared is None):
             try:
                 prepare_print_packet(selected_sheets, store, target_pages=target,
                                      save_statuses=statuses, signature=signature)
@@ -2946,7 +2957,10 @@ def print_all_page(store: GitHubVault | None) -> None:
             except Exception:
                 ss.pop(PREPARATION_KEY, None)
                 prepared = None
-                st.error("The print packet was not prepared. Your saved handoffs are kept. Reload the saved archive if it changed, then prepare again.")
+                if download_revocation().is_set():
+                    st.error("The print packet was not prepared. Reload saved archive and review the updated handoffs before printing.")
+                else:
+                    st.error("The print packet was not prepared. Your saved handoffs are kept. Try Print saved handoffs, or prepare the PDF again.")
         if prepared is not None:
             st.success(str(prepared["count"]) + (" handoff prepared in " if prepared["count"] == 1 else " handoffs prepared in ") +
                        elapsed_text(prepared["seconds"]) + ". " + str(prepared["pages"]) +
@@ -2956,13 +2970,20 @@ def print_all_page(store: GitHubVault | None) -> None:
                            (" handoff exceeds" if prepared["overflow"] == 1 else " handoffs exceed") +
                            " the " + str(target) + "-page target. These continue onto extra pages to retain the remaining clinical content.")
         full_census = len(selected_sheets) == len(ready)
+        with print_action:
+            st.download_button("Print saved handoffs (PDF)", handoff_download(selected_sheets, store, target_pages=target, save_statuses=statuses, audit_full_census=full_census), "all_handoffs.pdf", "application/pdf", type="primary", key="download_all_pdf", on_click="ignore", disabled=False,
+                               help="Download the selected saved handoffs as one PDF. It is prepared automatically if needed.")
+        st.caption("Download the PDF, then open it and print. Expand Saved handoff times to check when each room was last saved.")
+        with st.expander("Saved handoff times", expanded=False):
+            render_room_save_table([sheet["room"] for sheet in selected_sheets], store)
+            st.caption("Save times are Eastern (EST/EDT) and come from the loaded archive. Reload saved archive to see saves from another session." if store else
+                       "Session-only testing: these save times are not durable shared saves.")
         if store is None:
             st.caption("CAPD audit saving is available when shared storage is connected.")
         elif full_census:
             st.caption("CAPD Audit: the latest full-census PDF downloaded before noon Eastern records today's audit.")
         else:
             st.caption("Select every current handoff to record the full patient census in CAPD Audit. A partial download does not change the audit.")
-        st.download_button("Download all selected handoffs (PDF)", handoff_download(selected_sheets, store, target_pages=target, save_statuses=statuses, audit_full_census=full_census), "all_handoffs.pdf", "application/pdf", type="primary", key="download_all_pdf", on_click="ignore", disabled=prepared is None)
         capd_audit_save_status()
     except (ValueError, ImportError):
         st.error("The combined PDF could not be created. Check the export requirements and retry.")
@@ -3219,7 +3240,7 @@ def discard_all_handoff_state() -> None:
                 "custom_room_remove_choice", "room_print_target", "all_print_target",
                 "workspace_notices", "workspace_imports", "handoff_tab", "handoff_active_tab",
                 "workspace_room_print_target", "workspace_all_print_target", "airway_update_pending",
-                "home_resume_state", PREPARATION_KEY):
+                "home_resume_state", "print_prepare_on_open", PREPARATION_KEY):
         ss.pop(key, None)
     ss["drafts"] = {}
     ss["base_sheets"] = {}
@@ -4275,6 +4296,23 @@ def autosave_before_print_all(store: GitHubVault | None, *, for_home: bool = Fal
                if draft != ss["vault"]["rooms"].get(room)]
     if changed and not save_rooms(store, changed, prepare_pdf=False):
         return False
+    return True
+
+
+def save_and_go_to_print(store: GitHubVault | None = None) -> bool:
+    """Save every open handoff before navigating, then prepare on the print page.
+
+    Preparation runs after navigation so its progress is visible. A failed
+    save keeps the editor and pending values available for correction or retry.
+    """
+    if not autosave_before_print_all(store):
+        return False
+    ss = st.session_state
+    lock_admin(ss)
+    discard_editor_widget_values()
+    ss.pop("print_room_options", None)
+    ss.pop("print_rooms", None)
+    ss.update(page="Print all", active_workspace="Print all", print_prepare_on_open=True)
     return True
 
 

@@ -1,76 +1,36 @@
-PICU Handoff 6.136
-Baseline: installed version 6.120 through 6.135
+PICU Handoff 6.137
+Baseline: installed version 6.120 through 6.136
 
-Copy every file in this cumulative update into the existing app repository.
-Preserve the templates and tests folder structure. Keep current Streamlit
-Secrets. Include all files. Restart Streamlit and confirm Version 6.136.
+Copy every file in this cumulative update into the existing conkraw/f12 app
+repository. Preserve the templates and tests folder structure. Keep current
+Streamlit Secrets. Restart Streamlit and confirm Version 6.137.
 
-CAPD audit collection now uses the latest successful full-census PDF download
-from midnight through 11:59 a.m. Eastern. Noon and later downloads do not
-create or replace the audit. Existing afternoon history remains readable.
+Save and go to print saves every open handoff and prepares the full list with
+visible progress. Print saved handoffs (PDF) works directly from Print all,
+even when a packet has not been prepared in the current session.
 
-Patient Safety Check, Foley and CVC lists, Level of Care, MRSA, note medications,
-hypothyroidism, critical-care-time, ROS alignment, system order placement,
-layout, and PT/OT detection updates are included. This updates the existing app.
+The print button is prominent. Preparation is optional. The latest save time
+stays visible, with per-room times under Saved handoff times and page settings
+under Print options. A successful archive reload also restores printing after
+a prior download was cancelled by changed shared data.
 
-Application files changed since the verified 6.135 repository baseline:
+Application files changed since 6.136:
 app.py
-capd_audit.py
-capd_audit_runtime.py
-capd_audit_store.py
 error_store.py
 
-Template correction retained from the prior ROS update:
-templates/attending_attestation.docx
+Updated and new tests:
+tests/test_direct_print_6137.py
+tests/test_direct_print_native_6137.py
+tests/test_print_feedback.py
+tests/test_capd_audit_print.py
+tests/test_save_before_print.py
+tests/test_workflow_print.py
 
-Included Python application files:
-active_orders.py
-admin_access.py
-app.py
-batching.py
-capd.py
-capd_audit.py
-capd_audit_runtime.py
-capd_audit_store.py
-categories.py
-census_guard.py
-clinical_style.py
-demographics.py
-diagnostic_triggers.py
-electrolyte_evidence.py
-error_store.py
-exports.py
-fen_gi.py
-import_review.py
-importing.py
-infusions.py
-lab_calculations.py
-lab_layout.py
-lab_windows.py
-labs.py
-medication_groups.py
-models.py
-mrsa.py
-note_cardiovascular.py
-note_fengi.py
-note_findings.py
-note_generator.py
-note_medication_rules.py
-note_medications.py
-note_neuro.py
-note_respiratory.py
-note_settings.py
-note_utility.py
-note_word.py
-observations.py
-parser.py
-patient_safety.py
-problem_review.py
-sbs.py
-workspace_ui.py
+Release details:
+V6137_README.md
+VALIDATION_PRINT_WORKFLOW_6137.txt
+BUILD_MANIFEST_6137.json
 
-See V6136_README.md, VALIDATION_MORNING_AUDIT_6136.txt, and
-BUILD_MANIFEST_6136.json for this release.
-
-The package has not been deployed to the running Streamlit app. It contains
-no supplied patient examples or patient handoffs.
+The package retains all previous cumulative update files, including the
+morning CAPD audit, Patient Safety Check, Foley/CVC lists, handoff layout,
+and note improvements. It has not been deployed to the running app.

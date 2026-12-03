@@ -1,0 +1,56 @@
+PICU Handoff 6.137 validation
+Date: 2026-12-03
+Baseline: conkraw/f12 at 85e82c44d24fffeee98906ff770a5e4dc288c68c
+Previous cumulative package: PICU_Handoff_v6_136_Update.zip
+
+Results
+454 focused tests passed across the completed test runs.
+112 passed in the direct-print, native-UI, preparation-feedback, print-audit,
+and save-before-print suites.
+340 passed in the callback, compact-workspace, PDF-cache, workflow-print,
+CAPD-calculation, and audit-runtime run. Two cases from that run passed on a
+targeted rerun after restoring a missing synthetic test fixture and updating
+an obsolete expectation for footer text removed in release 6.130.
+No application renderer changes were made for that historical assertion.
+
+Test modules
+tests/test_direct_print_6137.py
+tests/test_direct_print_native_6137.py
+tests/test_print_feedback.py
+tests/test_capd_audit_print.py
+tests/test_save_before_print.py
+tests/test_callbacks.py
+tests/test_compact_workspace.py
+tests/test_pdf_cache.py
+tests/test_workflow_print.py
+tests/test_capd_audit.py
+tests/test_capd_audit_runtime.py
+
+Verified behavior
+- Direct entry has an enabled PDF download without eager PDF generation.
+- The first direct download contains the confirmed saved handoffs.
+- Printing does not rewrite unchanged saved handoffs or their timestamps.
+- Matching cached pages are reused and changed selections print correctly.
+- Save and go to print captures pending editor values and other open drafts.
+- PDF preparation runs after navigation, where progress can be displayed.
+- Failed saves preserve the editor and do not navigate to printing.
+- Preparation requests are consumed once and cleared when the census resets.
+- Failed optional preparation leaves direct PDF generation available to retry.
+- Changed shared handoffs, census resets, and expired sessions block stale output.
+- Successful reload permits new downloads while old cancelled callbacks stay blocked.
+- Failed reload does not restore cancelled downloads or replace the local archive.
+- Full-census morning downloads retain CAPD audit collection behavior.
+- Page views, preparation, and partial downloads do not record an audit.
+
+Native UI checks
+Streamlit 1.68.0 AppTest executed the actual controls for cold Print all entry,
+selection changes, and Save and go to print with a pending text edit.
+These checks use synthetic handoffs and prohibit HTTP calls.
+
+Warnings
+The test runtime reported existing anyio and pypdf deprecation warnings.
+
+Scope
+The running Streamlit deployment and a physical printer were not accessed.
+The update ZIP excludes patient examples, saved handoffs, credentials, and
+the temporary test environment. It retains the cumulative package structure.

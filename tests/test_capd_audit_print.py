@@ -73,7 +73,7 @@ def test_rendering_the_full_list_creates_no_audit_record_or_pdf(app, monkeypatch
         callbacks = render_print_all(app, monkeypatch, store)
     assert len(callbacks) == 1
     assert callable(callbacks[0][1])
-    assert callbacks[0][2]["disabled"] is True
+    assert callbacks[0][2]["disabled"] is False
     assert captured == [store]
     assert collector.records == []
     assert store.calls == []

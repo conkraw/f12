@@ -220,7 +220,7 @@ def test_page_has_save_guard_before_download(app, monkeypatch):
         downloads.append(label)
     app.st.download_button = capture
     app.print_all_page(store)
-    assert downloads == ['Download all selected handoffs (PDF)']
+    assert downloads == ['Print saved handoffs (PDF)']
 
 
 def test_page_never_offers_download_after_failed_save(app, monkeypatch):

@@ -1,12 +1,24 @@
-# PICU Handoff 6.136
+# PICU Handoff 6.137
+
+The Handoff page now has a Save and go to print button. It saves all open
+handoffs, opens Print all, and prepares the full list with visible progress.
+
+Print all also has an immediately available Print saved handoffs (PDF) button.
+It creates the PDF when clicked and reuses matching prepared patient pages.
+Preparing first is optional. The latest save time stays visible, with each
+room's save time under Saved handoff times and page settings under Print options.
+
+Read [V6137_README.md](V6137_README.md) for installation and workflow details.
+Use UPDATE_FILES.txt, VALIDATION_PRINT_WORKFLOW_6137.txt, and
+BUILD_MANIFEST_6137.json for this release.
+
+## Retained from 6.136
 
 CAPD audit collection now uses the latest successful full-census PDF download
 before noon Eastern. Downloads at noon or later do not create an audit.
 There is still one row per date, and saved afternoon history remains readable.
 
-Read [V6136_README.md](V6136_README.md) for installation and collection details.
-Use UPDATE_FILES.txt, VALIDATION_MORNING_AUDIT_6136.txt, and
-BUILD_MANIFEST_6136.json for this release.
+Read [V6136_README.md](V6136_README.md) for the morning audit details.
 
 ## Retained from 6.135
 
@@ -65,7 +77,7 @@ Read [V6132_README.md](V6132_README.md) for the earlier order-placement details.
 
 ## Historical release notes, 6.109 and earlier
 
-The instructions below describe earlier releases. Use V6136_README.md when
+The instructions below describe earlier releases. Use V6137_README.md when
 installing the current update.
 
 ## HC percentile beside the measurement in Labs / Vitals

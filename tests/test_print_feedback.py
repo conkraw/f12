@@ -215,10 +215,10 @@ def render(app, monkeypatch, *, click=False):
     return events
 
 
-def test_ui_requires_prepare_then_reuses_ready_marker_until_selection_changes(app, monkeypatch):
+def test_ui_allows_direct_print_and_reuses_optional_preparation_until_selection_changes(app, monkeypatch):
     ss, sheets, statuses, signature, ui = seed(app, monkeypatch)
     first = render(app, monkeypatch)
-    assert next(item for item in first if item[0] == "download")[1] is True
+    assert next(item for item in first if item[0] == "download")[1] is False
     assert app.session_pdf_cache().stats["builds"] == 0
     prepared = render(app, monkeypatch, click=True)
     assert next(item for item in prepared if item[0] == "download")[1] is False
@@ -231,16 +231,16 @@ def test_ui_requires_prepare_then_reuses_ready_marker_until_selection_changes(ap
     assert cache.stats["hits"] == hits
     ss["print_rooms"] = ["P4102"]
     changed = render(app, monkeypatch)
-    assert next(item for item in changed if item[0] == "download")[1] is True
+    assert next(item for item in changed if item[0] == "download")[1] is False
     assert PREPARATION_KEY not in ss
 
 
-def test_ui_failure_disables_download_and_preserves_saved_handoffs(app, monkeypatch):
+def test_ui_preparation_failure_allows_guarded_retry_and_preserves_saved_handoffs(app, monkeypatch):
     ss, sheets, statuses, signature, ui = seed(app, monkeypatch)
     before = deepcopy(ss["vault"])
     monkeypatch.setattr(app, "cached_handoffs_pdf", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("FAIL")))
     events = render(app, monkeypatch, click=True)
-    assert next(item for item in events if item[0] == "download")[1] is True
+    assert next(item for item in events if item[0] == "download")[1] is False
     assert any(item[0] == "error" and "not prepared" in item[1] for item in events)
     assert not any(item[0] == "success" for item in events)
     assert ss["vault"] == before and PREPARATION_KEY not in ss
