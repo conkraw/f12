@@ -9,14 +9,14 @@ import pytest
 from capd import parse_capd
 from capd_audit import (LEGACY_RECORD_KEYS, RECORD_KEYS, REPORT_COLUMNS, audit_csv, audit_report_rows,
                         audit_snapshot, compliance_percentage, order_compliance_percentage,
-                        validate_audit_record)
+                        validate_audit_record, validate_morning_audit_record, is_morning_audit)
 from import_review import diagnostic
 from lab_windows import EASTERN, display_clock
 from models import new_sheet
 from sbs import sbs_display_rows
 
 
-PM = datetime(2026, 12, 1, 16, 0, tzinfo=EASTERN)
+AM = datetime(2026, 12, 1, 9, 0, tzinfo=EASTERN)
 
 
 def sheet(index=0, *, service=None, capd=None, sbs=None, when=None, kind="score", ordered=None):
@@ -29,7 +29,7 @@ def sheet(index=0, *, service=None, capd=None, sbs=None, when=None, kind="score"
     if ordered is not None:
         result["active_orders"] = {"schema": 1, "rows": [], "capd_ordered": ordered}
     if sbs is not None:
-        recorded_at = (when or PM - timedelta(hours=1)).strftime("%m/%d/%Y %H:%M")
+        recorded_at = (when or AM - timedelta(hours=1)).strftime("%m/%d/%Y %H:%M")
         result["sbs_observations"] = {
             "readings": [], "notes": [],
             "last_available": {"value": str(sbs), "recorded_at": recorded_at,
@@ -39,7 +39,7 @@ def sheet(index=0, *, service=None, capd=None, sbs=None, when=None, kind="score"
 
 
 def record(*, day=1, census=10, eligible=6, documented=3, order_evaluable=0, ordered=0):
-    instant = PM.replace(day=day)
+    instant = AM.replace(day=day)
     return {
         "date": instant.date().isoformat(),
         "printed_at": instant.astimezone(timezone.utc).isoformat(timespec="microseconds"),
@@ -63,7 +63,7 @@ def test_example_uses_eligible_denominator_and_exclusions_are_a_union():
         sheet(7), sheet(8), sheet(9),
     ]
     before = deepcopy(source)
-    result = audit_snapshot(source, PM)
+    result = audit_snapshot(source, AM)
     assert result == record()
     assert compliance_percentage(result) == 50.0
     assert set(result) == RECORD_KEYS
@@ -87,12 +87,12 @@ def test_example_uses_eligible_denominator_and_exclusions_are_a_union():
     (None, False),
 ])
 def test_service_matching_is_exact_after_case_and_whitespace_normalization(service, excluded):
-    result = audit_snapshot([sheet(service=service, capd=0)], PM)
+    result = audit_snapshot([sheet(service=service, capd=0)], AM)
     assert result["eligible"] == result["documented"] == int(not excluded)
 
 
 def test_failed_service_import_does_not_exclude_using_a_retained_value():
-    result = audit_snapshot([failed(sheet(service="Ped Cardiothoracic Surgery", capd=0), "a")], PM)
+    result = audit_snapshot([failed(sheet(service="Ped Cardiothoracic Surgery", capd=0), "a")], AM)
     assert result["eligible"] == result["documented"] == 1
 
 
@@ -100,9 +100,9 @@ def test_failed_service_import_does_not_exclude_using_a_retained_value():
 @pytest.mark.parametrize("kind", ["score", "target"])
 def test_sbs_exclusion_follows_the_displayed_value_and_preserves_target_semantics(score, kind):
     patient = sheet(capd=0, sbs=score, kind=kind)
-    shown = sbs_display_rows(patient, PM)
+    shown = sbs_display_rows(patient, AM)
     assert shown[0]["label"] == ("SBS target" if kind == "target" else "SBS")
-    result = audit_snapshot([patient], PM)
+    result = audit_snapshot([patient], AM)
     assert result["eligible"] == result["documented"] == int(score not in (-2, -3))
 
 
@@ -118,10 +118,10 @@ def test_an_sbs_value_not_displayed_cannot_exclude_a_patient(state):
     elif state == "undated":
         patient["sbs_observations"]["last_available"]["recorded_at"] = ""
     elif state == "future":
-        patient = sheet(capd=0, sbs=-3, when=PM + timedelta(hours=1))
+        patient = sheet(capd=0, sbs=-3, when=AM + timedelta(hours=1))
     else:
-        patient = sheet(capd=0, sbs=-3, when=PM - timedelta(hours=49))
-    result = audit_snapshot([patient], PM)
+        patient = sheet(capd=0, sbs=-3, when=AM - timedelta(hours=49))
+    result = audit_snapshot([patient], AM)
     assert result["eligible"] == result["documented"] == 1
 
 
@@ -130,16 +130,16 @@ def test_an_sbs_value_not_displayed_cannot_exclude_a_patient(state):
     (49, "Bilevel Non Invasive Ventilation", 1),
 ])
 def test_sbs_cutoff_and_invasive_exception_match_the_printed_handoff(age_hours, mode, expected):
-    patient = sheet(capd=0, sbs=-2, when=PM - timedelta(hours=age_hours))
+    patient = sheet(capd=0, sbs=-2, when=AM - timedelta(hours=age_hours))
     patient["sbs_vent_mode"] = mode
-    assert audit_snapshot([patient], PM)["eligible"] == expected
+    assert audit_snapshot([patient], AM)["eligible"] == expected
 
 
 def test_failed_respiratory_import_cannot_authorize_an_old_sbs_exclusion():
-    patient = sheet(capd=0, sbs=-2, when=PM - timedelta(days=5))
+    patient = sheet(capd=0, sbs=-2, when=AM - timedelta(days=5))
     patient["sbs_vent_mode"] = "PRVC"
     failed(patient, "cd")
-    assert audit_snapshot([patient], PM)["eligible"] == 1
+    assert audit_snapshot([patient], AM)["eligible"] == 1
 
 
 def test_latest_sbs_wins_instead_of_lowest_score_in_history():
@@ -150,7 +150,7 @@ def test_latest_sbs_wins_instead_of_lowest_score_in_history():
             {"value": "0", "recorded_at": "12/01/2026 15:00", "include": True},
         ], "notes": [],
     }
-    assert audit_snapshot([patient], PM)["eligible"] == 1
+    assert audit_snapshot([patient], AM)["eligible"] == 1
 
 
 @pytest.mark.parametrize("state,expected", [("zero", 1), ("high", 1), ("missing", 0),
@@ -165,22 +165,26 @@ def test_capd_requires_a_visible_structured_total_and_zero_counts(state, expecte
         patient["neuro_vitals"]["y"][0]["include"] = False
     elif state == "failed":
         failed(patient, "y")
-    result = audit_snapshot([patient], PM)
+    result = audit_snapshot([patient], AM)
     assert result["eligible"] == 1
     assert result["documented"] == expected
 
 
 @pytest.mark.parametrize("instant,expected_date", [
-    (datetime(2026, 12, 1, 16, 59, 59, tzinfo=timezone.utc), None),
-    (datetime(2026, 12, 1, 17, 0, tzinfo=timezone.utc), "2026-12-01"),
-    (datetime(2026, 7, 1, 15, 59, 59, tzinfo=timezone.utc), None),
-    (datetime(2026, 7, 1, 16, 0, tzinfo=timezone.utc), "2026-07-01"),
-    (datetime(2026, 3, 8, 16, 0, tzinfo=timezone.utc), "2026-03-08"),
-    (datetime(2026, 11, 1, 17, 0, tzinfo=timezone.utc), "2026-11-01"),
-    (datetime(2026, 12, 2, 4, 30, tzinfo=timezone.utc), "2026-12-01"),
-    (datetime(2026, 12, 2, 5, 0, tzinfo=timezone.utc), None),
+    (datetime(2026, 12, 1, 4, 59, 59, tzinfo=timezone.utc), None),
+    (datetime(2026, 12, 1, 5, 0, tzinfo=timezone.utc), "2026-12-01"),
+    (datetime(2026, 12, 1, 16, 59, 59, tzinfo=timezone.utc), "2026-12-01"),
+    (datetime(2026, 12, 1, 17, 0, tzinfo=timezone.utc), None),
+    (datetime(2026, 7, 1, 4, 0, tzinfo=timezone.utc), "2026-07-01"),
+    (datetime(2026, 7, 1, 15, 59, 59, tzinfo=timezone.utc), "2026-07-01"),
+    (datetime(2026, 7, 1, 16, 0, tzinfo=timezone.utc), None),
+    (datetime(2026, 3, 8, 7, 0, tzinfo=timezone.utc), "2026-03-08"),
+    (datetime(2026, 11, 1, 5, 30, tzinfo=timezone.utc), "2026-11-01"),
+    (datetime(2026, 11, 1, 6, 30, tzinfo=timezone.utc), "2026-11-01"),
+    (datetime(2026, 12, 2, 4, 30, tzinfo=timezone.utc), None),
+    (datetime(2026, 12, 2, 5, 0, tzinfo=timezone.utc), "2026-12-02"),
 ])
-def test_pm_and_day_selection_use_eastern_time_including_dst(instant, expected_date):
+def test_morning_and_day_selection_use_eastern_time_including_dst(instant, expected_date):
     result = audit_snapshot([sheet(capd=0)], instant)
     if expected_date is None:
         assert result is None
@@ -190,10 +194,10 @@ def test_pm_and_day_selection_use_eastern_time_including_dst(instant, expected_d
 
 
 def test_clock_context_is_shared_and_microseconds_are_retained():
-    instant = PM.replace(microsecond=123456)
+    instant = AM.replace(microsecond=123456)
     with display_clock(instant):
         result = audit_snapshot([sheet(capd=0)])
-    assert result["printed_at"] == "2026-12-01T21:00:00.123456+00:00"
+    assert result["printed_at"] == "2026-12-01T14:00:00.123456+00:00"
     assert audit_snapshot([], instant) is None
     with pytest.raises(ValueError):
         audit_snapshot([sheet()], instant.replace(tzinfo=None))
@@ -202,21 +206,21 @@ def test_clock_context_is_shared_and_microseconds_are_retained():
 def test_duplicate_rooms_invalid_sheets_and_excess_census_are_rejected():
     one = sheet()
     with pytest.raises(ValueError):
-        audit_snapshot([one, deepcopy(one)], PM)
+        audit_snapshot([one, deepcopy(one)], AM)
     broken = deepcopy(one)
     broken["unexpected_patient_field"] = "SYNTHETIC_SENTINEL"
     with pytest.raises(ValueError):
-        audit_snapshot([broken], PM)
+        audit_snapshot([broken], AM)
     with pytest.raises(ValueError):
-        audit_snapshot([sheet(index) for index in range(101)], PM)
+        audit_snapshot([sheet(index) for index in range(101)], AM)
     with pytest.raises(ValueError):
-        audit_snapshot({"R0": one}, PM)
+        audit_snapshot({"R0": one}, AM)
 
 
 @pytest.mark.parametrize("change", [
     {"room": "R0"}, {"patient_name": "SYNTHETIC_SENTINEL"},
     {"date": "2026-12-02"}, {"date": "12/01/2026"},
-    {"printed_at": "2026-12-01T16:00:00.000000+00:00"},
+    {"printed_at": "2026-12-02T05:00:00.000000+00:00"},
     {"printed_at": "2026-12-01T16:00:00.000000-05:00"},
     {"printed_at": "2026-12-01T21:00:00+00:00"},
     {"printed_at": "2026-12-01T21:00:00.000000"},
@@ -268,6 +272,39 @@ def test_csv_matches_report_and_empty_export_keeps_headers():
     assert rows[0]["Nursing documentation compliance"] == "66.7%"
     empty = list(csv.reader(StringIO(audit_csv([]).decode("utf-8"))))
     assert empty == [list(REPORT_COLUMNS)]
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_old_afternoon_history_remains_readable_and_exportable(legacy):
+    afternoon = record(day=1)
+    afternoon["printed_at"] = "2026-12-01T21:00:00.000000+00:00"
+    if legacy:
+        afternoon = {key: value for key, value in afternoon.items() if key in LEGACY_RECORD_KEYS}
+    morning = record(day=2)
+    before = deepcopy([afternoon, morning])
+    assert validate_audit_record(afternoon) is None
+    assert not is_morning_audit(afternoon)
+    assert is_morning_audit(morning)
+    rows = audit_report_rows([afternoon, morning])
+    assert [row["Date"] for row in rows] == ["12/02/2026", "12/01/2026"]
+    assert [row["Nursing documentation compliance"] for row in rows] == ["50.0%", "50.0%"]
+    csv_rows = list(csv.DictReader(StringIO(audit_csv([afternoon, morning]).decode("utf-8"))))
+    assert len(csv_rows) == 2 and csv_rows[1]["Date"] == "12/01/2026"
+    with pytest.raises(ValueError, match="morning"):
+        validate_morning_audit_record(afternoon)
+    assert [afternoon, morning] == before
+
+
+@pytest.mark.parametrize("hour,minute,allowed", [(0, 0, True), (11, 59, True), (12, 0, False), (23, 59, False)])
+def test_new_record_validation_enforces_morning_window(hour, minute, allowed):
+    incoming = record()
+    incoming["printed_at"] = AM.replace(hour=hour, minute=minute).astimezone(timezone.utc).isoformat(timespec="microseconds")
+    assert validate_audit_record(incoming) is None
+    if allowed:
+        assert validate_morning_audit_record(incoming) is None
+    else:
+        with pytest.raises(ValueError, match="morning"):
+            validate_morning_audit_record(incoming)
     assert audit_report_rows([]) == []
 
 
@@ -279,7 +316,7 @@ def test_documentation_and_orders_count_independently_with_the_same_eligible_den
         sheet(3, ordered=False),
     ]
     before = deepcopy(source)
-    result = audit_snapshot(source, PM)
+    result = audit_snapshot(source, AM)
     assert result == record(census=4, eligible=4, documented=2, order_evaluable=4, ordered=2)
     assert compliance_percentage(result) == order_compliance_percentage(result) == 50.0
     assert source == before
@@ -291,7 +328,7 @@ def test_documentation_and_orders_count_independently_with_the_same_eligible_den
 
 def test_missing_order_source_does_not_count_as_an_absent_order_or_shrink_the_denominator():
     source = [sheet(0, capd=0, ordered=True), sheet(1, capd=9), sheet(2, ordered=False)]
-    result = audit_snapshot(source, PM)
+    result = audit_snapshot(source, AM)
     assert result["eligible"] == 3
     assert result["documented"] == 2
     assert result["order_evaluable"] == 2 and result["ordered"] == 1
@@ -304,7 +341,7 @@ def test_missing_order_source_does_not_count_as_an_absent_order_or_shrink_the_de
 
 def test_failed_new_order_import_cannot_count_a_retained_capd_order():
     patient = failed(sheet(capd=0, ordered=True), "ah")
-    result = audit_snapshot([patient], PM)
+    result = audit_snapshot([patient], AM)
     assert result["documented"] == 1
     assert result["order_evaluable"] == result["ordered"] == 0
     assert order_compliance_percentage(result) is None
@@ -313,7 +350,7 @@ def test_failed_new_order_import_cannot_count_a_retained_capd_order():
 def test_capd_notes_and_scores_do_not_establish_a_physician_order():
     patient = sheet(capd=8, ordered=False)
     patient["fields"]["Neurologic"] = "Cornell Assessment of Pediatric Delirium: 8"
-    result = audit_snapshot([patient], PM)
+    result = audit_snapshot([patient], AM)
     assert result["documented"] == result["order_evaluable"] == 1
     assert result["ordered"] == 0
     assert order_compliance_percentage(result) == 0.0
@@ -326,14 +363,14 @@ def test_eligibility_exclusions_apply_to_both_order_counts():
         sheet(2, sbs=-3, capd=0, ordered=True),
         sheet(3, service="Ped Critical Care", capd=0, ordered=False),
     ]
-    result = audit_snapshot(source, PM)
+    result = audit_snapshot(source, AM)
     assert result["census"] == 4
     assert result["eligible"] == result["documented"] == result["order_evaluable"] == 1
     assert result["ordered"] == 0 and order_compliance_percentage(result) == 0.0
 
 
 def test_no_eligible_patients_has_no_order_percentage_even_when_coverage_is_zero():
-    result = audit_snapshot([sheet(sbs=-2, ordered=True)], PM)
+    result = audit_snapshot([sheet(sbs=-2, ordered=True)], AM)
     assert result["eligible"] == result["order_evaluable"] == result["ordered"] == 0
     assert order_compliance_percentage(result) is None
 

@@ -12,7 +12,7 @@ from copy import deepcopy
 from datetime import datetime
 from threading import RLock
 
-from capd_audit import validate_audit_record
+from capd_audit import validate_morning_audit_record
 
 
 class CapdAuditRecorder:
@@ -61,14 +61,14 @@ class CapdAuditRecorder:
             self._revision += 1
 
     def submit(self, record: dict) -> bool:
-        """Accept a newer event, returning immediately without waiting for I/O.
+        """Accept a newer morning event without waiting for storage I/O.
 
         False means the event is already represented by a same/newer accepted
         event, or this recorder is closed. True means it was accepted for a
         save attempt. A worker-start failure is retained for explicit retry.
         """
         snapshot = deepcopy(record)
-        validate_audit_record(snapshot)
+        validate_morning_audit_record(snapshot)
         instant = self._instant(snapshot)
         day = snapshot["date"]
         with self._lock:

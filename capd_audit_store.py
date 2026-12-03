@@ -14,7 +14,7 @@ import re
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from capd_audit import validate_audit_record
+from capd_audit import validate_audit_record, validate_morning_audit_record, is_morning_audit
 from github_store import GitHubVault, StorageError, ConflictError
 
 
@@ -161,13 +161,16 @@ class CapdAuditStore:
         return body
 
     def upsert(self, record: dict) -> str:
-        """Keep one row per day, with a strictly later PM print replacing it.
+        """Keep one morning row per day, with a strictly later AM print replacing it.
+
+        An incoming morning print replaces a legacy PM row for the same date.
+        PM history on other dates is retained without changes.
 
         Returns saved, unchanged, or superseded. Only explicit conflict
         responses are retried. An uncertain write is never blindly repeated.
         """
         incoming = deepcopy(record)
-        validate_audit_record(incoming)
+        validate_morning_audit_record(incoming)
         month = incoming["date"][:7]
         self.vault._check_repo()
         for _ in range(MAX_SAVE_ATTEMPTS):
@@ -177,12 +180,13 @@ class CapdAuditStore:
             if current is not None:
                 if current == incoming:
                     return "unchanged"
-                old_time = datetime.fromisoformat(current["printed_at"])
-                new_time = datetime.fromisoformat(incoming["printed_at"])
-                if old_time > new_time:
-                    return "superseded"
-                if old_time == new_time:
-                    raise ConflictError("CAPD audit snapshots disagree at the same print time. Refresh the audit before retrying.")
+                if is_morning_audit(current):
+                    old_time = datetime.fromisoformat(current["printed_at"])
+                    new_time = datetime.fromisoformat(incoming["printed_at"])
+                    if old_time > new_time:
+                        return "superseded"
+                    if old_time == new_time:
+                        raise ConflictError("CAPD audit snapshots disagree at the same print time. Refresh the audit before retrying.")
             by_date[incoming["date"]] = incoming
             response = self.vault._request(
                 "PUT", "/contents/" + PREFIX + "/" + month + ".enc",

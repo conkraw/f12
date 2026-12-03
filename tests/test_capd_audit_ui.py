@@ -239,7 +239,7 @@ def test_storage_errors_are_static_and_visible_without_claiming_an_empty_report(
     assert "could not be loaded" in env.ui.text("error")
     assert "Refresh report" in env.ui.text("error")
     assert "PRIVATE_STORAGE_RESPONSE" not in str(env.ui.events)
-    assert "No afternoon" not in env.ui.text("info")
+    assert "No CAPD audits" not in env.ui.text("info")
     assert env.ui.tables == [] and env.ui.downloads == []
 
 
@@ -344,4 +344,21 @@ def test_storage_context_change_closes_old_recorder_and_clears_history_caches(ap
     assert old.closed and new is not old and len(created) == 2
     assert all(key not in ss for key in ("capd_audit_months", "capd_audit_report_cache",
                                         "capd_audit_observed_revision"))
+    assert backend.calls == []
+
+
+def test_morning_policy_replaces_cached_afternoon_recorder(app, monkeypatch):
+    backend = Backend()
+    monkeypatch.setattr(app, "CapdAuditStore", lambda value: backend)
+    monkeypatch.setattr(app, "CapdAuditRecorder", Recorder)
+    store = object()
+    old = Recorder()
+    app.st.session_state.update(capd_audit_recorder=old, capd_audit_context=str(id(store)),
+                                capd_audit_months=["2026-12"],
+                                capd_audit_report_cache={"old": "cache"})
+    current = app.session_capd_audit_recorder(store)
+    assert current is not old and old.closed
+    assert app.st.session_state["capd_audit_context"].startswith("morning:")
+    assert "capd_audit_report_cache" not in app.st.session_state
+    assert "capd_audit_months" not in app.st.session_state
     assert backend.calls == []

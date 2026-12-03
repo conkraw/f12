@@ -13,7 +13,7 @@ from github_store import ConflictError, StorageError
 from test_github import Response, checks, store_with
 
 
-def record(day="2026-12-01", hour=21, *, census=10, eligible=8, documented=4):
+def record(day="2026-12-01", hour=14, *, census=10, eligible=8, documented=4):
     return {"date": day, "printed_at": day + f"T{hour:02d}:00:00.000000+00:00",
             "census": census, "eligible": eligible, "documented": documented}
 
@@ -64,7 +64,7 @@ def test_new_record_is_encrypted_in_separate_month_and_roundtrips():
 
 def test_order_counts_roundtrip_with_legacy_rows_in_the_same_encrypted_month():
     vault, http = store_with([])
-    legacy = record("2026-12-01")
+    legacy = record("2026-12-01", hour=21)
     incoming = dict(record("2026-12-02"), order_evaluable=8, ordered=5)
     http.responses = checks() + [encrypted_response(vault, monthly([legacy]), "legacy-sha"),
                                  Response(200, {"content": {"sha": "updated-sha"}})]
@@ -78,13 +78,81 @@ def test_order_counts_roundtrip_with_legacy_rows_in_the_same_encrypted_month():
     assert audit.load_month("2026-12") == [incoming, legacy]
 
 
-def test_newer_print_can_replace_legacy_day_with_documentation_and_order_counts():
+def test_morning_print_can_replace_legacy_pm_day_with_documentation_and_order_counts():
     vault, http = store_with([])
-    http.responses = checks() + [encrypted_response(vault),
+    legacy = record(hour=21)
+    http.responses = checks() + [encrypted_response(vault, monthly([legacy])),
                                  Response(200, {"content": {"sha": "new-sha"}})]
-    incoming = dict(record(hour=22, documented=6), order_evaluable=8, ordered=7)
+    incoming = dict(record(hour=15, documented=6), order_evaluable=8, ordered=7)
+    assert incoming["printed_at"] < legacy["printed_at"]
     assert CapdAuditStore(vault).upsert(incoming) == "saved"
     assert saved_payload(vault, puts(http)[0]) == monthly([incoming])
+
+
+def test_loading_retains_mixed_legacy_pm_and_morning_history_without_writes():
+    vault, http = store_with([])
+    legacy_pm = record("2026-12-01", hour=21)
+    current_pm = dict(record("2026-12-02", hour=20), order_evaluable=8, ordered=6)
+    morning = dict(record("2026-12-03"), order_evaluable=8, ordered=7)
+    payload = monthly([legacy_pm, current_pm, morning])
+    http.responses = checks() + [encrypted_response(vault, payload)]
+    assert CapdAuditStore(vault).load_month("2026-12") == [morning, current_pm, legacy_pm]
+    assert not puts(http)
+
+
+@pytest.mark.parametrize("with_orders", [False, True])
+def test_am_migration_replaces_only_same_date_pm_row_even_with_identical_counts(with_orders):
+    vault, http = store_with([])
+    legacy = record(hour=21)
+    incoming = record()
+    if with_orders:
+        legacy.update(order_evaluable=8, ordered=4)
+        incoming.update(order_evaluable=8, ordered=4)
+    other = record("2026-12-02", hour=22)
+    before = deepcopy(legacy), deepcopy(incoming), deepcopy(other)
+    http.responses = checks() + [encrypted_response(vault, monthly([legacy, other]), "old-sha"),
+                                 Response(200, {"content": {"sha": "new-sha"}})]
+    assert CapdAuditStore(vault).upsert(incoming) == "saved"
+    assert saved_payload(vault, puts(http)[0]) == monthly([incoming, other])
+    assert (legacy, incoming, other) == before
+
+
+@pytest.mark.parametrize("day,hour", [("2026-12-01", 17), ("2026-12-01", 21), ("2026-07-01", 16)])
+def test_new_pm_submission_is_rejected_before_reading_or_overwriting_am_history(day, hour):
+    vault, http = store_with([])
+    existing = record(day)
+    http.responses = checks() + [encrypted_response(vault, monthly([existing], month=day[:7]))]
+    incoming = record(day, hour=hour)
+    before = deepcopy(incoming)
+    with pytest.raises(ValueError):
+        CapdAuditStore(vault).upsert(incoming)
+    assert not http.calls
+    assert incoming == before
+
+
+@pytest.mark.parametrize("conflict", [409, 422])
+def test_am_migration_conflict_respects_a_newer_concurrent_morning_print(conflict):
+    vault, http = store_with([])
+    legacy = record(hour=21)
+    newer_am = record(hour=15)
+    http.responses = checks() + [encrypted_response(vault, monthly([legacy]), "pm-sha"),
+        Response(conflict), encrypted_response(vault, monthly([newer_am]), "am-sha")]
+    assert CapdAuditStore(vault).upsert(record(hour=14)) == "superseded"
+    assert len(puts(http)) == 1
+    assert puts(http)[0][2]["json"]["sha"] == "pm-sha"
+
+
+def test_am_migration_conflict_replaces_a_concurrent_legacy_pm_row():
+    vault, http = store_with([])
+    other = record("2026-12-02", hour=21)
+    http.responses = checks() + [encrypted_response(vault, monthly([record(hour=20)]), "pm-first"),
+        Response(409), encrypted_response(vault, monthly([record(hour=22), other]), "pm-second"),
+        Response(200, {"content": {"sha": "saved-am"}})]
+    incoming = record()
+    assert CapdAuditStore(vault).upsert(incoming) == "saved"
+    assert len(puts(http)) == 2
+    assert puts(http)[1][2]["json"]["sha"] == "pm-second"
+    assert saved_payload(vault, puts(http)[1]) == monthly([incoming, other])
 
 
 @pytest.mark.parametrize("change", [
@@ -97,7 +165,7 @@ def test_invalid_saved_order_counts_are_not_overwritten(change):
     vault, http = store_with([])
     http.responses = checks() + [encrypted_response(vault, monthly([dict(record(), **change)]))]
     with pytest.raises(StorageError, match="could not be decrypted or validated"):
-        CapdAuditStore(vault).upsert(dict(record(hour=22), order_evaluable=8, ordered=4))
+        CapdAuditStore(vault).upsert(dict(record(hour=15), order_evaluable=8, ordered=4))
     assert not puts(http)
 
 
@@ -122,7 +190,7 @@ def test_month_listing_and_loaded_dates_are_newest_first():
                for call in http.calls if "/contents/" in call[1])
 
 
-@pytest.mark.parametrize("incoming, status", [(record(), "unchanged"), (record(hour=20), "superseded")])
+@pytest.mark.parametrize("incoming, status", [(record(), "unchanged"), (record(hour=13), "superseded")])
 def test_exact_or_older_print_does_not_write(incoming, status):
     vault, http = store_with([])
     http.responses = checks() + [encrypted_response(vault)]
@@ -136,7 +204,7 @@ def test_later_print_replaces_one_day_even_if_counts_are_unchanged(documented):
     other = record("2026-12-02")
     http.responses = checks() + [encrypted_response(vault, monthly([record(), other]), "old-sha"),
                                  Response(200, {"content": {"sha": "new-sha"}})]
-    incoming = record(hour=22, documented=documented)
+    incoming = record(hour=15, documented=documented)
     assert CapdAuditStore(vault).upsert(incoming) == "saved"
     put = puts(http)[0]
     assert put[2]["json"]["sha"] == "old-sha"
@@ -167,7 +235,7 @@ def test_conflict_retry_reloads_and_merges_other_days(conflict):
     assert saved_payload(vault, second) == monthly([initial, concurrent, incoming])
 
 
-@pytest.mark.parametrize("raced, status", [(record(), "unchanged"), (record(hour=22), "superseded")])
+@pytest.mark.parametrize("raced, status", [(record(), "unchanged"), (record(hour=15), "superseded")])
 def test_create_race_checks_saved_print_before_retrying(raced, status):
     vault, http = store_with([])
     http.responses = checks() + [Response(404), Response(409), encrypted_response(vault, monthly([raced]))]
@@ -234,7 +302,7 @@ def test_malformed_existing_month_is_never_overwritten(payload):
     vault, http = store_with([])
     http.responses = checks() + [encrypted_response(vault, payload)]
     with pytest.raises(StorageError, match="could not be decrypted or validated") as error:
-        CapdAuditStore(vault).upsert(record(hour=22))
+        CapdAuditStore(vault).upsert(record(hour=15))
     assert "PRIVATE_PAYLOAD_SENTINEL" not in str(error.value)
     assert not puts(http)
 
@@ -290,7 +358,7 @@ def test_invalid_month_never_enters_a_storage_url(month):
 
 @pytest.mark.parametrize("incoming", [dict(record(), patient="PRIVATE_INPUT_SENTINEL"),
                                       dict(record(), census=True), dict(record(), printed_at="invalid"),
-                                      record(hour=10)])
+                                      record(hour=17)])
 def test_invalid_incoming_record_is_rejected_before_network(incoming):
     vault, http = store_with([])
     with pytest.raises(ValueError) as error:

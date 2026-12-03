@@ -1,4 +1,4 @@
-"""PICU Handoff v6.135: Patient Safety Check with Foley and CVC lists."""
+"""PICU Handoff v6.136: morning CAPD audit collection."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -2959,7 +2959,7 @@ def print_all_page(store: GitHubVault | None) -> None:
         if store is None:
             st.caption("CAPD audit saving is available when shared storage is connected.")
         elif full_census:
-            st.caption("CAPD Audit: downloading this full list from 12:00 PM onward records today's audit. The latest PM download replaces the earlier record for that date. Times are Eastern.")
+            st.caption("CAPD Audit: the latest full-census PDF downloaded before noon Eastern records today's audit.")
         else:
             st.caption("Select every current handoff to record the full patient census in CAPD Audit. A partial download does not change the audit.")
         st.download_button("Download all selected handoffs (PDF)", handoff_download(selected_sheets, store, target_pages=target, save_statuses=statuses, audit_full_census=full_census), "all_handoffs.pdf", "application/pdf", type="primary", key="download_all_pdf", on_click="ignore", disabled=prepared is None)
@@ -2980,6 +2980,7 @@ def session_capd_audit_recorder(store: GitHubVault | None):
                           "|" + config.token + "|" + store.key).encode()).hexdigest()
     else:
         context = str(id(store))  # Synthetic storage used by local tests.
+    context = "morning:" + context
     recorder = ss.get("capd_audit_recorder")
     if recorder is None or recorder.closed or ss.get("capd_audit_context") != context:
         if recorder is not None:
@@ -3116,7 +3117,7 @@ def patient_safety_page(store: GitHubVault | None) -> None:
         return
     rows = audit_report_rows(records)
     if not rows:
-        st.info("No afternoon full-census prints have been recorded for this month yet.")
+        st.info("No CAPD audits have been recorded for this month yet.")
         return
     st.dataframe(rows, hide_index=True, use_container_width=True,
                  column_order=list(REPORT_COLUMNS))

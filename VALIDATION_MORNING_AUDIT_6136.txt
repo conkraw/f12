@@ -1,0 +1,48 @@
+PICU Handoff 6.136 validation
+Release date: 2026-12-02
+
+Source
+Repository: conkraw/f12
+Verified baseline commit: 0c08f4079bcdf029959efff3c1aef39919e467f3
+Prior cumulative update: PICU_Handoff_v6_135_Update.zip
+All 173 prior package files matched the remote baseline.
+
+Focused automated test suites
+test_capd_audit.py
+test_capd_audit_print.py
+test_capd_audit_store.py
+test_capd_audit_runtime.py
+test_capd_audit_ui.py
+test_patient_safety_ui.py
+
+258 tests passed in 15.12 seconds.
+The runtime reported 6 existing pypdf deprecation warnings.
+
+Verified behavior
+- Collection accepts midnight through 11:59:59.999999 a.m. Eastern.
+- Exactly noon and later downloads do not create a snapshot.
+- Eastern date selection handles winter, summer, and daylight-saving changes.
+- A successful full-census PDF download is required.
+- Preparation, single/partial selection, cancelled or failed downloads, and
+  changed census protections remain intact.
+- PDF rendering, SBS eligibility, and audit counts use one frozen clock.
+- New runtime submissions and store writes require a morning timestamp.
+- Existing afternoon rows remain readable and exportable with their counts.
+- New morning rows preserve afternoon history on other dates.
+- A morning row can replace a same-date legacy afternoon row.
+- Between morning rows, the later timestamp wins and equal-time conflicts
+  remain visible rather than silently changing counts.
+- Encryption, explicit conflict retries, uncertain-write protections, and
+  failed-save retry behavior pass.
+- A cached afternoon recorder is replaced when the morning policy loads.
+- Patient Safety Check, Foley, CVC, and CAPD report UI checks pass.
+
+Scope
+Changes are limited to app.py, capd_audit.py, capd_audit_runtime.py,
+capd_audit_store.py, and error_store.py. No storage schema, report columns,
+eligibility criteria, device-list logic, or Word templates were changed.
+
+Deployment
+This update package has not been deployed to the running app. Tests use
+synthetic counts, handoffs, and storage responses. No uploaded clinical
+examples or local verification artifacts are included.

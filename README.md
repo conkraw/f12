@@ -1,13 +1,21 @@
-# PICU Handoff 6.135
+# PICU Handoff 6.136
+
+CAPD audit collection now uses the latest successful full-census PDF download
+before noon Eastern. Downloads at noon or later do not create an audit.
+There is still one row per date, and saved afternoon history remains readable.
+
+Read [V6136_README.md](V6136_README.md) for installation and collection details.
+Use UPDATE_FILES.txt, VALIDATION_MORNING_AUDIT_6136.txt, and
+BUILD_MANIFEST_6136.json for this release.
+
+## Retained from 6.135
 
 Patient Safety Check replaces the Audit workspace. Its buttons open the
 existing CAPD Audit report, a current Foley catheter room list, or a CVC
 list with line days and an exclamation point at 10 days or more. PICCs are
 included in the CVC list. The long CAPD explanations have been removed.
 
-Read [V6135_README.md](V6135_README.md) for installation and feature details.
-Use UPDATE_FILES.txt, VALIDATION_PATIENT_SAFETY_6135.txt, and
-BUILD_MANIFEST_6135.json for this release.
+Read [V6135_README.md](V6135_README.md) for the Patient Safety Check details.
 
 ## Retained from 6.134
 
@@ -57,7 +65,7 @@ Read [V6132_README.md](V6132_README.md) for the earlier order-placement details.
 
 ## Historical release notes, 6.109 and earlier
 
-The instructions below describe earlier releases. Use V6135_README.md when
+The instructions below describe earlier releases. Use V6136_README.md when
 installing the current update.
 
 ## HC percentile beside the measurement in Labs / Vitals

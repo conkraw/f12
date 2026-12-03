@@ -47,7 +47,7 @@ def _excluded_sbs(sheet: dict, printed_at: datetime) -> bool:
 
 
 def audit_snapshot(sheets: list[dict], printed_at: datetime | None = None) -> dict | None:
-    """Count CAPD documentation and active orders independently during Eastern PM.
+    """Count CAPD documentation and active orders independently during Eastern AM.
 
     Eligibility follows the printed hospital service and SBS value, including
     a value explicitly labelled SBS target. Zero is a documented CAPD score.
@@ -64,7 +64,7 @@ def audit_snapshot(sheets: list[dict], printed_at: datetime | None = None) -> di
         if sheet["room"] in rooms:
             raise ValueError("A room cannot be counted twice in a CAPD audit.")
         rooms.add(sheet["room"])
-    if instant.hour < 12:
+    if instant.hour >= 12:
         return None
     eligible = documented = order_evaluable = ordered = 0
     with display_clock(instant):
@@ -86,12 +86,12 @@ def audit_snapshot(sheets: list[dict], printed_at: datetime | None = None) -> di
         "order_evaluable": order_evaluable,
         "ordered": ordered,
     }
-    validate_audit_record(record)
+    validate_morning_audit_record(record)
     return record
 
 
 def validate_audit_record(record: dict) -> None:
-    """Accept exact old or current anonymous records without filling missing data."""
+    """Read historical PM and current AM records without filling missing data."""
     if not isinstance(record, dict) or set(record) not in (LEGACY_RECORD_KEYS, RECORD_KEYS):
         raise ValueError("The CAPD audit record has an invalid structure.")
     if not isinstance(record["date"], str) or not isinstance(record["printed_at"], str):
@@ -110,8 +110,8 @@ def validate_audit_record(record: dict) -> None:
         eastern = stamp.astimezone(EASTERN)
     except (OverflowError, ValueError):
         raise ValueError("The CAPD audit print time is outside the supported calendar.") from None
-    if eastern.hour < 12 or eastern.date() != day:
-        raise ValueError("The CAPD audit must describe a PM print on its Eastern date.")
+    if eastern.date() != day:
+        raise ValueError("The CAPD audit must describe a print on its Eastern date.")
     if any(type(record[key]) is not int for key in ("census", "eligible", "documented")):
         raise ValueError("The CAPD audit counts must be whole numbers.")
     if not (1 <= record["census"] <= 100
@@ -122,6 +122,18 @@ def validate_audit_record(record: dict) -> None:
             raise ValueError("The CAPD audit order counts must be whole numbers.")
         if not 0 <= record["ordered"] <= record["order_evaluable"] <= record["eligible"]:
             raise ValueError("The CAPD audit order counts are inconsistent.")
+
+
+def is_morning_audit(record: dict) -> bool:
+    """Identify the collection period of an already validated stored record."""
+    return datetime.fromisoformat(record["printed_at"]).astimezone(EASTERN).hour < 12
+
+
+def validate_morning_audit_record(record: dict) -> None:
+    """Accept new morning snapshots while preserving PM records for history."""
+    validate_audit_record(record)
+    if not is_morning_audit(record):
+        raise ValueError("New CAPD audits require a morning PDF download before noon Eastern.")
 
 
 def compliance_percentage(record: dict) -> float | None:
