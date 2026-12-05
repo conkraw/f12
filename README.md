@@ -1,4 +1,18 @@
-# PICU Handoff 6.138
+# PICU Handoff 6.139
+
+Scheduled and PRN orders now retain the documented absolute amount and timestamp
+from Epic's Last Admin column. Weight-based orders show the ordered mg/kg and
+the recorded Last given amount separately, even when dosing weight is missing.
+Different ordered and administered absolute amounts also remain distinct.
+
+Install the update files together, confirm Version 6.139, and re-paste the full
+medication table, including Last Admin. Earlier versions did not retain that
+column for intermittent orders. The app never calculates an actual given dose
+from a weight or concentration. Drip and infusion displays are unchanged.
+
+See [V6139_README.md](V6139_README.md) for display behavior and installation.
+
+## Retained from 6.138
 
 Scheduled and PRN medication lines now omit redundant concentrations, recognized
 brand aliases, and routine product wording when a separate active-drug dose is

@@ -1,22 +1,37 @@
-PICU Handoff 6.138
-Baseline: installed version 6.137
+PICU Handoff 6.139
+Baseline: installed version 6.137 or 6.138
+
+This package includes the compact-medication changes from 6.138.
+Apply all application files together in the existing repository.
 
 Application files changed since 6.137:
 app.py
 error_store.py
 medications.py
 medication_display.py
+medication_admin.py
 
 Updated and new tests:
 tests/test_compact_medications_6138.py
 tests/test_medications.py
 tests/test_medication_integration_680.py
 tests/test_prn_html_markup.py
+tests/test_last_admin_antiemetics.py
+tests/test_medication_admin_6139.py
+tests/test_dose_admin_display_6139.py
+tests/test_dose_admin_integration_6139.py
 
 Release details:
 README.md
 V6138_README.md
+V6139_README.md
+UPDATE_FILES.txt
 
 Keep the current Streamlit Secrets. Restart or refresh Streamlit and confirm
-Version 6.138 after the repository update is loaded. Existing saved handoffs
-use the shorter medication display without re-importing the source text.
+Version 6.139 after the repository update is loaded. Re-paste the complete
+medication table including Last Admin to import actual given doses.
+Older saved handoffs remain readable, but their discarded Last Admin values
+cannot be recovered without importing the source again.
+
+If more than one session uses the shared archive, refresh each session to the
+updated version before continuing to save handoffs.

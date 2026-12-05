@@ -39,7 +39,7 @@ def plain(value):
     (
         "HYDROmorphone 10 mg/50 mL NaCl 0.9 % NCS infusion syringe (neo/ped)",
         "0.024 mg/kg", "Intravenous", "q1h PRN",
-        "HYDROmorphone 0.024 mg/kg | IV | Q1H PRN",
+        "HYDROmorphone 0.024 mg/kg ordered | IV | Q1H PRN\nLast given: UNK",
     ),
     (
         "gabapentin (Neurontin) 250 mg/5 mL solution 15 mg", "15 mg", "Per NJ Tube", "q8h SCH",

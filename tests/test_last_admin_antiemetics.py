@@ -125,7 +125,9 @@ def test_intermittent_and_prn_doses_not_replaced(frequency):
     row = order(name='fentanyl injection', dose='5 mcg', frequency=frequency,
                 admin='0.3 mcg/kg/hr at 01/08/26 1000')
     assert not continuous_order(row) and 'last_admin_rate' not in row
-    assert 'Dose: 5 mcg' in format_medication(row)
+    expected = 'fentanyl injection | Dose: 5 mcg @ 2.52 mL/hr' if frequency == 'Continuous PRN' else 'fentanyl 5 mcg'
+    assert format_medication(row).startswith(expected + ' | ')
+    assert row['dose'] == '5 mcg'
     assert 'Last Admin rate' not in format_medication(row)
 
 
@@ -202,18 +204,22 @@ def test_ordinary_space_prose_is_not_a_table():
     assert parse_medications('Medications:\n• nitroprusside 0.1-6 mcg/kg/min Intravenous Continuous Private Provider 6 mcg/kg/min').error
 
 
-@pytest.mark.parametrize('name',['ondansetron injection 2 mg', 'ondansetron (Zofran) tablet',
-                                'ondansetron ODT tablet', 'Zofran injection',
-                                '[Held by provider] ondansetron suspension',
-                                '[START ON 1/9/2026] ondansetron tablet'])
+@pytest.mark.parametrize('name,expected_name',[
+    ('ondansetron injection 2 mg', 'ondansetron 2 mg'),
+    ('ondansetron (Zofran) tablet', 'ondansetron (Zofran) 2 mg'),
+    ('ondansetron ODT tablet', 'ondansetron ODT 2 mg'),
+    ('Zofran injection', 'Zofran 2 mg'),
+    ('[Held by provider] ondansetron suspension', '[Held by provider] ondansetron 2 mg'),
+    ('[START ON 1/9/2026] ondansetron tablet', 'ondansetron 2 mg'),
+])
 @pytest.mark.parametrize('frequency',['q8h PRN','q8h'])
-def test_ondansetron_grouped_in_fengi_automatically(name,frequency):
+def test_ondansetron_grouped_in_fengi_automatically(name,expected_name,frequency):
     row=order(name=name,dose='2 mg',frequency=frequency,admin='2 mg at 01/08/26 1000',section='Other Medications')
     assert automatic_group(row)==group_for(row)=='antiemetic'
     assert effective_section(row)=='FEN / GI'
     out=fen_gi_body('',[row],None)
-    expected_name = name.removeprefix('[START ON 1/9/2026] ')
-    assert out.startswith('Antiemetics\n') and expected_name in out and frequency in out
+    assert out.startswith('Antiemetics\n') and expected_name in out and frequency.upper() in out
+    assert row['name'] == name and row['frequency'] == frequency
     assert '[START ON' not in out and row['name'] == name
 
 

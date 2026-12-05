@@ -1,4 +1,4 @@
-"""PICU Handoff v6.138: compact scheduled and PRN medication displays."""
+"""PICU Handoff v6.139: recorded intermittent doses alongside ordered doses."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -24,6 +24,7 @@ from models import (MAX_FIELD, SYSTEMS, ValidationError, new_sheet, new_vault,
                     normalize_room, save_sheet_in, validate_vault, validate_sheet,
                     upgrade_vault, fields_with_medications, respiratory_text, automatic_vitals, SCHEMA_VERSION, DEFAULT_ROOMS, section_label)
 from infusion_rates import ADMIN_FIELDS, ADMIN_STATUSES, ADMIN_STATUS_LABELS, continuous_order, merge_admin_edits
+from medication_admin import DOSE_ADMIN_KEY, DOSE_ORDER_FIELDS, dose_admin_summary
 from medications import (DESTINATIONS, format_medication, suggested_key, upsert_rule,
                          remap, rule_for_inline_mapping, validate_medication, visible, hidden_for, set_visibility_rule, ignored, explicit_ignore_mapping)
 import ventilation as ventilation_parser
@@ -211,6 +212,7 @@ def editor_snapshot(room: str) -> dict:
             sheet["fields"][section] = ss[key]
     for row in sheet["medications"]:
         old_signature = infusion_key(row)
+        old_dose_order = tuple(row[field] for field in DOSE_ORDER_FIELDS)
         old_mode = row.get("infusion_mode", "auto")
         old_gi_mode = row.get("gi_mode", "auto")
         old_group_mode = row.get("group_mode", "auto")
@@ -223,6 +225,8 @@ def editor_snapshot(room: str) -> dict:
                 if field == "section" and ss[prefix + field] == old_effective:
                     continue  # The automatic FEN/GI label is not a changed saved mapping.
                 row[field] = ss[prefix + field]
+        if tuple(row[field] for field in DOSE_ORDER_FIELDS) != old_dose_order:
+            row.pop(DOSE_ADMIN_KEY, None)
         merge_admin_edits(row, {field: ss[prefix + field] for field in ADMIN_FIELDS if prefix + field in ss})
         if row.get("gi_mode", "auto") != old_gi_mode and row.get("gi_mode", "auto") not in ("auto", "other"):
             row["group_mode"] = "auto"
@@ -1749,6 +1753,8 @@ def medication_row_change(room: str, row_id: str, field: str, widget_key: str, s
         merge_admin_edits(edited, {field: ss[widget_key]})
     else:
         edited[field] = ss[widget_key]
+    if field in DOSE_ORDER_FIELDS and edited[field] != original[field]:
+        edited.pop(DOSE_ADMIN_KEY, None)
     if field == "section":
         old_value = effective_section(original)
     try:
@@ -2384,6 +2390,9 @@ def medication_editor(rows: list[dict], room: str, store: GitHubVault | None) ->
                              format_func=lambda value: ADMIN_STATUS_LABELS[value],
                              on_change=medication_row_change,
                              args=(room, row["id"], "last_admin_status", key, store))
+            elif DOSE_ADMIN_KEY in row and (recorded_admin := dose_admin_summary(row, include_matching=True)):
+                st.caption("Imported " + recorded_admin)
+                st.caption("Changing the medication, dose, route, or frequency clears this imported administration. Re-paste the medication table to refresh it.")
             widget("custom_text", "Custom handoff wording", "area")
             if row.get("custom_text", "").strip() and continuous_order(row):
                 st.caption("Custom handoff wording overrides the automatic infusion summary, including its Last Admin rate. Recheck or clear custom wording after a rate change.")

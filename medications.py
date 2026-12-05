@@ -2,6 +2,7 @@
 
 TAB boundaries are authoritative. Providers and raw Last Admin are never retained.
 Sanitized numeric Last Admin rates/status/times are kept for continuous infusions.
+Intermittent orders retain a separate documented absolute administration.
 Mapping rules match medication-name prefixes/exact names, not patient doses.
 Epic Followed by / And / Or connectors stay on the next separate order, outside table columns.
 Source annotations remain editable. The handoff hides And/Or and START ON labels.
@@ -16,6 +17,8 @@ from infusion_rates import (ADMIN_FIELDS, continuous_order, parse_last_admin, va
 from medication_columns import split_medication_columns
 from output_text import medication_name_output
 from medication_display import compact_order, compact_name, has_named_amount, compact_route, compact_frequency
+from medication_admin import (DOSE_ADMIN_KEY, intermittent_order, parse_dose_admin,
+                              validate_dose_admin, dose_admin_summary)
 
 DESTINATIONS = ("Neurologic", "Respiratory", "Cardiovascular", "FEN / GI", "Hematology",
                 "Infectious Disease", "Labs", "Skin / Wounds", "Other Medications", "Ignore")
@@ -205,7 +208,7 @@ def upsert_rule(rules: list[dict], name: str, destination: str, match: str = "pr
 
 
 def validate_medication(row: dict) -> None:
-    if not isinstance(row, dict) or not FIELDS.issubset(row) or set(row) - FIELDS - {"infusion_mode", "gi_mode", "group_mode", "category_path", "override_pull_restored"} - set(ADMIN_FIELDS):
+    if not isinstance(row, dict) or not FIELDS.issubset(row) or set(row) - FIELDS - {"infusion_mode", "gi_mode", "group_mode", "category_path", "override_pull_restored", DOSE_ADMIN_KEY} - set(ADMIN_FIELDS):
         raise ValueError("A medication entry has an invalid structure.")
     if "override_pull_restored" in row and type(row["override_pull_restored"]) is not bool:
         raise ValueError("The override-pull restoration choice is invalid.")
@@ -213,6 +216,8 @@ def validate_medication(row: dict) -> None:
         from categories import validate_snapshot
         validate_snapshot(row["category_path"])
     validate_admin_fields(row)
+    if DOSE_ADMIN_KEY in row:
+        validate_dose_admin(row[DOSE_ADMIN_KEY])
     if row.get("infusion_mode", "auto") not in ("auto", "infusion", "other"):
         raise ValueError("Choose a valid infusion display setting.")
     from fen_gi import MODES as GI_MODES
@@ -258,10 +263,13 @@ def format_medication(row: dict, sheet: dict | None = None) -> str:
                           and (start == 0 or normalized_title[start-1].isspace()
                                or normalized_title[start-1] in "(="))
     admin_view = administration_display(row)
+    dose_admin = dose_admin_summary(row)
     if admin_view:
         text += " | " + admin_display_text(row)
     elif dose and not duplicate_dose:
         text += (" " if compact and not has_named_amount(name) else " | Dose: ") + dose
+    if dose_admin and dose:
+        text += " ordered"
     continuous = bool(re.search(r"\bcontinuous\b", row["frequency"], re.I))
     # A pump rate on an intermittent medication is not a replacement for its dose.
     if continuous and row["last_rate"] and show_recorded_pump_rate(row):
@@ -286,7 +294,7 @@ def format_medication(row: dict, sheet: dict | None = None) -> str:
         if count_suffix:
             frequency = re.sub(r"\bPRN\b|\bas needed\b", lambda match: match.group() + count_suffix, frequency, count=1, flags=re.I)
         text += " | " + frequency
-    return text
+    return text + ("\n" + dose_admin if dose_admin else "")
 
 
 def remap(rows: list[dict], rules: list[dict], visibility: list[dict] | None = None) -> list[dict]:
@@ -477,6 +485,8 @@ def parse_medications(block: str, rules: list[dict] | None = None, visibility: l
                 warnings.append("Last Admin records a non-running or not-given event. The order is retained, but its older pump rate is not shown as current.")
             elif requested_titration(row):
                 warnings.append("No unambiguous numeric rate was available in Last Admin. The handoff shows UNK rather than using an ordered titration range.")
+        elif intermittent_order(row):
+            row[DOSE_ADMIN_KEY] = parse_dose_admin(_last_admin)
         validate_medication(row)
         result.rows.append(row)
     if not result.rows and not result.error and not result.empty_confirmed:
