@@ -1,4 +1,19 @@
-# PICU Handoff 6.137
+# PICU Handoff 6.138
+
+Scheduled and PRN medication lines now omit redundant concentrations, recognized
+brand aliases, and routine product wording when a separate active-drug dose is
+available. The ordinary display uses name and dose, route, and frequency, for
+example `vecuronium 1.3 mg | IV | Q1H PRN`.
+
+Drips and infusions retain their existing concentrations, rates, timestamps,
+and formatting. Source orders, actual doses, PRN counts, calculated dose
+annotations, medication groups, and custom wording are preserved. Strengths
+remain visible for missing doses, volume-only doses, tablet/vial doses, and
+gram doses of topical preparations.
+
+See [V6138_README.md](V6138_README.md) for the display rules and verification.
+
+## Retained from 6.137
 
 The Handoff page now has a Save and go to print button. It saves all open
 handoffs, opens Print all, and prepares the full list with visible progress.

@@ -39,7 +39,7 @@ def test_provider_and_last_admin_never_retained():
 def test_repeated_dose_at_end_of_title_not_duplicated():
     out=format_medication(single().rows[0])
     assert out.count('5 mg')==1
-    assert out=='Example medication injection 5 mg | Intravenous | q6h'
+    assert out=='Example medication 5 mg | IV | Q6H'
 
 
 def test_ordered_weight_based_dose_not_replaced_by_title_amount():
@@ -307,7 +307,7 @@ def test_pdf_landscape_and_all_nine_orders():
     doc=fitz.open(stream=pdf,filetype='pdf')
     text=' '.join(p.get_text() for p in doc)
     assert all(page.rect.width==792 and page.rect.height==612 for page in doc)
-    assert text.count('albuterol')==2 and 'q2h PRN' in text and 'q4h' in text
+    assert text.count('albuterol')==2 and 'Q2H PRN' in text and 'Q4H' in text
     assert '30 mL/hr' in text and 'Provider' not in text
 
 

@@ -137,7 +137,8 @@ def test_plain_text_and_pdf_contain_counts_without_browser_payloads():
     pdf = handoff_pdf(sheet, NOW)
     pdf_text = "\n".join(page.extract_text() for page in PdfReader(BytesIO(pdf)).pages)
     for value in (text, pdf_text):
-        assert "PRN × 3" in value and "PRN × 2" in value
+        visible_text = " ".join(value.split())
+        assert "PRN × 3" in visible_text and "PRN × 2" in visible_text
         assert value.count("PRN ×") == 2
         assert "data-prn-count" not in value and "window_start_ms" not in value
 

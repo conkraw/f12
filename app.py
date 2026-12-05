@@ -1,4 +1,4 @@
-"""PICU Handoff v6.137: save-and-print and direct saved-handoff printing."""
+"""PICU Handoff v6.138: compact scheduled and PRN medication displays."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,

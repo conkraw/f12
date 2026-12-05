@@ -15,6 +15,7 @@ from infusion_rates import (ADMIN_FIELDS, continuous_order, parse_last_admin, va
                             administration_display, admin_display_text, show_recorded_pump_rate, requested_titration)
 from medication_columns import split_medication_columns
 from output_text import medication_name_output
+from medication_display import compact_order, compact_name, has_named_amount, compact_route, compact_frequency
 
 DESTINATIONS = ("Neurologic", "Respiratory", "Cardiovascular", "FEN / GI", "Hematology",
                 "Infectious Disease", "Labs", "Skin / Wounds", "Other Medications", "Ignore")
@@ -232,7 +233,7 @@ def validate_medication(row: dict) -> None:
 
 
 def format_medication(row: dict, sheet: dict | None = None) -> str:
-    """Use explicit dose column. Keep different formulation/ordered doses visible."""
+    """Shorten ordinary doses while retaining the existing infusion display."""
     from prn_counts import prn_count_suffix
     count_suffix = prn_count_suffix(row.get("_prn_count"))
     if row.get("custom_text", "").strip():
@@ -246,6 +247,9 @@ def format_medication(row: dict, sheet: dict | None = None) -> str:
     # below continue to receive the complete original row.
     name = medication_name_output(row.get("_display_name") or row["name"])
     dose = row["dose"].strip()
+    compact = compact_order(row)
+    if compact:
+        name = compact_name(name)
     text = name
     normalized_title, normalized_dose = normalized(name), normalized(dose)
     start = len(normalized_title) - len(normalized_dose)
@@ -257,7 +261,7 @@ def format_medication(row: dict, sheet: dict | None = None) -> str:
     if admin_view:
         text += " | " + admin_display_text(row)
     elif dose and not duplicate_dose:
-        text += " | Dose: " + dose
+        text += (" " if compact and not has_named_amount(name) else " | Dose: ") + dose
     continuous = bool(re.search(r"\bcontinuous\b", row["frequency"], re.I))
     # A pump rate on an intermittent medication is not a replacement for its dose.
     if continuous and row["last_rate"] and show_recorded_pump_rate(row):
@@ -273,9 +277,12 @@ def format_medication(row: dict, sheet: dict | None = None) -> str:
     if annotation:
         text += " | Calc: " + annotation
     if row["route"].strip():
-        text += " | " + row["route"].strip()
+        route = row["route"].strip()
+        text += " | " + (compact_route(route) if compact else route)
     if row["frequency"].strip():
         frequency = row["frequency"].strip()
+        if compact:
+            frequency = compact_frequency(frequency)
         if count_suffix:
             frequency = re.sub(r"\bPRN\b|\bas needed\b", lambda match: match.group() + count_suffix, frequency, count=1, flags=re.I)
         text += " | " + frequency

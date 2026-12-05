@@ -1,36 +1,22 @@
-PICU Handoff 6.137
-Baseline: installed version 6.120 through 6.136
+PICU Handoff 6.138
+Baseline: installed version 6.137
 
-Copy every file in this cumulative update into the existing conkraw/f12 app
-repository. Preserve the templates and tests folder structure. Keep current
-Streamlit Secrets. Restart Streamlit and confirm Version 6.137.
-
-Save and go to print saves every open handoff and prepares the full list with
-visible progress. Print saved handoffs (PDF) works directly from Print all,
-even when a packet has not been prepared in the current session.
-
-The print button is prominent. Preparation is optional. The latest save time
-stays visible, with per-room times under Saved handoff times and page settings
-under Print options. A successful archive reload also restores printing after
-a prior download was cancelled by changed shared data.
-
-Application files changed since 6.136:
+Application files changed since 6.137:
 app.py
 error_store.py
+medications.py
+medication_display.py
 
 Updated and new tests:
-tests/test_direct_print_6137.py
-tests/test_direct_print_native_6137.py
-tests/test_print_feedback.py
-tests/test_capd_audit_print.py
-tests/test_save_before_print.py
-tests/test_workflow_print.py
+tests/test_compact_medications_6138.py
+tests/test_medications.py
+tests/test_medication_integration_680.py
+tests/test_prn_html_markup.py
 
 Release details:
-V6137_README.md
-VALIDATION_PRINT_WORKFLOW_6137.txt
-BUILD_MANIFEST_6137.json
+README.md
+V6138_README.md
 
-The package retains all previous cumulative update files, including the
-morning CAPD audit, Patient Safety Check, Foley/CVC lists, handoff layout,
-and note improvements. It has not been deployed to the running app.
+Keep the current Streamlit Secrets. Restart or refresh Streamlit and confirm
+Version 6.138 after the repository update is loaded. Existing saved handoffs
+use the shorter medication display without re-importing the source text.

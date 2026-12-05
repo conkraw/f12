@@ -96,15 +96,19 @@ def test_both_nebulizer_volumes_separate_from_enteral_sodium_in_actual_exports(k
         assert label in fields["Respiratory"]
         assert label not in fields["FEN / GI"]
     assert "Airway Clearance" in fields["Respiratory"]
-    assert "sodium chloride enteral solution" in fields["FEN / GI"]
-    assert "sodium chloride enteral solution" not in fields["Respiratory"]
+    assert "sodium chloride enteral 6 mEq" in fields["FEN / GI"]
+    assert "sodium chloride enteral 6 mEq" not in fields["Respiratory"]
     assert [effective_section(row) for row in sheet["medications"]] == [
         "Respiratory", "Respiratory", "FEN / GI",
     ]
     output = compact(render(sheet, kind))
     assert output.count("AirwayClearance") == 1
-    for row in sheet["medications"]:
-        assert output.count(compact(row["name"])) == 1
+    for label in (
+        "sodium chloride 3 % nebulizer solution 3 mL",
+        "sodium chloride 3 % nebulizer solution 4 mL",
+        "sodium chloride enteral 6 mEq",
+    ):
+        assert output.count(compact(label)) == 1
     assert sheet == before
 
 
@@ -140,8 +144,8 @@ def test_sedative_and_both_diuretic_dose_annotations_reach_all_exports(kind):
     for expected in ("0.2 mg/kg/dose", "2 mcg/kg/dose", "1.4 mg/kg/dose", "8 mg/kg/dose"):
         assert compact("Calc: " + expected + " (DCW 10 kg)") in output
     assert output.count("Calc:") == 4
-    for row in rows:
-        assert compact(row["name"]) in output
+    for label in ("midazolam 2 mg", "fentanyl 20 mcg", "furosemide 14 mg", "chlorothiazide 80 mg"):
+        assert compact(label) in output
     assert sheet == before
 
 
@@ -225,7 +229,7 @@ def test_missing_or_failed_weight_withholds_derived_value_but_preserves_orders(k
     else:
         sheet["import_warnings"]["i"] = [diagnostic("i", "section_parse_failed", action="not_imported")]
     output = compact(render(sheet, kind))
-    assert "furosemideinjection14mg" in output
+    assert "furosemide14mg" in output
     assert "Dose:10mg/kg" in output
     assert "Calc:" not in output
     assert sheet["medications"][1]["dose"] == "10 mg/kg (Dosing Weight)"
@@ -240,7 +244,7 @@ def test_custom_handoff_wording_remains_authoritative(kind):
     output = compact(render(sheet, kind))
     assert output.count("Syntheticcustomdiureticinstruction") == 1
     assert "Calc:" not in output
-    assert "furosemideinjection" not in output
+    assert "furosemide" not in output
     assert sheet == before
 
 
