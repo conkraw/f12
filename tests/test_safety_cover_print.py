@@ -16,6 +16,7 @@ from devices import parse_devices
 from exports import download_payload, handoff_pdf, handoffs_html, handoffs_pdf
 from import_review import diagnostic
 from lab_windows import EASTERN, display_clock
+from labs import parse_labs
 from models import new_sheet, validate_sheet
 from noninvasive import parse_respiratory
 from pdf_cache import SessionPdfCache, cached_handoffs_pdf
@@ -23,6 +24,7 @@ from print_feedback import PREPARATION_KEY, preparation_signature
 from safety_cover import COVER_COLUMNS, safety_cover_rows
 from safety_cover_render import draw_safety_cover, safety_cover_html, safety_cover_pdf
 from test_callbacks import app
+from viral import parse_viral_panel
 
 
 NOW = datetime(2026, 12, 7, 9, 0, tzinfo=EASTERN)
@@ -31,7 +33,7 @@ TITLE = "PICU Face Page"
 
 def patient(room="P4102", *, central=False, multiple=False, foley=False,
             capd=None, ordered=None, central_date="11/28/26", support=None, airway_text=None,
-            age="", diagnosis=None, cxr_frequency=None):
+            age="", diagnosis=None, cxr_frequency=None, mrsa=None, rvp=None, therapy=None):
     result = new_sheet(room)
     result["fields"]["Diagnoses"] = "SYNTHETIC_BODY_" + room if diagnosis is None else diagnosis
     if age:
@@ -52,7 +54,7 @@ def patient(room="P4102", *, central=False, multiple=False, foley=False,
         result["devices"] = parsed.data
     if capd is not None:
         result["neuro_vitals"]["y"] = parse_capd("CAPD: " + str(capd)).rows
-    if ordered is not None or cxr_frequency is not None:
+    if ordered is not None or cxr_frequency is not None or therapy is not None:
         result["active_orders"] = {
             "schema": 1, "rows": [], "capd_ordered": ordered if ordered is not None else False,
         }
@@ -61,6 +63,16 @@ def patient(room="P4102", *, central=False, multiple=False, foley=False,
                 "category": "imaging", "name": "XR Chest 1 View",
                 "frequency": cxr_frequency, "duration": "Until discontinued",
             })
+        if therapy is not None:
+            result["active_orders"]["therapy_orders"] = list(therapy)
+    if mrsa is not None:
+        parsed = parse_labs("LABS:\nMRSADNA\t" + mrsa + "\t12/07/2026 0700")
+        assert not parsed.error
+        result["labs"] = parsed.data
+    if rvp is not None:
+        parsed = parse_viral_panel("Respiratory Viral Panel:\n" + rvp)
+        assert not parsed.error
+        result["viral_panel"] = parsed.data
     if support is not None:
         add_support(result, support)
     validate_sheet(result)
@@ -104,6 +116,10 @@ def html_cover_cells(value):
             for row in re.findall(r"<tr[^>]*>(.*?)</tr>", body, re.S)]
 
 
+def html_cover_records(value):
+    return [dict(zip((key for key, _ in COVER_COLUMNS), row)) for row in html_cover_cells(value)]
+
+
 def pdf_face_last_cells(payload):
     with fitz.open(stream=payload, filetype="pdf") as document:
         words = document[0].get_text("words")
@@ -135,6 +151,12 @@ def typical_census(count):
         multiple=index % 11 == 0, foley=index % 5 == 0, capd=index % 10,
         ordered=index % 2 == 0,
         cxr_frequency=("Daily", "QD", "Weekly", "PRN")[index % 4],
+        support=("Vent", "HFNC", "BiPAP", None)[index % 4],
+        mrsa=("Not Detected", "Detected(A)", "Pending", None)[index % 4],
+        rvp=("RESPSYNVRNA\tDetected\t12/07/2026 0700",
+             "HUMRHINENRNA\tDetected\t12/07/2026 0700",
+             "RVP\tNegative\t12/07/2026 0700", None)[index % 4],
+        therapy=(("PT", "OT"), ("PT",), ("OT",), ())[index % 4],
         airway_text="ETT 12/06/26 4.5 mm-Secured at (cm): 15 cm" if index % 4 == 0 else None,
     ) for index in range(count)]
 
@@ -298,7 +320,74 @@ def test_capd_zero_remains_visible_and_nine_has_a_printed_alert():
     assert rows[0]["capd_score"] == "0" and rows[0]["capd_alert"] is False
     assert rows[1]["capd_score"] == "9 !" and rows[1]["capd_alert"] is True
     text = compact(page_texts(safety_cover_pdf(sheets, NOW))[0])
-    assert "Yes0" in text and "No9!" in text
+    assert "Yes/0" in text and "No/9!" in text
+    assert sheets == before
+
+
+def test_combined_cvl_and_capd_cells_refresh_days_and_alerts_without_losing_line_types():
+    before_time = datetime(2026, 12, 6, 23, 59, tzinfo=EASTERN)
+    after_time = before_time + timedelta(minutes=2)
+    original = patient(central=True, multiple=True, capd=9, ordered=True)
+    before = deepcopy(original)
+    changed = deepcopy(original)
+    changed["neuro_vitals"]["y"] = parse_capd("CAPD: 0").rows
+    validate_sheet(changed)
+    old_html = handoffs_html([original], before_time)
+    new_html = handoffs_html([changed], after_time)
+    old_row = html_cover_records(old_html)[0]
+    new_row = html_cover_records(new_html)[0]
+    assert old_row["central_line"] == "CVL 9 PICC 3"
+    assert new_row["central_line"] == "CVL 10 ! PICC 4"
+    assert old_row["capd"] == "Yes/9 !" and new_row["capd"] == "Yes/0"
+    body = re.search(r"<tbody[^>]*>(.*?)</tbody>", new_html, re.S).group(1)
+    raw_cells = re.findall(r"<td[^>]*>(.*?)</td>", body, re.S)
+    columns = [key for key, _ in COVER_COLUMNS]
+    line_cell = raw_cells[columns.index("central_line")]
+    paired = re.findall(r"(CVL|PICC)\s*<span([^>]*)>([^<]+)</span>", line_cell)
+    assert [(kind, text) for kind, _, text in paired] == [("CVL", "10 !"), ("PICC", "4")]
+    for (kind, attrs, _), date in zip(paired, ("2026-11-28", "2026-12-04")):
+        assert 'data-line-insertion="' + date + '"' in attrs
+        assert 'data-line-day-only="true"' in attrs and 'data-line-alert-day="10"' in attrs
+        assert ("safety-alert" in attrs) == (kind == "CVL")
+    assert "safety-alert" not in raw_cells[columns.index("capd")]
+    assert "window.addEventListener('beforeprint', updateLineDays)" in new_html
+    with fitz.open(stream=safety_cover_pdf([changed], after_time), filetype="pdf") as document:
+        spans = [span for block in document[0].get_text("dict")["blocks"]
+                 for line in block.get("lines", []) for span in line["spans"]]
+        assert any("CVL10!" in compact(span["text"]) and span["color"] == 0xB42318 for span in spans)
+        assert any("Yes/0" in span["text"] and span["color"] != 0xB42318 for span in spans)
+    assert original == before
+
+
+def test_respiratory_screening_and_therapy_values_stay_with_each_selected_room_in_all_exports():
+    first = patient("P4102", age="8 months", diagnosis="Bronchiolitis", support="HFNC",
+                    central=True, capd=9, ordered=True, mrsa="Detected(A)", therapy=("PT", "OT"),
+                    rvp="RESPSYNVRNA\tDetected\t12/07/2026 0700\nHUMRHINENRNA\tDetected\t12/07/2026 0700",
+                    cxr_frequency="Daily")
+    second = patient("P4104", age="3 years", diagnosis="Status epilepticus", support="BiPAP",
+                     multiple=True, capd=0, ordered=False, mrsa="Not Detected", therapy=("OT",),
+                     rvp="RVP\tNegative\t12/07/2026 0700", cxr_frequency="Weekly")
+    sheets = [second, first]
+    before = deepcopy(sheets)
+    keys = ("room", "respiratory_support", "fio2", "central_line", "capd", "mrsa_screen", "rvp", "pt_ot", "daily_cxr")
+    expected = [
+        ["P4104", "BIPAP 12/6", "35%", "PICC 4", "No/0", "Neg", "Neg", "OT", "No"],
+        ["P4102", "HFNC 12L", "30%", "CVL 10 !", "Yes/9 !", "Pos", "RSV, Rhino/entero", "PT/OT", "Yes"],
+    ]
+    rows = html_cover_records(handoffs_html(sheets, NOW))
+    assert [[row[key] for key in keys] for row in rows] == expected
+    direct = page_texts(handoffs_pdf(sheets, NOW))
+    cached = page_texts(cached_handoffs_pdf(sheets, SessionPdfCache(), NOW, include_safety_cover=True))
+    assert len(direct) == len(cached) == 3
+    assert compact(direct[0]) == compact(cached[0])
+    text = compact(direct[0])
+    second_row, first_row = text.split("P4104", 1)[1].split("P4102", 1)
+    for values, printed in zip(expected, (second_row, first_row)):
+        for value in values[1:]:
+            assert compact(value) in printed
+    selected = html_cover_records(handoffs_html([first], NOW))
+    assert len(selected) == 1 and selected[0]["room"] == "P4102"
+    assert selected[0]["rvp"] == "RSV, Rhino/entero" and selected[0]["pt_ot"] == "PT/OT"
     assert sheets == before
 
 
@@ -316,7 +405,7 @@ def test_typical_twenty_five_plus_patient_face_page_fits_without_losing_rows_or_
     for diagnosis in set(diagnoses):
         assert text.count(compact(diagnosis)) == diagnoses.count(diagnosis)
     cells = html_cover_cells(safety_cover_html(sheets, NOW))
-    assert len(cells) == count and all(len(row) == 10 for row in cells)
+    assert len(cells) == count and all(len(row) == 13 for row in cells)
     assert [row[2] for row in cells] == diagnoses
     expected_cxr = ["Yes" if index % 4 < 2 else "No" for index in range(count)]
     assert [row[-1] for row in cells] == expected_cxr
@@ -422,21 +511,24 @@ def test_pdf_and_html_print_exact_face_page_columns_and_preserve_primary_diagnos
                       airway_text="ETT 12/06/26 4.5 mm-Secured at (cm): 15 cm")]
     before = deepcopy(sheets)
     assert [key for key, _ in COVER_COLUMNS] == [
-        "room", "age", "primary_diagnosis", "airway_size", "central_access", "central_days",
-        "foley_days", "capd_order", "capd_score", "daily_cxr",
+        "room", "age", "primary_diagnosis", "respiratory_support", "fio2", "airway_size",
+        "central_line", "foley_days", "capd", "mrsa_screen", "rvp", "pt_ot", "daily_cxr",
     ]
     assert [label for _, label in COVER_COLUMNS] == [
-        "Room", "Age", "Primary diagnosis", "Airway size", "CVL", "CVL Day #",
-        "Foley Days", "CAPD Order", "CAPD Score", "Daily CXR",
+        "Room", "Age", "Diagnosis", "Resp support", "FiO2", "Airway", "CVL / Day",
+        "Foley d", "CAPD Order/Score", "MRSA", "RVP", "PT/OT", "Daily CXR",
     ]
-    cells = html_cover_cells(safety_cover_html(sheets, NOW))
-    assert cells[0][:4] == ["P4102", "2y 4mo", diagnosis, "ETT 4.5 mm"]
+    cells = html_cover_records(safety_cover_html(sheets, NOW))
+    assert [cells[0][key] for key in ("room", "age", "primary_diagnosis", "airway_size")] == [
+        "P4102", "2y 4mo", diagnosis, "ETT 4.5 mm",
+    ]
+    assert cells[0]["respiratory_support"] == "BIPAP 12/6 HFNC 12L"
+    assert cells[0]["fio2"] == "35%"
     text = compact(page_texts(safety_cover_pdf(sheets, NOW))[0])
-    assert compact("P4102" + "2y 4mo" + diagnosis + "ETT 4.5 mm") in text
-    assert "Primarydiagnosis" in text and "Airwaysize" in text
-    assert "Respiratorysupport" not in text and "HFNC" not in text and "BiPAP" not in text
+    assert compact("P4102" + "2y 4mo" + diagnosis + "BIPAP 12/6 HFNC 12L" + "35%" + "ETT 4.5 mm") in text
+    assert "Diagnosis" in text and "Airway" in text and "Respsupport" in text
     assert "RSVbronchiolitis" not in text and "AHRF" not in text
-    assert "12L/min" not in text and "35%" not in text and "15cm" not in text
+    assert "15cm" not in text
     assert sheets == before
 
 
@@ -447,7 +539,7 @@ def test_pdf_and_html_daily_cxr_reflect_saved_order_frequency_and_missing_source
     sheets = [patient(age="8 months", diagnosis="Bronchiolitis", cxr_frequency=frequency)]
     before = deepcopy(sheets)
     cells = html_cover_cells(safety_cover_html(sheets, NOW))
-    assert len(cells[0]) == 10 and cells[0][-1] == expected
+    assert len(cells[0]) == 13 and cells[0][-1] == expected
     payload = safety_cover_pdf(sheets, NOW)
     assert "DailyCXR" in compact(page_texts(payload)[0])
     assert pdf_face_last_cells(payload) == [("P4102", expected)]
@@ -462,8 +554,8 @@ def test_pdf_and_html_daily_cxr_reflect_saved_order_frequency_and_missing_source
 def test_pdf_and_html_keep_airway_kind_and_reported_size_without_invented_units(airway_text, expected):
     sheet = patient(support="Vent", airway_text=airway_text)
     before = deepcopy(sheet)
-    cells = html_cover_cells(safety_cover_html([sheet], NOW))
-    assert cells[0][3] == expected
+    cells = html_cover_records(safety_cover_html([sheet], NOW))
+    assert cells[0]["airway_size"] == expected
     text = compact(page_texts(safety_cover_pdf([sheet], NOW))[0])
     assert compact(expected) in text
     assert "3.5mm" not in text
@@ -480,10 +572,11 @@ def test_hidden_airway_source_does_not_print_retained_size():
     }
     validate_sheet(sheet)
     before = deepcopy(sheet)
-    cells = html_cover_cells(safety_cover_html([sheet], NOW))
-    assert cells[0][3] == "?"
+    cells = html_cover_records(safety_cover_html([sheet], NOW))
+    assert cells[0]["airway_size"] == "?"
+    assert cells[0]["respiratory_support"] == "?" and cells[0]["fio2"] == "?"
     text = page_texts(safety_cover_pdf([sheet], NOW))[0]
-    assert "HFNC" not in text and "4.5" not in text
+    assert "HFNC12L" not in compact(text) and "4.5" not in text
     assert sheet == before
 
 
@@ -494,14 +587,14 @@ def test_missing_demographics_and_excluded_airway_use_compact_missing_marker():
     validate_sheet(excluded)
     sheets = [missing, excluded]
     before = deepcopy(sheets)
-    cells = html_cover_cells(safety_cover_html(sheets, NOW))
-    assert [row[:4] for row in cells] == [
+    cells = html_cover_records(safety_cover_html(sheets, NOW))
+    assert [[row[key] for key in ("room", "age", "primary_diagnosis", "airway_size")] for row in cells] == [
         ["P4102", "-", "-", "-"],
         ["P4104", "-", "Bronchiolitis", "-"],
     ]
     text = compact(page_texts(safety_cover_pdf(sheets, NOW))[0])
     assert "P4102---" in text
-    assert "P4104-Bronchiolitis-" in text
+    assert "P4104-Bronchiolitis" in text
     assert "4.5mm" not in text
     assert sheets == before
 
@@ -512,21 +605,26 @@ def test_removed_ett_reports_last_size_without_implying_current_ventilation():
     before = deepcopy(sheets)
     row = safety_cover_rows(sheets, NOW)[0]
     assert row["airway_history"] is True
-    cells = html_cover_cells(safety_cover_html(sheets, NOW))
-    assert cells[0][:4] == ["P4102", "8mo", "Bronchiolitis", "ETT 4.5 mm"]
+    cells = html_cover_records(safety_cover_html(sheets, NOW))
+    assert [cells[0][key] for key in ("room", "age", "primary_diagnosis", "airway_size")] == [
+        "P4102", "8mo", "Bronchiolitis", "ETT 4.5 mm",
+    ]
+    assert cells[0]["respiratory_support"] == "HFNC 12L"
     text = compact(page_texts(safety_cover_pdf(sheets, NOW))[0])
-    assert "P41028moBronchiolitisETT4.5mm" in text
+    assert "P41028moBronchiolitisHFNC12L30%ETT4.5mm" in text
     assert sheets == before
 
 
-def test_ten_columns_keep_age_diagnosis_airway_and_daily_cxr_in_order_without_overlap():
+def test_thirteen_columns_keep_values_in_order_without_overlap():
     sheets = [patient(central=True, foley=True, capd=9, ordered=True, age="3 years", diagnosis="Bronchiolitis",
-                      airway_text="ETT 12/06/26 4.5 mm-Secured at (cm): 15 cm", cxr_frequency="Weekly")]
+                      airway_text="ETT 12/06/26 4.5 mm-Secured at (cm): 15 cm", cxr_frequency="Weekly",
+                      support="HFNC", mrsa="Not Detected", therapy=("PT",),
+                      rvp="RESPSYNVRNA\tDetected\t12/07/2026 0700")]
     with fitz.open(stream=safety_cover_pdf(sheets, NOW), filetype="pdf") as document:
         words = document[0].get_text("words")
         room_y = next(word[1] for word in words if word[4] == "P4102")
         row_words = [word for word in words if abs(word[1] - room_y) < 2]
-        tokens = ["P4102", "3y", "Bronchiolitis", "ETT", "CVL", "10", "3", "Yes", "9", "No"]
+        tokens = ["P4102", "3y", "Bronchiolitis", "HFNC", "30%", "ETT", "CVL", "3", "Yes/9", "Neg", "RSV", "PT", "No"]
         anchors = [next(word for word in row_words if word[4] == token) for token in tokens]
         assert all(left[2] < right[0] for left, right in zip(anchors, anchors[1:]))
         assert all(0 <= word[0] < word[2] <= document[0].rect.width for word in row_words)
@@ -538,16 +636,16 @@ def test_selected_age_diagnosis_and_airway_values_stay_with_their_own_room():
     second = patient("P4104", age="8 months", diagnosis="Bronchiolitis",
                      airway_text="ETT 12/06/26 5.5 mm", cxr_frequency="Weekly")
     before = deepcopy([first, second])
-    cells = html_cover_cells(safety_cover_html([second, first], NOW))
-    assert [row[:4] for row in cells] == [
+    cells = html_cover_records(safety_cover_html([second, first], NOW))
+    assert [[row[key] for key in ("room", "age", "primary_diagnosis", "airway_size")] for row in cells] == [
         ["P4104", "8mo", "Bronchiolitis", "ETT 5.5 mm"],
         ["P4102", "3y", "Status epilepticus", "ETT 4.5 mm"],
     ]
-    assert [(row[0], row[-1]) for row in cells] == [("P4104", "No"), ("P4102", "Yes")]
+    assert [(row["room"], row["daily_cxr"]) for row in cells] == [("P4104", "No"), ("P4102", "Yes")]
     packet = handoffs_pdf([second], NOW)
     cover = compact(page_texts(packet)[0])
     assert pdf_face_last_cells(packet) == [("P4104", "No")]
-    assert "P41048moBronchiolitisETT5.5mm" in cover
+    assert "P41048moBronchiolitis" in cover and "ETT5.5mm" in cover
     assert "P4102" not in cover and "4.5mm" not in cover and "Statusepilepticus" not in cover
     assert [first, second] == before
 
@@ -568,8 +666,8 @@ def test_age_diagnosis_and_airway_edits_refresh_cached_packet_and_preparation_si
     assert signature != updated_signature
     assert cache.stats["builds"] == 2
     old_cover, new_cover = compact(page_texts(first)[0]), compact(page_texts(second)[0])
-    assert "P41028moBronchiolitisETT4.5mm" in old_cover
-    assert "P41029moAcutehypoxemicrespiratoryfailureETT5.0mm" in new_cover
+    assert "P41028moBronchiolitis" in old_cover and "ETT4.5mm" in old_cover
+    assert "P41029moAcutehypoxemicrespiratoryfailure" in new_cover and "ETT5.0mm" in new_cover
     assert "Bronchiolitis" not in new_cover and "4.5mm" not in new_cover
     assert original == before
 
@@ -590,6 +688,50 @@ def test_daily_cxr_order_edit_refreshes_cached_face_page_and_preparation_signatu
     assert pdf_face_last_cells(second) == [("P4102", "No")]
     assert html_cover_cells(safety_cover_html([changed], NOW))[0][-1] == "No"
     assert compact(page_texts(second)[0]) == compact(page_texts(handoffs_pdf([changed], NOW))[0])
+    assert cache.stats["builds"] == 2
+    assert original == before
+
+
+@pytest.mark.parametrize("field,expected", [
+    ("respiratory_support", "BIPAP 12/6"), ("fio2", "45%"),
+    ("mrsa_screen", "Pos"), ("rvp", "RSV"), ("pt_ot", "PT/OT"),
+])
+def test_respiratory_and_screening_edits_refresh_cached_face_page_and_preparation(field, expected):
+    original = patient(age="8 months", diagnosis="Bronchiolitis", support="HFNC",
+                       mrsa="Not Detected", rvp="RVP\tNegative\t12/07/2026 0700", therapy=())
+    before = deepcopy(original)
+    cache = SessionPdfCache()
+    first = cached_handoffs_pdf([original], cache, NOW, include_safety_cover=True)
+    signature = preparation_signature([original], 1, "synthetic-generation", shared_storage=False)
+    changed = deepcopy(original)
+    if field == "respiratory_support":
+        parsed = parse_respiratory("Vent Mode: Bilevel Non Invasive Ventilation",
+                                   "IPAP: 12\nEPAP: 6\nFiO2: 30")
+        assert not parsed.error
+        changed["ventilation"], changed["noninvasive"] = parsed.invasive, parsed.devices
+    elif field == "fio2":
+        parsed = parse_respiratory(None, "O2 Delivery Method: High Flow Nasal Cannula\n"
+                                   "O2 Flow Rate (L/min): 12\nFiO2: 45")
+        assert not parsed.error
+        changed["ventilation"], changed["noninvasive"] = parsed.invasive, parsed.devices
+    elif field == "mrsa_screen":
+        parsed = parse_labs("LABS:\nMRSADNA\tDetected(A)\t12/07/2026 0700")
+        assert not parsed.error
+        changed["labs"] = parsed.data
+    elif field == "rvp":
+        parsed = parse_viral_panel("Respiratory Viral Panel:\nRESPSYNVRNA\tDetected\t12/07/2026 0700")
+        assert not parsed.error
+        changed["viral_panel"] = parsed.data
+    else:
+        changed["active_orders"]["therapy_orders"] = ["PT", "OT"]
+    validate_sheet(changed)
+    assert html_cover_records(safety_cover_html([original], NOW))[0][field] != expected
+    assert html_cover_records(safety_cover_html([changed], NOW))[0][field] == expected
+    assert preparation_signature([changed], 1, "synthetic-generation", shared_storage=False) != signature
+    second = cached_handoffs_pdf([changed], cache, NOW, include_safety_cover=True)
+    old_cover, new_cover = compact(page_texts(first)[0]), compact(page_texts(second)[0])
+    assert old_cover != new_cover and compact(expected) in new_cover
+    assert new_cover == compact(page_texts(handoffs_pdf([changed], NOW))[0])
     assert cache.stats["builds"] == 2
     assert original == before
 

@@ -1,4 +1,4 @@
-"""PICU Handoff v6.145: compact PICU Face Page with a final Daily CXR column."""
+"""PICU Handoff v6.146: concise respiratory, screening and therapy face-page columns."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,

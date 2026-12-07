@@ -16,6 +16,8 @@ from active_orders import capd_order_status, INACTIVE_TITLE, validate_active_ord
 from anthropometrics import _age_for_math, clean_field
 from capd import has_current_capd, score_text
 from devices import devices_for_output, _output_kind, insertion_date, line_day_number
+from face_page_respiratory import face_respiratory
+from face_page_screening import face_screening
 from lab_windows import clock
 from patient_safety import _foley, _line_identity
 from recurring_orders import classify_order, normalized, recurring_frequency, selected_orders
@@ -28,18 +30,21 @@ CAPD_ALERT_SCORE = 9
 COVER_COLUMNS = (
     ("room", "Room"),
     ("age", "Age"),
-    ("primary_diagnosis", "Primary diagnosis"),
-    ("airway_size", "Airway size"),
-    ("central_access", "CVL"),
-    ("central_days", "CVL Day #"),
-    ("foley_days", "Foley Days"),
-    ("capd_order", "CAPD Order"),
-    ("capd_score", "CAPD Score"),
+    ("primary_diagnosis", "Diagnosis"),
+    ("respiratory_support", "Resp support"),
+    ("fio2", "FiO2"),
+    ("airway_size", "Airway"),
+    ("central_line", "CVL / Day"),
+    ("foley_days", "Foley d"),
+    ("capd", "CAPD Order/Score"),
+    ("mrsa_screen", "MRSA"),
+    ("rvp", "RVP"),
+    ("pt_ot", "PT/OT"),
     ("daily_cxr", "Daily CXR"),
 )
 COVER_LEGEND = (
-    "! = CVL day >=10 or CAPD >=9. Day of insertion = Day 1. - = not recorded. ? = unknown.",
-    "Airway size is last reported. Diagnosis uses an explicit primary label, otherwise the first listed.",
+    "! = CVL day >=10 or CAPD >=9. Day of insertion = Day 1. - = not recorded. ? = unknown. PT/OT = orders.",
+    "HFNC = L/min. NAVA: level, P = PEEP, E = EPAP. Airway/FiO2/MRSA/RVP = last reported. Diagnosis = marked primary or first listed.",
 )
 _AGE_COMPONENT = re.compile(r"(\d+(?:\.\d+)?)\s*(years?|yrs?|y|months?|mos?|m|weeks?|wks?|w|days?|d)(?![a-z])", re.I)
 _DIAGNOSIS_ITEM = re.compile(r"^\s*(?:\d+[.)]\s+|[\u2022\-]\s+)")
@@ -379,7 +384,7 @@ def _cell(lines: list[str], unavailable: bool) -> str:
 def safety_cover_rows(sheets: list[dict], printed_at: datetime | None = None) -> list[dict]:
     """Return one room row per selected handoff, in exactly the supplied order.
 
-    Ten display cells use COVER_COLUMNS. Typed central_lines and foleys retain
+    Thirteen display cells use COVER_COLUMNS. Typed central_lines and foleys retain
     paired day counts and insertion dates for print styling or clock refresh.
     Explicitly failed device sources append Unknown after other known entries.
     No source record is modified and no patient identifier is inferred.
@@ -392,7 +397,8 @@ def safety_cover_rows(sheets: list[dict], printed_at: datetime | None = None) ->
         if not isinstance(sheet, dict) or not isinstance(sheet.get("room"), str) or not sheet["room"].strip():
             raise ValueError("Each safety-cover handoff needs its saved room label.")
         central, foleys, unavailable, unknown = _device_entries(sheet, instant)
-        support = _respiratory_support(sheet)
+        respiratory = face_respiratory(sheet)
+        screening = face_screening(sheet, as_of=instant)
         airway_size, airway_history = _airway_size(sheet)
         order = capd_order_status(sheet)
         daily_cxr = _daily_cxr_status(sheet)
@@ -400,18 +406,23 @@ def safety_cover_rows(sheets: list[dict], printed_at: datetime | None = None) ->
         if has_current_capd(sheet):
             capd_value = int(score_text(sheet["neuro_vitals"]["y"][0]["value"]))
         capd_alert = capd_value is not None and capd_value >= CAPD_ALERT_SCORE
+        capd_order_text = "Unknown" if order is None else "Yes" if order else "No"
+        capd_score_text = "Not recorded" if capd_value is None else str(capd_value) + (" !" if capd_alert else "")
         result.append({
             "room": sheet["room"],
             "age": _recorded_age(sheet),
             "primary_diagnosis": _primary_diagnosis(sheet),
-            "respiratory_support": support,
+            **respiratory,
+            **screening,
             "airway_size": airway_size,
             "airway_history": airway_history,
             "central_access": _cell([line["type"] for line in central], unavailable),
             "central_days": _cell([_day_text(line["days"], line["alert"]) for line in central], unavailable),
+            "central_line": _cell([line["type"] + " " + _day_text(line["days"], line["alert"]) for line in central], unavailable),
             "foley_days": _cell([_day_text(foley["days"]) for foley in foleys], unavailable),
-            "capd_order": "Unknown" if order is None else "Yes" if order else "No",
-            "capd_score": "Not recorded" if capd_value is None else str(capd_value) + (" !" if capd_alert else ""),
+            "capd_order": capd_order_text,
+            "capd_score": capd_score_text,
+            "capd": capd_order_text + "/" + capd_score_text,
             "daily_cxr": "Unknown" if daily_cxr is None else "Yes" if daily_cxr else "No",
             "daily_cxr_value": daily_cxr,
             "central_lines": central,

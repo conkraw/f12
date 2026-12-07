@@ -12,16 +12,16 @@ from print_time import eastern_print_time
 from safety_cover import COVER_COLUMNS, COVER_LEGEND, safety_cover_rows
 
 
-COVER_RENDERER_VERSION = "6.145-face-page-v4"
+COVER_RENDERER_VERSION = "6.146-face-page-v5"
 COVER_TITLE = "PICU Face Page"
 _WIDTH = 792
 _HEIGHT = 612
 _MARGIN = 18
-_COL_WIDTHS = (48, 38, 218, 80, 64, 60, 56, 62, 70, 60)
+_COL_WIDTHS = (44, 34, 180, 76, 32, 54, 58, 34, 56, 40, 68, 32, 48)
 _TABLE_TOP = _HEIGHT - 47
 _TABLE_HEIGHT = _TABLE_TOP - 45
-_PLANS = ((9.5, 11, 2), (9, 10.5, 1.6), (8.5, 10, 1.2),
-          (8, 9.4, .8), (7.5, 8.8, .6), (7, 8.2, .5))
+_PLANS = ((9.5, 10.8, 1.5), (9, 10.2, 1.2), (8.5, 9.7, .8),
+          (8, 9.2, .8), (7.5, 8.7, .6), (7, 8.2, .6))
 _RED = "#B42318"
 _DARK = "#243B53"
 
@@ -59,7 +59,7 @@ def _cell_markup(row: dict, key: str) -> str:
     rendered = []
     for line in lines:
         text = escape(_pdf_text(line))
-        if key in {"central_days", "capd_score"} and "!" in line:
+        if key in {"central_line", "capd", "central_days", "capd_score"} and "!" in line:
             text = '<font color="' + _RED + '"><b>' + text + '</b></font>'
         elif key == "room" or (key == "daily_cxr" and line == "Yes"):
             text = "<b>" + text + "</b>"
@@ -90,7 +90,8 @@ def _make_table(rows: list[dict], plan: tuple):
     centered = ParagraphStyle("SafetyCentered", parent=body, alignment=TA_CENTER)
     header = ParagraphStyle("FaceHeader", parent=body, fontName="Helvetica-Bold",
                             fontSize=min(font_size, 9), leading=leading, alignment=TA_CENTER)
-    data = [[Paragraph(escape(label), header) for _, label in COVER_COLUMNS]]
+    data = [[Paragraph(escape(label).replace("CAPD Order/Score", "CAPD<br/>Order/Score"), header)
+             for _, label in COVER_COLUMNS]]
     for row in rows:
         cells = []
         for key, _ in COVER_COLUMNS:
@@ -106,8 +107,8 @@ def _make_table(rows: list[dict], plan: tuple):
         ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F5F8FA")]),
         ("GRID", (0, 0), (-1, -1), 0.45, colors.HexColor("#C1CDD8")),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 4),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+        ("LEFTPADDING", (0, 0), (-1, -1), 2),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 2),
         ("TOPPADDING", (0, 0), (-1, -1), padding),
         ("BOTTOMPADDING", (0, 0), (-1, -1), padding),
         ("TOPPADDING", (0, 0), (-1, 0), padding + 2),
@@ -210,10 +211,15 @@ def _html_day(entry: dict, *, central: bool) -> str:
 
 
 def _html_cell(row: dict, key: str) -> str:
-    if key in {"central_days", "foley_days"}:
-        entries = row["central_lines"] if key == "central_days" else row["foleys"]
+    if key in {"central_line", "central_days", "foley_days"}:
+        central = key != "foley_days"
+        entries = row["central_lines"] if central else row["foleys"]
         if entries:
-            values = [_html_day(entry, central=key == "central_days") for entry in entries]
+            values = []
+            for entry in entries:
+                day = _html_day(entry, central=central)
+                values.append((escape(_display_text(entry["type"])) + " " + day)
+                              if key == "central_line" else day)
             # A failed second source can coexist with usable devices. Retain
             # its Unknown row after the known, correctly paired line entries.
             if row.get("device_data_unknown") and str(row[key]).splitlines()[-1] == "Unknown":
@@ -222,7 +228,7 @@ def _html_cell(row: dict, key: str) -> str:
             return "<br>".join(values)
     text = _cell_text(row, key)
     value = "<br>".join(escape(line) for line in text.splitlines())
-    if key == "capd_score" and row.get("capd_alert"):
+    if key in {"capd", "capd_score"} and row.get("capd_alert"):
         return '<span class="safety-alert">' + value + "</span>"
     if key == "daily_cxr" and row[key] == "Yes":
         return '<strong>' + value + '</strong>'
@@ -238,7 +244,9 @@ def safety_cover_html(sheets: list[dict], printed_at: datetime | None = None) ->
                    + 'pt;--face-header:' + format(min(font_size, 9), 'g') + 'pt"')
         columns = "".join('<col style="width:' + format(width / sum(_COL_WIDTHS) * 100, ".3f") + '%">'
                           for width in _COL_WIDTHS)
-        heading = "".join("<th scope=\"col\">" + escape(label) + "</th>" for _, label in COVER_COLUMNS)
+        heading = "".join("<th scope=\"col\">"
+                          + escape(label).replace("CAPD Order/Score", "CAPD<br>Order/Score")
+                          + "</th>" for _, label in COVER_COLUMNS)
         body = "".join("<tr>" + "".join("<td>" + _html_cell(row, key) + "</td>"
                                           for key, _ in COVER_COLUMNS) + "</tr>" for row in rows)
         legend = "<br>".join(escape(line) for line in COVER_LEGEND)
@@ -249,7 +257,7 @@ def safety_cover_html(sheets: list[dict], printed_at: datetime | None = None) ->
 .safety-cover h1{font-size:14pt;line-height:17pt;margin:0}.safety-cover-count{font-size:8pt}
 .safety-cover-meta{margin-left:auto;font-size:8pt;white-space:nowrap}
 .safety-cover table{width:100%;border-collapse:collapse;table-layout:fixed}
-.safety-cover th,.safety-cover td{border:0;outline:.45pt solid #c1cdd8;outline-offset:-.225pt;padding:var(--face-pad) 4pt;vertical-align:top;font-size:var(--face-font);line-height:var(--face-leading);text-align:center;overflow-wrap:anywhere}
+.safety-cover th,.safety-cover td{border:0;outline:.45pt solid #c1cdd8;outline-offset:-.225pt;padding:var(--face-pad) 2pt;vertical-align:top;font-size:var(--face-font);line-height:var(--face-leading);text-align:center;overflow-wrap:anywhere}
 .safety-cover th{background:#e6eef5;font-size:var(--face-header);padding-top:calc(var(--face-pad) + 2pt);padding-bottom:calc(var(--face-pad) + 2pt)}.safety-cover td:first-child{font-weight:bold}
 .safety-cover td:first-child,.safety-cover td:nth-child(3){text-align:left}.safety-cover tbody tr:nth-child(even){background:#f5f8fa}
 .safety-cover .safety-alert{color:#b42318;font-weight:bold}.safety-cover-legend{font-size:6.8pt;line-height:8.5pt;margin-top:7pt;color:#526777}

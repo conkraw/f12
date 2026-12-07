@@ -19,7 +19,7 @@ DEVICE_FIELDS = {
     "HFNC": ("Flow", "FiO2"),
     "Nasal cannula": ("Flow", "FiO2"),
     "AVAPS NIV": ("Set RR", "Set TV", "IPAP", "EPAP", "FiO2"),
-    "NAVA NIV": ("Set RR", "EPAP", "FiO2"),
+    "NAVA NIV": ("NAVA level", "PEEP", "EPAP", "Set RR", "FiO2"),
 }
 
 
@@ -35,6 +35,7 @@ ALIASES = {
     "peep": ("PEEP (cm H2O)", "CPAP (cm H2O)"),
     "fio2": ("FiO2 (%)", "FiO2"),
     "fio2_set": ("FiO2 set (%)",),
+    "nava_level": ("NAVA level",),
     "flow": ("O2 Flow Rate (L/min)", "Oxygen Flow Rate (L/min)"),
     "on": ("Ventilator On",),
     "rr": ("Resp Rate (Set)",),
@@ -132,6 +133,10 @@ def validate_noninvasive(devices: list[dict]) -> None:
                 raise ValueError("Flow must be positive and FiO2 must be a positive numerical setting no greater than 100.")
         if device == "HFNC" and item["flow_inferred"] and not valid_setting(values.get("Flow", ""), "flow"):
             raise ValueError("A flow-based HFNC entry requires a positive recorded flow.")
+        if device == "NAVA NIV":
+            for label in ("NAVA level", "PEEP"):
+                if present(values.get(label, "")) and not valid_setting(values[label], label.casefold()):
+                    raise ValueError("NAVA level and PEEP must be non-negative recorded settings or blank.")
 
 
 def format_noninvasive(devices: list[dict]) -> str:
@@ -213,6 +218,16 @@ def _parse_respiratory(c_block: str | None, d_block: str | None, *, first_report
             return result
     mode_present = present(c.get("mode", ""))
     kind = mode_kind(c.get("mode", "")) if mode_present else None
+    if (not first_reported_only and kind
+            and ventilation_parser.mode_rule(c.get("mode", "")) == "excluded"
+            and ventilation_parser.has_ventilation_history(c_block)):
+        history = ventilation_parser._history_context(c_block or "")
+        if history is not None and not history["latest_confirmed"]:
+            # NIV entries have no saved history/certainty field. Do not turn an
+            # older pressure mode into a plain current entry after selection
+            # reports a newer unknown mode or unreadable/conflicting times.
+            result.error = "The latest non-invasive ventilator mode cannot be confirmed from the supplied mode history. Verify the current mode and its settings before importing."
+            return result
     # C may contain only equipment lines and FiO2 after a mode disappears.
     # That is not a malformed respiratory paste and must not block A/B/D.
     if c_block is not None and mode_present:
@@ -275,13 +290,20 @@ def _parse_respiratory(c_block: str | None, d_block: str | None, *, first_report
         else:
             result.issues.append("CPAP mode is present without EPAP or PEEP. No CPAP entry was added.")
     elif kind in ("AVAPS NIV", "NAVA NIV"):
-        # Preserve explicit NIV mode names. Do not recast these as BiPAP or infer
-        # undisclosed target volumes, pressure bounds, or NAVA gain.
-        values = {"Set RR": setting(c, "rr"), "EPAP": epap or setting(c, "peep"), "FiO2": pressure_fio2}
+        # Preserve explicit NIV mode names and their own recorded settings.
+        # Legacy NAVA EPAP remains EPAP. Newly supplied PEEP is stored as PEEP.
+        values = {"Set RR": setting(c, "rr"), "FiO2": pressure_fio2}
         if kind == "AVAPS NIV":
-            values.update({"Set TV": setting(c, "tv"), "IPAP": ipap})
+            values.update({"Set TV": setting(c, "tv"), "IPAP": ipap,
+                           "EPAP": epap or setting(c, "peep")})
+        else:
+            peep = setting(c, "peep")
+            if epap and peep and number(epap) != number(peep):
+                result.error = "NAVA NIV pressure differs between C-block PEEP and D-block EPAP. Nothing was imported. Check the pasted settings."
+                return result
+            values.update({"NAVA level": setting(c, "nava_level"), "PEEP": peep, "EPAP": epap})
         add_device(kind, values)
-        result.issues.append("Only the documented conventional settings for this NIV mode were retained. Review any additional device-specific settings in Epic.")
+        result.issues.append("Only the documented settings for this NIV mode were retained. Review any additional device-specific settings in Epic.")
     elif not mode_present and ipap and epap and not invasive_airway:
         # Preserve the documented pair, but do not assert that BiPAP is current.
         # D is the source of these pressures, so prefer its FiO2 for this fallback.

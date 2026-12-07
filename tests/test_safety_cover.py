@@ -45,9 +45,9 @@ def recurring_cxr(frequency="Daily", *, include=True, occurrences=10):
 class SafetyCoverTests(unittest.TestCase):
     def test_columns_and_room_order(self):
         self.assertEqual([key for key, label in COVER_COLUMNS],
-                         ["room", "age", "primary_diagnosis", "airway_size", "central_access", "central_days", "foley_days", "capd_order", "capd_score", "daily_cxr"])
+                         ["room", "age", "primary_diagnosis", "respiratory_support", "fio2", "airway_size", "central_line", "foley_days", "capd", "mrsa_screen", "rvp", "pt_ot", "daily_cxr"])
         self.assertEqual([label for key, label in COVER_COLUMNS],
-                         ["Room", "Age", "Primary diagnosis", "Airway size", "CVL", "CVL Day #", "Foley Days", "CAPD Order", "CAPD Score", "Daily CXR"])
+                         ["Room", "Age", "Diagnosis", "Resp support", "FiO2", "Airway", "CVL / Day", "Foley d", "CAPD Order/Score", "MRSA", "RVP", "PT/OT", "Daily CXR"])
         self.assertLessEqual(len(COVER_LEGEND), 2)
         rows = safety_cover_rows([handoff("P4209"), handoff("P4102")], NOW)
         self.assertEqual([row["room"] for row in rows], ["P4209", "P4102"])
@@ -60,7 +60,7 @@ class SafetyCoverTests(unittest.TestCase):
         source["fields"] = {"Diagnoses": "Synthetic primary condition\nSynthetic secondary condition"}
         before = deepcopy(source)
         row = safety_cover_rows([source], NOW)[0]
-        self.assertEqual([row[key] for key, label in COVER_COLUMNS], ["P4102", "2y 4mo", "Synthetic primary condition", "Not recorded", "PICC", "10 !", "3", "Yes", "12 !", "No"])
+        self.assertEqual([row[key] for key, label in COVER_COLUMNS], ["P4102", "2y 4mo", "Synthetic primary condition", "-", "-", "Not recorded", "PICC 10 !", "3", "Yes/12 !", "-", "-", "No", "No"])
         self.assertTrue(row["central_alert"] and row["capd_alert"])
         self.assertEqual(row["central_lines"][0]["insertion_date"], "2026-11-28")
         self.assertEqual(row["foleys"][0]["insertion_date"], "2026-12-05")
@@ -411,11 +411,12 @@ class SafetyCoverTests(unittest.TestCase):
         self.assertEqual(safety_cover_rows([], NOW), [])
 
     def test_supported_current_vent_modes_have_simple_label(self):
-        for mode in ("PRVC", "PC", "PS-CPAP", "HFOV", "AVAPS", "NAVA"):
+        for mode, expected in (("PRVC", "PRVC"), ("PC", "PC"), ("PS-CPAP", "CPAP -"),
+                               ("HFOV", "HFOV"), ("AVAPS", "AVAPS"), ("NAVA", "NAVA - P-")):
             with self.subTest(mode=mode):
                 source = handoff()
                 source["ventilation"] = {"mode": mode, "values": {}}
-                self.assertEqual(safety_cover_rows([source], NOW)[0]["respiratory_support"], "Vent")
+                self.assertEqual(safety_cover_rows([source], NOW)[0]["respiratory_support"], expected)
 
     def test_real_combined_hfnc_bipap_parser_snapshot(self):
         parsed = parse_respiratory("Vent Mode: Bilevel Non Invasive Ventilation",
@@ -424,7 +425,7 @@ class SafetyCoverTests(unittest.TestCase):
         source = handoff()
         source["ventilation"], source["noninvasive"] = parsed.invasive, parsed.devices
         before = deepcopy(source)
-        self.assertEqual(safety_cover_rows([source], NOW)[0]["respiratory_support"], "HFNC/BiPAP")
+        self.assertEqual(safety_cover_rows([source], NOW)[0]["respiratory_support"], "BIPAP 12/6\nHFNC 12L")
         self.assertEqual(source, before)
 
     def test_accepted_inferred_support_labels_are_retained(self):
@@ -433,14 +434,14 @@ class SafetyCoverTests(unittest.TestCase):
             {"device": "BiPAP", "values": {"IPAP": "12", "EPAP": "6"}, "flow_inferred": False, "pressure_inferred": True},
             {"device": "HFNC", "values": {"Flow": "12"}, "flow_inferred": True, "pressure_inferred": False},
         ]
-        self.assertEqual(safety_cover_rows([source], NOW)[0]["respiratory_support"], "HFNC/BiPAP")
+        self.assertEqual(safety_cover_rows([source], NOW)[0]["respiratory_support"], "BIPAP 12/6\nHFNC 12L")
 
     def test_distinct_niv_names_are_preserved(self):
-        for name, values, expected in [("HFNC", {"Flow": "12"}, "HFNC"),
-                                        ("BiPAP", {"IPAP": "12", "EPAP": "6"}, "BiPAP"),
-                                        ("CPAP", {"EPAP": "6"}, "CPAP"),
+        for name, values, expected in [("HFNC", {"Flow": "12"}, "HFNC 12L"),
+                                        ("BiPAP", {"IPAP": "12", "EPAP": "6"}, "BIPAP 12/6"),
+                                        ("CPAP", {"EPAP": "6"}, "CPAP 6"),
                                         ("Nasal cannula", {"Flow": "1"}, "NC"),
-                                        ("AVAPS NIV", {}, "AVAPS NIV"), ("NAVA NIV", {}, "NAVA NIV")]:
+                                        ("AVAPS NIV", {}, "AVAPS"), ("NAVA NIV", {}, "NAVA - P-")]:
             with self.subTest(name=name):
                 source = handoff()
                 source["noninvasive"] = [{"device": name, "values": values, "flow_inferred": False, "pressure_inferred": False}]
@@ -451,7 +452,7 @@ class SafetyCoverTests(unittest.TestCase):
             with self.subTest(key=key):
                 source = handoff(warnings={key: [{"action": "not_updated"}]})
                 source["ventilation"] = {"mode": "PRVC", "values": {}}
-                self.assertEqual(safety_cover_rows([source], NOW)[0]["respiratory_support"], "Unknown")
+                self.assertEqual(safety_cover_rows([source], NOW)[0]["respiratory_support"], "?")
 
     def test_unknown_current_mode_does_not_borrow_old_mode(self):
         source = handoff()
@@ -459,9 +460,9 @@ class SafetyCoverTests(unittest.TestCase):
             "reported_at": "2026-12-07T10:00", "latest_confirmed": True, "notes": [],
             "other_modes": [{"mode": "PRVC", "values": {}, "reported_at": "2026-12-07T09:00"}],
         }}
-        self.assertEqual(safety_cover_rows([source], NOW)[0]["respiratory_support"], "Unknown")
+        self.assertEqual(safety_cover_rows([source], NOW)[0]["respiratory_support"], "?")
 
-    def test_supported_manual_mode_still_establishes_broad_vent_category(self):
+    def test_supported_manual_mode_still_establishes_selected_mode(self):
         source = handoff()
         source["ventilation"] = {"mode": "PRVC", "values": {}, "mode_history": {
             "reported_at": "", "latest_confirmed": False,
@@ -469,7 +470,7 @@ class SafetyCoverTests(unittest.TestCase):
             "other_modes": [{"mode": "PC", "values": {}, "reported_at": "2026-12-07T09:00"}],
         }}
         source["sbs_vent_mode"] = "PRVC"
-        self.assertEqual(safety_cover_rows([source], NOW)[0]["respiratory_support"], "Vent")
+        self.assertEqual(safety_cover_rows([source], NOW)[0]["respiratory_support"], "PRVC")
 
     def test_prior_mode_entries_do_not_add_current_support(self):
         source = handoff()
@@ -477,24 +478,24 @@ class SafetyCoverTests(unittest.TestCase):
             "reported_at": "2026-12-07T10:00", "latest_confirmed": True, "notes": [],
             "other_modes": [{"mode": "PS-CPAP", "values": {}, "reported_at": "2026-12-07T09:00", "include": True}],
         }}
-        self.assertEqual(safety_cover_rows([source], NOW)[0]["respiratory_support"], "Vent")
+        self.assertEqual(safety_cover_rows([source], NOW)[0]["respiratory_support"], "PRVC")
 
-    def test_conflicting_vent_and_niv_not_combined(self):
+    def test_two_saved_current_supports_both_print_without_filling_missing_settings(self):
         source = handoff()
         source["ventilation"] = {"mode": "PRVC", "values": {}}
         source["noninvasive"] = [{"device": "HFNC", "values": {}, "flow_inferred": False, "pressure_inferred": False}]
-        self.assertEqual(safety_cover_rows([source], NOW)[0]["respiratory_support"], "Unknown")
+        self.assertEqual(safety_cover_rows([source], NOW)[0]["respiratory_support"], "PRVC\nHFNC -")
 
     def test_explicit_blank_current_source_does_not_restore_retained_vent(self):
         source = handoff()
         source["ventilation"] = {"mode": "PRVC", "values": {}}
         source["sbs_vent_mode"] = ""
-        self.assertEqual(safety_cover_rows([source], NOW)[0]["respiratory_support"], "Unknown")
+        self.assertEqual(safety_cover_rows([source], NOW)[0]["respiratory_support"], "?")
 
     def test_airway_itself_does_not_establish_vent_support(self):
         for kind in ("ETT", "Trach"):
             source = handoff(u=[device(kind, kind, size="4.0 mm")])
-            self.assertEqual(safety_cover_rows([source], NOW)[0]["respiratory_support"], "Not recorded")
+            self.assertEqual(safety_cover_rows([source], NOW)[0]["respiratory_support"], "-")
 
     def test_current_ett_size_beats_removed_history(self):
         source = handoff(u=[device("ETT", "ETT", size="4.5 mm"),
@@ -517,7 +518,7 @@ class SafetyCoverTests(unittest.TestCase):
         source["noninvasive"] = [{"device": "HFNC", "values": {}, "flow_inferred": False, "pressure_inferred": False}]
         row = safety_cover_rows([source], NOW)[0]
         self.assertEqual(row["airway_size"], "ETT 4.0 mm")
-        self.assertEqual(row["respiratory_support"], "HFNC")
+        self.assertEqual(row["respiratory_support"], "HFNC -")
         self.assertTrue(row["airway_history"])
 
     def test_conflicting_sizes_not_selected_by_date_or_row_order(self):

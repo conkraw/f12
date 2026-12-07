@@ -1,28 +1,33 @@
-PICU Handoff 6.145
+PICU Handoff 6.146
 Baseline: installed version 6.141
 
-Use this cumulative package instead of the earlier 6.142, 6.143 or 6.144 download.
-It includes the complete PICU Face Page with Daily CXR as the final column.
+Use this cumulative package instead of the earlier 6.142 through 6.145 downloads.
+It includes the complete PICU Face Page with respiratory support, FiO2,
+MRSA, RVP and PT/OT. Daily CXR remains the final column.
 
 Add these new runtime files beside app.py:
 safety_cover.py
 safety_cover_render.py
+face_page_respiratory.py
+face_page_screening.py
 
 Replace these existing runtime files:
 app.py
 devices.py
 error_store.py
 exports.py
+noninvasive.py
 pdf_cache.py
 print_feedback.py
 print_time.py
 recurring_orders.py
+ventilation.py
 
 Updated tests are included in the tests subfolder.
-Release notes: V6145_README.md
-Build details: BUILD_MANIFEST_6145.json
+Release notes: V6146_README.md
+Build details: BUILD_MANIFEST_6146.json
 
-Restart Streamlit and confirm Version 6.145.
+Restart Streamlit and confirm Version 6.146.
 Use Print all and Print saved handoffs (PDF) as usual.
 The PICU Face Page is added automatically.
 

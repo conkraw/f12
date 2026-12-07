@@ -470,10 +470,10 @@ def unwrap_vent_line(raw: str) -> str:
 def _select_legacy_source(block: str) -> str:
     """Scope dedicated NAVA values before either C-block field reader runs.
 
-    Only a documented invasive NAVA mode selects this subsection. Its fields
+    Only a documented NAVA or NAVA NIV mode selects this subsection. Its fields
     replace generic values as a group, including when they are blank. Other
     modes ignore the subsection, so carried-forward NAVA settings cannot leak
-    into conventional ventilation or NIV.
+    into conventional ventilation or another NIV mode.
     """
     normalized_block = block.replace("\r\n", "\n").replace("\r", "\n")
     if not re.search(r"(?im)^[ \t]*(?:\(\s*S\s*\)\s*)*NAVA\s+(?:Ventilator\s+)?Settings[ \t]*:?[ \t]*$", normalized_block):
@@ -511,7 +511,7 @@ def _select_legacy_source(block: str) -> str:
     if not found:
         return block
     known = spec(first_mode)
-    if known and known[1] == "NAVA" and not known[2]:
+    if known and known[1] == "NAVA":
         # Preserve all mode lines so conflicting modes still fail validation.
         return "\n".join(control_lines + nava)
     return "\n".join(control_lines + general)
@@ -786,7 +786,7 @@ def _source_for_record(parts: dict, mode: str, *, allow_generic: bool) -> str:
     family = control_family(mode)
     if explicit in sections:
         lines = sections[explicit]
-    elif known and not known[2] and family == "NAVA" and "nava" in sections:
+    elif known and family == "NAVA" and "nava" in sections:
         lines = sections["nava"]
     elif _mode_identity(mode) == _mode_identity("PS-CPAP") and "ps_cpap" in sections:
         lines = sections["ps_cpap"]
