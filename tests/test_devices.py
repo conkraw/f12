@@ -275,8 +275,9 @@ def test_device_only_and_evd_only_handoffs_included_in_print_all():
     ready=available_handoffs(new_vault(),{'P4102':a,'P4104':b})
     assert len(ready)==2
     pdf=PdfReader(BytesIO(handoffs_pdf(list(ready.values()))))
-    assert len(pdf.pages)==2
-    assert 'PIV' in pdf.pages[0].extract_text() and 'EVD: Clamped' in pdf.pages[1].extract_text()
+    assert len(pdf.pages)==3
+    assert 'PICU Face Page' in pdf.pages[0].extract_text()
+    assert 'PIV' in pdf.pages[1].extract_text() and 'EVD: Clamped' in pdf.pages[2].extract_text()
 
 
 def test_footer_at_bottom_of_one_page_pdf_and_manual_notes_kept():

@@ -1,24 +1,30 @@
-PICU Handoff 6.141
-Baseline: installed version 6.140
+PICU Handoff 6.145
+Baseline: installed version 6.141
 
-Replace these runtime files in your existing app:
+Use this cumulative package instead of the earlier 6.142, 6.143 or 6.144 download.
+It includes the complete PICU Face Page with Daily CXR as the final column.
+
+Add these new runtime files beside app.py:
+safety_cover.py
+safety_cover_render.py
+
+Replace these existing runtime files:
 app.py
+devices.py
 error_store.py
-medication_admin.py
-medications.py
-infusion_rates.py
-infusions.py
-iv_fluids.py
+exports.py
+pdf_cache.py
+print_feedback.py
+print_time.py
+recurring_orders.py
 
-Release details:
-V6141_README.md
+Updated tests are included in the tests subfolder.
+Release notes: V6145_README.md
+Build details: BUILD_MANIFEST_6145.json
 
-Restart Streamlit and confirm Version 6.141.
-Existing saved medication records use the compact display automatically.
+Restart Streamlit and confirm Version 6.145.
+Use Print all and Print saved handoffs (PDF) as usual.
+The PICU Face Page is added automatically.
 
-Scheduled and PRN medication summaries omit the Last given label and timestamp.
-Documented actual doses and ordered mg/kg values remain visible together.
-Drips and IV fluids show the primary rate without the Last Admin rate label.
-
-This package contains replacement files for an existing app, not a complete
-standalone installation. It has not been deployed to the running app.
+This is an update package for an existing app, not a standalone installation.
+It has not been deployed to the running app.

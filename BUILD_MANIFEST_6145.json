@@ -1,0 +1,78 @@
+{
+  "version": "6.145",
+  "baseline_version": "6.141",
+  "replaces_uninstalled_packages": [
+    "6.142",
+    "6.143",
+    "6.144"
+  ],
+  "source_commit": "0dded6cbfeccb2f57fda620434b9a89c251fd425",
+  "runtime_files": [
+    "app.py",
+    "devices.py",
+    "error_store.py",
+    "exports.py",
+    "pdf_cache.py",
+    "print_feedback.py",
+    "print_time.py",
+    "recurring_orders.py",
+    "safety_cover.py",
+    "safety_cover_render.py"
+  ],
+  "validation": {
+    "focused_tests_passed": 551,
+    "subtests_passed": 136,
+    "face_page_tests_passed": 106,
+    "preexisting_test_failures": 1,
+    "preexisting_failure": "tests/test_batch_exports.py::test_vent_before_respiratory_meds_in_pdf",
+    "preexisting_failure_detail": "Existing PDF has no literal five-hyphen separator expected by this baseline test.",
+    "single_page_census_tests": [
+      25,
+      30,
+      35
+    ],
+    "synthetic_preview": {
+      "patients": 35,
+      "pages": 1,
+      "body_font_points": 9,
+      "visually_reviewed": true
+    },
+    "long_diagnosis_continuations_preserve_identifiers_and_text": true,
+    "clinical_symbol_rendering_checked": true,
+    "html_layout_reviewed": true,
+    "browser_print_tested": false,
+    "live_deployment_tested": false,
+    "daily_cxr_checks": {
+      "final_column_in_pdf_and_html": true,
+      "daily_qd_and_recognized_equivalents": true,
+      "non_daily_and_non_chest_exclusions": true,
+      "missing_or_unclear_is_unknown": true,
+      "active_orders_precedence_and_failed_import_provenance": true,
+      "legacy_recurring_selection_and_positive_only_fallback": true,
+      "occurrence_counts_do_not_define_cadence_or_expiry": true,
+      "order_only_change_refreshes_print_preparation": true
+    }
+  },
+  "sha256": {
+    "app.py": "193c00556d3529b99b54ab8447d92db6271ddba63c18d2bcb57ceb9d5699b657",
+    "devices.py": "21f43cbca6a05432a2670bba06bbbd8bd8577170a92d37bd900b80b50859489f",
+    "error_store.py": "e514e889a7c3478d797b13e29c99e73d571aa66a7108b904edd766d2368f0e54",
+    "exports.py": "a3607fae318281064064f528be8b79f2a39008706ca1528330b80e52742ce7da",
+    "pdf_cache.py": "ac5d515652e21dfff499cb9e858ef494b05f77accc83580b022bbfa344900de9",
+    "print_feedback.py": "661dd46f1e12b4a4ec61eb37877b74074a91aef9d72173dec76b018507b31ac9",
+    "print_time.py": "c6da2cda6c9bd0be4c0353736f599a64b1a92e29bd5fa0247eb278a92103e94c",
+    "recurring_orders.py": "3ddb05d822c844bcce24dc3a90783b9c177bb2d20c6ac8fa1b6f382057f0a5f4",
+    "safety_cover.py": "b8efb1f0bd299f11c5958d10a81f536d88d310d2a6098ff3e76dd27dd5e15049",
+    "safety_cover_render.py": "d8e8c11543c3b352415e35545dc32128cf725fef733f3df18eaa3b3161fe1ef9",
+    "tests/test_batch_exports.py": "052e2749bac6425dfb55a77b49a7cf51764af2f8fdfd10596e3605b39e80d4d1",
+    "tests/test_devices.py": "4002a93e8ddf75f790be802434fbfc05d06075faf62d3f8ac90476f0e40de795",
+    "tests/test_direct_print_6137.py": "99176130d6b9f9f37fb4659252c040897f460cb2f3c329d758bb44bc0b734d08",
+    "tests/test_pdf_cache.py": "48f4bddfe491e7b20ec1769312fd1bd31636d74acd28da03d99a431f84a19a2f",
+    "tests/test_print_feedback.py": "bada339d9cd4c84ed1579d727b819005147f9d07d2ff12de9cda4eeaf63b7281",
+    "tests/test_safety_cover.py": "b7ba6d487041b8c505d2c9791fcb777f57c4660c678fd503ff5638cdb4534b52",
+    "tests/test_safety_cover_print.py": "ebc696b19e9e5794c510d5faf60b9fb6abf44c2f9a2d1c80730bc74edebd8bd7",
+    "tests/test_save_before_print.py": "b725318c32d46638f6e03cfdcd2a0f5b386dab7c70de1f4ae9649a97f8e45a15",
+    "V6145_README.md": "1cbe5fd5c5bb9f4e9a54fdbadf189e01cdcd77422bba08ced372ca91ae148626",
+    "UPDATE_FILES.txt": "88badc179067420213d593b9989e4e5eb2ba0b1634d505bd61000fad32b35655"
+  }
+}

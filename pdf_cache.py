@@ -129,7 +129,8 @@ class SessionPdfCache:
 
 def cached_handoffs_pdf(sheets: list[dict], cache: SessionPdfCache,
                         printed_at: datetime | None = None, *, target_pages: int = 1,
-                        save_statuses: dict | None = None, on_progress=None, on_report=None) -> bytes:
+                        save_statuses: dict | None = None, on_progress=None, on_report=None,
+                        include_safety_cover: bool = False) -> bytes:
     """Assemble current cached clinical pages with fresh, truthful metadata.
 
     Only newly changed/missing patient bodies invoke ReportLab's clinical
@@ -190,6 +191,11 @@ def cached_handoffs_pdf(sheets: list[dict], cache: SessionPdfCache,
         output = BytesIO()
         writer = PdfWriter()
         try:
+            if include_safety_cover:
+                from safety_cover_render import safety_cover_pdf
+                cover = PdfReader(BytesIO(safety_cover_pdf(snapshot, instant)))
+                for cover_page in cover.pages:
+                    writer.add_page(cover_page)
             index = 0
             for body in prepared:
                 reader = PdfReader(BytesIO(body.data))

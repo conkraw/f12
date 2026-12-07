@@ -309,9 +309,10 @@ def test_saved_timestamp_printed_in_pdf_and_distinct_from_print_time():
 def test_each_room_keeps_its_own_save_time():
     sheets = [specimen('P4102'), specimen('P4301', NEW)]
     doc = fitz.open(stream=handoffs_pdf(sheets, PRINTED), filetype='pdf')
-    assert len(doc) == 2
-    assert SAVED_TEXT in doc[0].get_text() and NEW_TEXT not in doc[0].get_text()
-    assert NEW_TEXT in doc[1].get_text() and SAVED_TEXT not in doc[1].get_text()
+    assert len(doc) == 3
+    assert 'PICU Face Page' in doc[0].get_text()
+    assert SAVED_TEXT in doc[1].get_text() and NEW_TEXT not in doc[1].get_text()
+    assert NEW_TEXT in doc[2].get_text() and SAVED_TEXT not in doc[2].get_text()
     html = handoffs_html(sheets, PRINTED)
     assert html.count('class="save-meta"') == 2
     assert SAVED_TEXT in html and NEW_TEXT in html

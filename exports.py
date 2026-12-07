@@ -235,8 +235,8 @@ def _pdf_text(text: str) -> str:
 
 
 @stable_window_clock
-def handoffs_pdf(sheets: list[dict], printed_at: datetime | None = None, *, target_pages: int = 1, save_statuses: dict | None = None) -> bytes:
-    """One landscape document. Each room starts on a new page, in memory only."""
+def handoffs_pdf(sheets: list[dict], printed_at: datetime | None = None, *, target_pages: int = 1, save_statuses: dict | None = None, include_safety_cover: bool = True) -> bytes:
+    """One landscape packet with the PICU Face Page, then each selected room."""
     from reportlab.lib.pagesizes import landscape, letter
     from reportlab.pdfgen import canvas
     if not sheets or len(sheets) > 100:
@@ -251,6 +251,9 @@ def handoffs_pdf(sheets: list[dict], printed_at: datetime | None = None, *, targ
     c.setTitle("PICU handoffs")
     c.setAuthor("")
     stamp = eastern_print_time(printed_at)
+    if include_safety_cover:
+        from safety_cover_render import draw_safety_cover
+        draw_safety_cover(c, sheets, printed_at)
     for position, sheet in enumerate(sheets, 1):
         _draw_sheet(c, sheet, width, height, position, len(sheets), stamp, target_pages=target_pages, save_status=(save_statuses or {}).get(sheet["room"]))
     c.save()
@@ -259,7 +262,7 @@ def handoffs_pdf(sheets: list[dict], printed_at: datetime | None = None, *, targ
 
 @stable_window_clock
 def handoff_pdf(sheet: dict, printed_at: datetime | None = None, *, target_pages: int = 1, save_statuses: dict | None = None) -> bytes:
-    return handoffs_pdf([sheet], printed_at, target_pages=target_pages, save_statuses=save_statuses)
+    return handoffs_pdf([sheet], printed_at, target_pages=target_pages, save_statuses=save_statuses, include_safety_cover=False)
 
 
 # Print layout is independent of persisted handoff content or encryption schema.
@@ -868,7 +871,7 @@ def pdf_content_signature(sheet: dict, printed_at: datetime | None = None, *,
 
 
 @stable_window_clock
-def handoffs_html(sheets: list[dict], printed_at: datetime | None = None, *, save_statuses: dict | None = None) -> str:
+def handoffs_html(sheets: list[dict], printed_at: datetime | None = None, *, save_statuses: dict | None = None, include_safety_cover: bool = True) -> str:
     from prn_html import PRN_PRINT_SCRIPT
     if not sheets or len(sheets) > 100:
         raise ValueError("Select between 1 and 100 handoffs to print.")
@@ -884,10 +887,14 @@ main{margin-bottom:24px}.printbar{font:15px Arial,sans-serif;max-width:11in;marg
 @media print{.printbar{display:none}main{break-after:page;margin:0}main:last-child{break-after:auto}}
 </style></head>"""
     pages = ["<main>" + doc.split("<main>", 1)[1].split("</main>", 1)[0] + "</main>" for doc in docs]
-    return head + '<body><div class="printbar"><button onclick="window.print()">Print all handoffs</button> Landscape Letter. Each room starts on a new page.</div>' + "".join(pages) + PRINT_TIME_SCRIPT + PRN_PRINT_SCRIPT + "</body></html>"
+    cover = ""
+    if include_safety_cover:
+        from safety_cover_render import safety_cover_html
+        cover = safety_cover_html(sheets, printed_at)
+    return head + '<body><div class="printbar"><button onclick="window.print()">Print all handoffs</button> Landscape Letter. Each room starts on a new page.</div>' + cover + "".join(pages) + PRINT_TIME_SCRIPT + PRN_PRINT_SCRIPT + "</body></html>"
 
 
-def download_payload(sheets: list[dict], kind: str, expires_at: float | None = None, *, target_pages: int = 1, cancelled=None, save_statuses: dict | None = None, pdf_cache=None):
+def download_payload(sheets: list[dict], kind: str, expires_at: float | None = None, *, target_pages: int = 1, cancelled=None, save_statuses: dict | None = None, pdf_cache=None, include_safety_cover: bool = False):
     """Return a zero-argument generator for Streamlit >=1.52 downloads.
 
     A private snapshot is captured on render. Optional PDF reuse is confined to
@@ -913,10 +920,10 @@ def download_payload(sheets: list[dict], kind: str, expires_at: float | None = N
                 if pdf_cache is not None:
                     from pdf_cache import cached_handoffs_pdf
                     return cached_handoffs_pdf(snapshot, pdf_cache, target_pages=target_pages,
-                                               save_statuses=status_snapshot)
-                return handoffs_pdf(snapshot, target_pages=target_pages, save_statuses=status_snapshot)
+                                               save_statuses=status_snapshot, include_safety_cover=include_safety_cover)
+                return handoffs_pdf(snapshot, target_pages=target_pages, save_statuses=status_snapshot, include_safety_cover=include_safety_cover)
             if kind == "html":
-                return handoffs_html(snapshot, save_statuses=status_snapshot).encode("utf-8")
+                return handoffs_html(snapshot, save_statuses=status_snapshot, include_safety_cover=include_safety_cover).encode("utf-8")
             return handoff_text(snapshot[0], save_statuses=status_snapshot).encode("utf-8")
         except Exception:
             raise ValueError("The print file could not be generated. Refresh the app and try again.") from None

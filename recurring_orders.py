@@ -108,7 +108,7 @@ def recurring_frequency(timing: str) -> str | None:
             or value in ("continuous", "until discontinued", "per protocol", "diet effective now", "now", "routine")):
         return None
     named = {
-        "morning draw": "Morning draw", "daily": "Daily", "daily imaging": "Daily imaging",
+        "morning draw": "Morning draw", "daily": "Daily", "qd": "Daily", "qam": "Every morning", "daily imaging": "Daily imaging",
         "daily imgaging": "Daily imaging", "daily imgaing": "Daily imaging",
         "nightly": "Nightly", "weekly": "Weekly", "monthly": "Monthly",
         "every morning": "Every morning", "every evening": "Every evening",

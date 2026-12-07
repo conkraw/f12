@@ -1,4 +1,4 @@
-"""PICU Handoff v6.141: compact medication amounts and infusion rates."""
+"""PICU Handoff v6.145: compact PICU Face Page with a final Daily CXR column."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -2795,13 +2795,14 @@ def download_deadline() -> float:
 
 def handoff_download(sheets: list[dict], store: GitHubVault | None, *,
                      target_pages: int = 1, save_statuses: dict | None = None,
-                     _generate=None, audit_full_census: bool = False):
+                     _generate=None, audit_full_census: bool = False,
+                     include_safety_cover: bool = False):
     """Check the shared list at download time without accessing UI in its worker."""
     deadline, cancelled = download_deadline(), download_revocation()
     generate = _generate if _generate is not None else download_payload(
         sheets, "pdf", deadline, target_pages=target_pages,
         cancelled=cancelled, save_statuses=save_statuses,
-        pdf_cache=session_pdf_cache())
+        pdf_cache=session_pdf_cache(), include_safety_cover=include_safety_cover)
     ss = st.session_state
     expected_rooms = {}
     expected_versions = {}
@@ -2862,16 +2863,22 @@ def prepare_print_packet(sheets: list[dict], store: GitHubVault | None, *,
         def generate():
             return cached_handoffs_pdf(snapshot, cache, target_pages=target_pages,
                                        save_statuses=statuses, on_progress=feedback.update,
-                                       on_report=reports.append)
+                                       on_report=reports.append, include_safety_cover=True)
         checked = handoff_download(snapshot, store, target_pages=target_pages,
                                    save_statuses=statuses, _generate=generate)
-        checked()
+        packet = checked()
         if len(reports) != len(snapshot):
             raise ValueError("The print page counts could not be verified.")
+        from io import BytesIO
+        from pypdf import PdfReader
+        pages = len(PdfReader(BytesIO(packet)).pages)
+        cover_pages = pages - sum(report["page_count"] for report in reports)
+        if cover_pages < 1:
+            raise ValueError("The PICU Face Page could not be verified.")
         elapsed = feedback.finish()
     ss[PREPARATION_KEY] = {"signature": signature, "count": len(snapshot),
                            "seconds": round(elapsed, 3),
-                           "pages": sum(report["page_count"] for report in reports),
+                           "pages": pages, "cover_pages": cover_pages,
                            "overflow": sum(not report["target_met"] for report in reports),
                            "goals_omitted": sum(report.get("goals_omitted", False) for report in reports),
                            "compact_secondary": sum(report.get("compact_secondary", False) for report in reports)}
@@ -2934,7 +2941,7 @@ def print_all_page(store: GitHubVault | None) -> None:
     statuses = {sheet["room"]: display_room_save_status(sheet["room"], store) for sheet in selected_sheets}
     unsaved = sum(status.unsaved for status in statuses.values())
     st.caption(str(len(selected_sheets)) + (" handoff selected." if len(selected_sheets) == 1 else " handoffs selected.") +
-               " Each room starts on a new page.")
+               " The PICU Face Page prints first, followed by each room on a new page.")
     if unsaved:
         st.error("Some selected handoffs are not saved. Resolve the save alert before printing.")
         return
@@ -2980,8 +2987,8 @@ def print_all_page(store: GitHubVault | None) -> None:
                            " the " + str(target) + "-page target. These continue onto extra pages to retain the remaining clinical content.")
         full_census = len(selected_sheets) == len(ready)
         with print_action:
-            st.download_button("Print saved handoffs (PDF)", handoff_download(selected_sheets, store, target_pages=target, save_statuses=statuses, audit_full_census=full_census), "all_handoffs.pdf", "application/pdf", type="primary", key="download_all_pdf", on_click="ignore", disabled=False,
-                               help="Download the selected saved handoffs as one PDF. It is prepared automatically if needed.")
+            st.download_button("Print saved handoffs (PDF)", handoff_download(selected_sheets, store, target_pages=target, save_statuses=statuses, audit_full_census=full_census, include_safety_cover=True), "all_handoffs.pdf", "application/pdf", type="primary", key="download_all_pdf", on_click="ignore", disabled=False,
+                               help="Download the PICU Face Page and selected saved handoffs as one PDF. It is prepared automatically if needed.")
         st.caption("Download the PDF, then open it and print. Expand Saved handoff times to check when each room was last saved.")
         with st.expander("Saved handoff times", expanded=False):
             render_room_save_table([sheet["room"] for sheet in selected_sheets], store)

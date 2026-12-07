@@ -55,7 +55,7 @@ def test_cached_packet_is_pixel_identical_to_existing_renderer(target, kind):
              'dense': lambda: long_column(36), 'overflow': lambda: long_column(140)}[kind]()
     cache = SessionPdfCache()
     before = deepcopy(sheet)
-    regular = exports.handoffs_pdf([sheet], NOW, target_pages=target)
+    regular = exports.handoffs_pdf([sheet], NOW, target_pages=target, include_safety_cover=False)
     reused = cached_handoffs_pdf([sheet], cache, NOW, target_pages=target)
     with fitz.open(stream=regular, filetype='pdf') as old, fitz.open(stream=reused, filetype='pdf') as new:
         assert len(old) == len(new) == cache.prepare(sheet, NOW, target_pages=target).page_count

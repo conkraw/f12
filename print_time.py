@@ -26,6 +26,13 @@ PRINT_TIME_SCRIPT = """<script>
         const values = value.split('-').map(Number);
         const inserted = Date.UTC(values[0], values[1] - 1, values[2]);
         const day = Math.floor((today - inserted) / 86400000) + 1;
+        if (node.getAttribute('data-line-day-only') === 'true') {
+          const threshold = Number(node.getAttribute('data-line-alert-day'));
+          const alert = day >= 1 && threshold > 0 && day >= threshold;
+          node.textContent = day >= 1 ? String(day) + (alert ? ' !' : '') : (node.getAttribute('data-line-unknown') || 'Unknown');
+          node.classList.toggle('safety-alert', alert);
+          return;
+        }
         const label = node.getAttribute('data-line-date') || value;
         node.textContent = label + (day >= 1 ? ', Day ' + day : '');
       });

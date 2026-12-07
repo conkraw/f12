@@ -34,10 +34,11 @@ def test_batch_pdf_new_page_per_room_and_exact_orientation():
     fitz=pytest.importorskip('fitz')
     sheets=[filled('P4102','FIRSTONE'),filled('P4104','SECONDONE')]
     doc=fitz.open(stream=handoffs_pdf(sheets),filetype='pdf')
-    assert len(doc)==2
+    assert len(doc)==3
     for page in doc: assert page.rect.width==792 and page.rect.height==612
-    assert 'FIRSTONE' in doc[0].get_text() and 'SECONDONE' not in doc[0].get_text()
-    assert 'SECONDONE' in doc[1].get_text() and 'FIRSTONE' not in doc[1].get_text()
+    assert 'PICU Face Page' in doc[0].get_text()
+    assert 'FIRSTONE' in doc[1].get_text() and 'SECONDONE' not in doc[1].get_text()
+    assert 'SECONDONE' in doc[2].get_text() and 'FIRSTONE' not in doc[2].get_text()
 
 
 def test_long_first_room_finishes_before_next_room():
@@ -49,8 +50,9 @@ def test_long_first_room_finishes_before_next_room():
     assert len(doc)>2
     text=' '.join(p.get_text() for p in doc)
     for i in range(120): assert text.count(f'UNIQUE{i:04}')==1
+    assert 'PICU Face Page' in doc[0].get_text() and 'SECOND_ROOM' in doc[0].get_text()
     assert 'SECOND_ROOM' in doc[-1].get_text()
-    assert all('SECOND_ROOM' not in p.get_text() for p in list(doc)[:-1])
+    assert all('SECOND_ROOM' not in p.get_text() for p in list(doc)[1:-1])
 
 
 def test_vent_before_respiratory_meds_in_pdf():
@@ -60,7 +62,8 @@ def test_vent_before_respiratory_meds_in_pdf():
     rows=parse_medications('Medications:\n• albuterol\t2.5 mg\tNebulization\tq4h').rows
     s=apply_medications(s,remap(rows,upsert_rule([],'albuterol','Respiratory')))
     doc=fitz.open(stream=handoffs_pdf([s]),filetype='pdf')
-    text=doc[0].get_text()
+    assert 'PICU Face Page' in doc[0].get_text()
+    text=doc[1].get_text()
     assert text.index('Mode:')<text.index('Set RR:')<text.index('FiO2')<text.index('-----', text.index('FiO2'))<text.index('albuterol')
 
 
@@ -75,3 +78,4 @@ def test_print_html_has_two_pages_and_button_with_escaped_clinical_text():
 def test_empty_or_duplicate_packet_is_rejected(sheets):
     with pytest.raises(ValueError):handoffs_pdf(sheets)
     with pytest.raises(ValueError):handoffs_html(sheets)
+

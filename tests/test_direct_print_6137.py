@@ -58,7 +58,8 @@ def test_cold_direct_print_uses_saved_records_and_reuses_bodies_without_requirin
     assert cache.stats["builds"] == 0 and not store.calls
 
     reader, text = pdf_text(callback())
-    assert len(reader.pages) == 2
+    assert len(reader.pages) == 3
+    assert "PICU Face Page" in reader.pages[0].extract_text()
     assert "LATEST_SAVED_FIRST_HANDOFF" in text
     assert "LATEST_SAVED_SECOND_HANDOFF" in text
     assert cache.stats["builds"] == 2
@@ -73,7 +74,8 @@ def test_cold_direct_print_uses_saved_records_and_reuses_bodies_without_requirin
     downloads, errors = render(app, monkeypatch, store)
     assert not errors and downloads[0][2]["disabled"] is False
     reader, text = pdf_text(downloads[0][1]())
-    assert len(reader.pages) == 1
+    assert len(reader.pages) == 2
+    assert "PICU Face Page" in reader.pages[0].extract_text()
     assert "LATEST_SAVED_SECOND_HANDOFF" in text
     assert "LATEST_SAVED_FIRST_HANDOFF" not in text
     assert cache.stats["builds"] == 2
@@ -250,6 +252,7 @@ def test_direct_ui_download_records_morning_audit_only_for_the_full_census(app, 
         assert app.session_pdf_cache().stats["builds"] == 0
         assert downloads[0][2]["disabled"] is False
         reader, _ = pdf_text(downloads[0][1]())
-    assert len(reader.pages) == selected_count
+    assert len(reader.pages) == selected_count + 1
+    assert "PICU Face Page" in reader.pages[0].extract_text()
     expected = [audit_snapshot(patients, AM)] if selected_count == len(patients) else []
     assert collector.records == expected

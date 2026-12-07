@@ -2,10 +2,12 @@
 from contextlib import contextmanager
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
+from io import BytesIO
 import json
 from types import SimpleNamespace
 
 import pytest
+from reportlab.pdfgen import canvas
 
 from models import new_sheet, new_vault, save_sheet_in
 from print_feedback import PREPARATION_KEY, PrintFeedback, preparation_signature
@@ -101,8 +103,9 @@ def test_complete_preparation_is_counted_and_download_reuses_bodies_without_ui(a
     assert ss[PREPARATION_KEY]["signature"] == signature
     assert ss[PREPARATION_KEY]["count"] == 2
     assert set(ss[PREPARATION_KEY]) == {"signature", "count", "seconds", "pages", "overflow",
-                                        "goals_omitted", "compact_secondary"}
-    assert ss[PREPARATION_KEY]["pages"] == 2
+                                        "goals_omitted", "compact_secondary", "cover_pages"}
+    assert ss[PREPARATION_KEY]["pages"] == 3
+    assert ss[PREPARATION_KEY]["cover_pages"] == 1
     assert ss[PREPARATION_KEY]["overflow"] == 0
     assert "P4102" not in json.dumps(ss[PREPARATION_KEY])
     assert "SYNTHETIC" not in json.dumps(ss[PREPARATION_KEY])
@@ -255,15 +258,23 @@ def test_ready_ui_reports_overflow_without_claiming_clinical_content_was_omitted
             kwargs["on_report"]({"page_count": pages, "target_met": pages == 1,
                                  "goals_omitted": False, "compact_secondary": True})
         kwargs["on_progress"](2, 2, "complete")
-        return b"%PDF-SYNTHETIC_UI_TEST"
+        output = BytesIO()
+        pdf = canvas.Canvas(output, pagesize=(792, 612))
+        for label in ("PICU Face Page", "SYNTHETIC PATIENT 1",
+                      "SYNTHETIC PATIENT 2 PAGE 1", "SYNTHETIC PATIENT 2 PAGE 2"):
+            pdf.drawString(40, 550, label)
+            pdf.showPage()
+        pdf.save()
+        return output.getvalue()
     monkeypatch.setattr(app, "cached_handoffs_pdf", packet)
     events = render(app, monkeypatch, click=True)
     assert any(kind == "warning" and "1 handoff exceeds the 1-page target" in text
                for kind, text, *unused in events)
     assert not any("Goals / Follow-up" in text or "omitted from" in text
                    for kind, text, *unused in events if kind == "caption")
-    assert any(kind == "success" and "3 pages" in text for kind, text, *unused in events)
-    assert ss[PREPARATION_KEY]["pages"] == 3
+    assert any(kind == "success" and "4 pages" in text for kind, text, *unused in events)
+    assert ss[PREPARATION_KEY]["pages"] == 4
+    assert ss[PREPARATION_KEY]["cover_pages"] == 1
     assert ss[PREPARATION_KEY]["overflow"] == 1
     assert ss[PREPARATION_KEY]["goals_omitted"] == 0
     render(app, monkeypatch)

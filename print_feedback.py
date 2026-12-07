@@ -19,9 +19,13 @@ def preparation_signature(sheets: list[dict], target_pages: int, generation: str
     needs a fresh preparation. Actual download still repeats all guards.
     """
     from exports import pdf_content_signature
+    from safety_cover import safety_cover_rows
+    from safety_cover_render import COVER_RENDERER_VERSION
     instant = datetime.now(timezone.utc)
     payload = {"sheets": sheets, "target_pages": target_pages,
                "generation": generation, "shared_storage": shared_storage,
+               "safety_cover": {"renderer": COVER_RENDERER_VERSION,
+                                "rows": safety_cover_rows(sheets, instant)},
                "rendered": [pdf_content_signature(sheet, instant, target_pages=target_pages)
                             for sheet in sheets]}
     data = json.dumps(payload, sort_keys=True, ensure_ascii=False,

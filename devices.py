@@ -78,7 +78,7 @@ def _kind(label: str, section: str) -> str:
         return 'Trach'
     for kind, pat in (('PIV', r'^(?:Peripheral\s+IV|PIV)\b'),
                       ('PICC', r'^(?:PICC|Peripherally\s+inserted\s+central\s+catheter)\b'),
-                      ('CVC', r'^(?:CVC|CVL|Central\s+(?:Venous\s+)?(?:Line|Catheter)|Port[- ]?a[- ]?cath|Implanted\s+Port|Hemodialysis\s+Catheter)\b'),
+                      ('CVC', r'^(?:CVC|CVL|Central\s+(?:Venous\s+)?(?:Line|Catheter)|Broviac|Port[- ]?a[- ]?cath|Implanted\s+Port|Hemodialysis\s+Catheter)\b'),
                       ('Arterial line', r'^(?:Arterial\s+(?:Line|Catheter)|A[- ]line)\b'),
                       ('Urinary catheter', r'^(?:Urethral\s+Catheter|Urinary\s+Catheter|Foley|Suprapubic\s+Catheter)\b')):
         if re.search(pat, label, re.I):
