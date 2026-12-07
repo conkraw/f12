@@ -238,7 +238,7 @@ def validate_medication(row: dict) -> None:
 
 
 def format_medication(row: dict, sheet: dict | None = None) -> str:
-    """Shorten ordinary doses while retaining the existing infusion display."""
+    """Show compact documented doses and rates while preserving status details."""
     from prn_counts import prn_count_suffix
     count_suffix = prn_count_suffix(row.get("_prn_count"))
     if row.get("custom_text", "").strip():
@@ -255,20 +255,44 @@ def format_medication(row: dict, sheet: dict | None = None) -> str:
     compact = compact_order(row)
     if compact:
         name = compact_name(name)
-    text = name
+    admin_view = administration_display(row)
+    dose_admin = dose_admin_summary(row, compact=True)
+    given_dose = (dose_admin if row.get(DOSE_ADMIN_KEY, {}).get("status") == "given" else "")
+    # Keep the calculation attached to its source order, even when a different
+    # documented administration is shown first. Never calculate a given dose.
+    annotation = row.get("_dose_per_kg", "")
+    if sheet is not None:
+        from medication_doses import dose_per_kg_annotation
+        annotation = dose_per_kg_annotation(row, sheet)
     normalized_title, normalized_dose = normalized(name), normalized(dose)
     start = len(normalized_title) - len(normalized_dose)
     # 190 mg must NOT count as an existing 90 mg or 0 mg dose.
     duplicate_dose = bool(normalized_dose and normalized_title.endswith(normalized_dose)
                           and (start == 0 or normalized_title[start-1].isspace()
                                or normalized_title[start-1] in "(="))
-    admin_view = administration_display(row)
-    dose_admin = dose_admin_summary(row)
+    if given_dose:
+        # A plain product amount may survive name compaction. Remove only the
+        # exact trailing ordered amount before showing a different given amount.
+        if compact and duplicate_dose:
+            trailing_order = re.search(r"\s+" + r"\s+".join(re.escape(part) for part in dose.split()) + r"$", name, re.I)
+            if trailing_order and name[:trailing_order.start()].strip():
+                name = name[:trailing_order.start()].rstrip()
+        display_dose = given_dose
+        normalized_title, normalized_dose = normalized(name), normalized(display_dose)
+        start = len(normalized_title) - len(normalized_dose)
+        duplicate_dose = bool(normalized_dose and normalized_title.endswith(normalized_dose)
+                              and (start == 0 or normalized_title[start-1].isspace()
+                                   or normalized_title[start-1] in "(="))
+    else:
+        display_dose = dose
+    text = name
     if admin_view:
         text += " | " + admin_display_text(row)
-    elif dose and not duplicate_dose:
-        text += (" " if compact and not has_named_amount(name) else " | Dose: ") + dose
-    if dose_admin and dose:
+    elif display_dose and not duplicate_dose:
+        text += (" " if compact and not has_named_amount(name) else " | Dose: ") + display_dose
+    if given_dose and dose:
+        text += " (ordered " + dose + (", Calc: " + annotation if annotation else "") + ")"
+    elif dose_admin and dose:
         text += " ordered"
     continuous = bool(re.search(r"\bcontinuous\b", row["frequency"], re.I))
     # A pump rate on an intermittent medication is not a replacement for its dose.
@@ -276,13 +300,7 @@ def format_medication(row: dict, sheet: dict | None = None) -> str:
         primary_rate = admin_view[1] if admin_view else dose
         if normalized(primary_rate) != normalized(row["last_rate"]):
             text += " @ " + row["last_rate"]
-    # An emitted display copy may carry a calculation, but the source Dose and
-    # stored medication schema remain unchanged. Direct editor calls pass sheet.
-    annotation = row.get("_dose_per_kg", "")
-    if sheet is not None:
-        from medication_doses import dose_per_kg_annotation
-        annotation = dose_per_kg_annotation(row, sheet)
-    if annotation:
+    if annotation and not given_dose:
         text += " | Calc: " + annotation
     if row["route"].strip():
         route = row["route"].strip()
@@ -294,7 +312,7 @@ def format_medication(row: dict, sheet: dict | None = None) -> str:
         if count_suffix:
             frequency = re.sub(r"\bPRN\b|\bas needed\b", lambda match: match.group() + count_suffix, frequency, count=1, flags=re.I)
         text += " | " + frequency
-    return text + ("\n" + dose_admin if dose_admin else "")
+    return text + ("\n" + dose_admin if dose_admin and not given_dose else "")
 
 
 def remap(rows: list[dict], rules: list[dict], visibility: list[dict] | None = None) -> list[dict]:

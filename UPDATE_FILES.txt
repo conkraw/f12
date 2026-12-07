@@ -1,23 +1,24 @@
-PICU Handoff 6.140
-Baseline: installed version 6.139
+PICU Handoff 6.141
+Baseline: installed version 6.140
 
 Replace these runtime files in your existing app:
 app.py
-demographics.py
 error_store.py
-
-Added regression tests:
-tests/test_dosing_weight_comments_6140.py
+medication_admin.py
+medications.py
+infusion_rates.py
+infusions.py
+iv_fluids.py
 
 Release details:
-V6140_README.md
+V6141_README.md
 
-Restart Streamlit and confirm Version 6.140. Re-paste the affected patient's
-complete Epic handoff to refresh the dosing-weight field, then create and
-save the updated handoff.
+Restart Streamlit and confirm Version 6.141.
+Existing saved medication records use the compact display automatically.
 
-The supplied example now imports and displays Dosing weight: 9.5 kg while
-retaining Weight: 10.3 kg as the separately documented measured weight.
+Scheduled and PRN medication summaries omit the Last given label and timestamp.
+Documented actual doses and ordered mg/kg values remain visible together.
+Drips and IV fluids show the primary rate without the Last Admin rate label.
 
 This package contains replacement files for an existing app, not a complete
 standalone installation. It has not been deployed to the running app.

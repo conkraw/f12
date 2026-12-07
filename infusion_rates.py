@@ -163,6 +163,8 @@ def admin_display_text(row: dict) -> str:
     if not view:
         return ""
     label, value, stamp = view
+    if label == "Last Admin rate":
+        return value
     return label + ": " + value + (" [" + stamp + "]" if stamp else "")
 
 

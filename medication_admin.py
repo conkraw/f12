@@ -124,27 +124,33 @@ def _same_absolute_dose(left: str, right: str) -> bool:
             and Decimal(a[1].replace(",", "")) == Decimal(b[1].replace(",", "")))
 
 
-def dose_admin_summary(row: dict, *, include_matching: bool = False) -> str:
+def dose_admin_summary(row: dict, *, include_matching: bool = False, compact: bool = False) -> str:
     """Keep a historical administration distinct from the current ordered dose.
 
-    A weight-based order always needs a separate absolute administration line.
+    A weight-based order retains its separately documented absolute amount.
     Other orders show it when amounts differ or Last Admin records a nongiven
     event. Matching absolute amounts stay compact. Missing evidence never
     becomes a calculated administration, even if a weight is available.
+    Compact handoff output omits the given label, timestamp and missing-value
+    placeholder. Full source detail remains available in the medication editor.
+    Explicit nongiven events retain their status and date to avoid suggesting
+    that an earlier event changes the current order.
     """
     if not intermittent_order(row):
         return ""
     value = row.get(DOSE_ADMIN_KEY)
     weight_based = bool(_WEIGHT_DOSE.search(row.get("dose", "")))
     if value is None:
-        return "Last given: UNK" if weight_based else ""
+        return "Last given: UNK" if weight_based and not compact else ""
     validate_dose_admin(value)
     dose, stamp, status = value["dose"], value["time"], value["status"]
     if status in {"unavailable", "unreadable"}:
-        return "Last given: UNK" if weight_based or include_matching else ""
+        return "Last given: UNK" if (weight_based or include_matching) and not compact else ""
     if status == "given":
         if not include_matching and not weight_based and _same_absolute_dose(row.get("dose", ""), dose):
             return ""
+        if compact:
+            return dose
         text = "Last given: " + dose
     else:
         text = "Last admin: " + DOSE_ADMIN_LABELS[status]

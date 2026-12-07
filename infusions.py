@@ -138,9 +138,9 @@ def infusion_entry(row: dict, rich: bool = False, esc=escape, handoff_only: bool
     admin = administration_display(row)
     if admin:
         label, value, stamp = admin
-        text = label + ': ' + value
+        text = value if label == 'Last Admin rate' else label + ': ' + value
         primary = '<b><u>' + encode(text) + '</u></b>' if rich else text
-        if stamp:
+        if stamp and label != 'Last Admin rate':
             primary += ' [' + encode(stamp) + ']'
         lines.append(primary)
     elif dose:

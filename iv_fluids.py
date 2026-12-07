@@ -160,7 +160,7 @@ def iv_fluid_entry(row: dict, sheet: dict | None = None, rich: bool = False, esc
     held_name = re.search(r"\[(held\s+by\s+provider|discontinued)\]", row.get("name", ""), re.I)
 
     def rate_line(label: str, value: str, stamp: str = "", compare: bool = False) -> str:
-        text = label + ": " + medication_output(value)
+        text = (label + ": " if label else "") + medication_output(value)
         if stamp:
             text += " [" + stamp + "]"
         hourly = _hourly_rate(value) if compare and eligible else None
@@ -176,7 +176,7 @@ def iv_fluid_entry(row: dict, sheet: dict | None = None, rich: bool = False, esc
         # contains an older numeric event. Do not present that as a running rate.
         lines.append(encode("Order status: " + held_name.group(1).capitalize()))
     elif status == "rate" and is_rate(admin_rate):
-        lines.append(rate_line("Last Admin rate", admin_rate, admin_stamp, True))
+        lines.append(rate_line("", admin_rate, compare=True))
         if recorded and normalized(recorded) != normalized(admin_rate):
             lines.append(rate_line("Last Rate", recorded, recorded_stamp))
         elif recorded_stamp and recorded_stamp != admin_stamp:

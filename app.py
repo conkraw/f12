@@ -1,4 +1,4 @@
-"""PICU Handoff v6.140: accept documented dosing weights with verbal-order comments."""
+"""PICU Handoff v6.141: compact medication amounts and infusion rates."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
