@@ -1,4 +1,4 @@
-"""PICU Handoff v6.139: recorded intermittent doses alongside ordered doses."""
+"""PICU Handoff v6.140: accept documented dosing weights with verbal-order comments."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,

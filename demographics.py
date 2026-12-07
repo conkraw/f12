@@ -13,6 +13,17 @@ import re
 
 WEIGHT = re.compile(r"(?P<value>\d+(?:\.\d+)?)\s*(?P<unit>kg|g|lbs?|oz)\b(?!/)", re.I)
 DOSE_HEADING = re.compile(r"^\s*(?:dosing\s+weight|dose\s+calculation\s+weight|dcw)\b\s*:?[ \t]*(.*)$", re.I)
+DOSE_DOCUMENTATION = re.compile(
+    r"(?:per\s+)?verbal\s+orders?\s+from\s+\S(?:.*?\S)?\s+"
+    r"to\s+(?:input|enter|record)\s+(?:(?:med|medication)\s+)?"
+    r"(?:dose|dosing)\s+weight\.?",
+    re.I,
+)
+DOSE_DOCUMENTATION_INVALID = re.compile(
+    r"\b(?:no|not|never|cannot|incorrect|invalid|unconfirmed|unknown|disregard|"
+    r"ignore|cancel(?:led|ed)?|discontinu(?:e|ed)|hold|pending|error|\w+n['’]t)\b",
+    re.I,
+)
 DATE_PREFIX = re.compile(r"^(\d{1,2}/\d{1,2}/(?:\d{4}|\d{2}))(?=\s|$)")
 MISSING = {"", "-", "--", "---", "n/a", "na", "none", "not documented", "not recorded", "no data", "no results found"}
 SERVICE_HEADING = re.compile(r"^\s*hospital[ \t]+service\s*[:\uff1a][ \t]*(.*)$", re.I)
@@ -197,7 +208,9 @@ def separate_dosing_weight(block: str) -> DosingResult:
     """Keep the labelled dose-weight area away from measured-weight parsing.
 
     Epic may repeat Dosing Weight / Dosing on separate lines and add a relative
-    timestamp. Only an explicit weight within that area is accepted.
+    timestamp. It may append a verbal-order documentation comment to the
+    value. Only an explicit weight within that area is accepted. Verbal-order
+    comments must not supply a second weight or become part of the stored value.
     """
     out=DosingResult()
     measured=[]
@@ -226,7 +239,12 @@ def separate_dosing_weight(block: str) -> DosingResult:
             out.error="A labelled dosing-weight value could not be read. Nothing was imported."
             return out
         tail=candidate[match.end():].strip()
-        if tail and not (tail.startswith(("(","*")) or re.fullmatch(r"\d+\s+(?:minutes?|hours?|days?|weeks?|months?)\s+ago",tail,re.I)):
+        documentation = (
+            DOSE_DOCUMENTATION.fullmatch(tail)
+            and not WEIGHT.search(tail)
+            and not DOSE_DOCUMENTATION_INVALID.search(tail)
+        )
+        if tail and not (tail.startswith(("(","*")) or re.fullmatch(r"\d+\s+(?:minutes?|hours?|days?|weeks?|months?)\s+ago",tail,re.I) or documentation):
             out.error="A labelled dosing-weight row contains unrecognized text. Nothing was imported."
             return out
         value=match.group("value")+" "+match.group("unit")
