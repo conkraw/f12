@@ -53,7 +53,7 @@ KNOWN_CATEGORIES = set(RELEVANT_CATEGORIES) | OTHER_CATEGORIES | set(THERAPY_CAT
 SCHEDULE_FIELDS = {"frequency", "number of occurrences"}
 STATUS_FIELDS = {"status", "order status"}
 ORDER_FIELDS = SCHEDULE_FIELDS | STATUS_FIELDS | {
-    "order comments", "comments", "dose", "route", "linked order", "start", "end",
+    "order comments", "comments", "scheduling instructions", "dose", "route", "linked order", "start", "end",
     "start date", "end date", "start time", "end time", "priority", "collection",
 }
 
@@ -222,7 +222,7 @@ def parse_active_orders(block: str) -> ActiveOrdersResult:
             field_key = _key(field_match[1]) if field_match else ""
             if field_key in ORDER_FIELDS and pending is not None and indent > pending["indent"]:
                 # Nothing from a free-text comment becomes an order or saved field.
-                if field_key in {"order comments", "comments"}:
+                if field_key in {"order comments", "comments", "scheduling instructions"}:
                     in_comments = True
                     continue
                 value = _clean(field_match[2])

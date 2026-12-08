@@ -1,7 +1,8 @@
 """Compact recorded screening results and active therapy orders for the face page.
 
 These cells describe saved results and orders, not infection diagnoses or care
-already performed. A component-only negative does not establish a negative RVP.
+already performed. RVP Neg means all reported results in the newest eligible
+cohort are explicitly negative and included, not an exhaustive assay roster.
 """
 from __future__ import annotations
 
@@ -121,12 +122,15 @@ def _rvp(sheet: dict, now: datetime) -> str:
         return "?"
     summary_states = {result_status(row["result"]) for row in summary}
     target_states = {result_status(row["result"]) for row in targets}
+    # The O source reports individual targets, often without a separate panel
+    # summary. Summarize the reported cohort only, without inventing missing
+    # assays or allowing an excluded result to create a negative display.
+    if (summary_states | target_states) == {"negative"} and len(rows) == len(recent):
+        return "Neg"
     if "negative" in summary_states:
         # A panel-negative summary cannot overrule a conflicting positive or
-        # unresolved result from the same reported cohort.
-        if summary_states != {"negative"} or target_states - {"negative"}:
-            return "?"
-        return "Neg"
+        # unresolved result, or an excluded row, in the same reported cohort.
+        return "?"
     if names:
         compact = list(dict.fromkeys(_VIRAL_SHORT_NAMES.get(component_key(name), name) for name in names))
         if "unresolved" in summary_states | target_states:
@@ -138,8 +142,6 @@ def _rvp(sheet: dict, now: datetime) -> str:
         statuses = {_status_text(row["result"]) for row in rows
                     if result_status(row["result"]) == "unresolved"}
         return next(iter(statuses)) if len(statuses) == 1 else "?"
-    # The O snapshot has no panel identifiers or completeness marker. One or
-    # several negative target assays alone cannot establish a negative panel.
     return "?"
 
 

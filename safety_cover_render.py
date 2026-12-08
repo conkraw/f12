@@ -12,7 +12,7 @@ from print_time import eastern_print_time
 from safety_cover import COVER_COLUMNS, COVER_LEGEND, safety_cover_rows
 
 
-COVER_RENDERER_VERSION = "6.148-face-page-v7"
+COVER_RENDERER_VERSION = "6.149-face-page-v8"
 COVER_TITLE = "PICU Face Page"
 _WIDTH = 792
 _HEIGHT = 612
@@ -201,11 +201,12 @@ def safety_cover_pdf(sheets: list[dict], printed_at: datetime | None = None) -> 
 def _html_day(entry: dict, *, central: bool) -> str:
     day = entry.get("days")
     flagged = central and day is not None and day >= 10
-    value = "?" if day is None else str(day) + (" !" if flagged else "")
+    unknown = "?" if central else "Day unk"
+    value = unknown if day is None else str(day) + (" !" if flagged else "")
     attrs = ' class="safety-day' + (' safety-alert' if flagged else '') + '"'
     if entry.get("insertion_date"):
         attrs += (' data-line-insertion="' + escape(entry["insertion_date"], quote=True)
-                  + '" data-line-day-only="true" data-line-unknown="?"')
+                  + '" data-line-day-only="true" data-line-unknown="' + unknown + '"')
         if central:
             attrs += ' data-line-alert-day="10"'
     return "<span" + attrs + ">" + escape(value) + "</span>"

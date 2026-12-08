@@ -418,7 +418,8 @@ def safety_cover_rows(sheets: list[dict], printed_at: datetime | None = None) ->
             "central_access": _cell([line["type"] for line in central], unavailable),
             "central_days": _cell([_day_text(line["days"], line["alert"]) for line in central], unavailable),
             "central_line": _cell([line["type"] + " " + _day_text(line["days"], line["alert"]) for line in central], unavailable),
-            "foley_days": _cell([_day_text(foley["days"]) for foley in foleys], unavailable),
+            "foley_days": _cell(["Day unk" if foley["days"] is None else _day_text(foley["days"])
+                                 for foley in foleys], unavailable),
             "capd_order": capd_order_text,
             "capd_score": capd_score_text,
             "capd": capd_order_text + "/" + capd_score_text,

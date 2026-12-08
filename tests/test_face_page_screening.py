@@ -155,18 +155,59 @@ class FacePageScreeningTests(unittest.TestCase):
                                       ("RVP", "Negative", "12/07/2026 0700"))
         self.assertEqual(face_screening(source, NOW)["rvp"], "Neg")
 
-    def test_rvp_new_component_negative_does_not_preserve_old_positive_or_claim_negative_panel(self):
+    def test_rvp_new_reported_negative_does_not_preserve_old_positive(self):
         source = sheet()
         source["viral_panel"] = viral(("RESPSYNVRNA", "Detected", "12/06/2026"),
                                       ("RESPSYNVRNA", "Not Detected", "12/07/2026"))
-        self.assertEqual(face_screening(source, NOW)["rvp"], "?")
+        self.assertEqual(face_screening(source, NOW)["rvp"], "Neg")
 
-    def test_rvp_component_negatives_do_not_prove_complete_negative_panel(self):
+    def test_rvp_all_reported_component_negatives_display_neg(self):
         source = sheet()
         source["viral_panel"] = viral(("RESPSYNVRNA", "Not Detected", "12/07/2026"),
                                       ("HUMRHINENRNA", "Negative", "12/07/2026"),
                                       ("FLUAVIRUSRNA", "Not Detected", "12/07/2026"))
-        self.assertEqual(face_screening(source, NOW)["rvp"], "?")
+        before = deepcopy(source)
+        self.assertEqual(face_screening(source, NOW)["rvp"], "Neg")
+        self.assertEqual(source, before)
+
+    def test_rvp_negative_cohort_does_not_require_a_fixed_assay_roster(self):
+        source = sheet()
+        source["viral_panel"] = viral(("FLUBVIRUSRNA", "Negative", "12/07/2026 0700"),
+                                      ("SARSRNA", "Not Detected", "12/07/2026 0700"))
+        self.assertEqual(face_screening(source, NOW)["rvp"], "Neg")
+        self.assertEqual(source["viral_panel"]["rows"][1]["name"], "SARSRNA")
+
+    def test_rvp_excluded_current_result_cannot_create_negative_summary(self):
+        for component in ("ADENOVIRDNA", "RVP"):
+            for value in ("Negative", "Detected", "Pending"):
+                with self.subTest(component=component, value=value):
+                    source = sheet()
+                    source["viral_panel"] = viral((component, "Negative", "12/07/2026"),
+                                                  ("RESPSYNVRNA", value, "12/07/2026"))
+                    source["viral_panel"]["rows"][1]["include"] = False
+                    self.assertEqual(face_screening(source, NOW)["rvp"], "?")
+
+    def test_rvp_excluded_older_result_does_not_block_current_reported_negatives(self):
+        source = sheet()
+        source["viral_panel"] = viral(("RESPSYNVRNA", "Detected", "12/06/2026"),
+                                      ("ADENOVIRDNA", "Not Detected", "12/07/2026"))
+        source["viral_panel"]["rows"][0]["include"] = False
+        self.assertEqual(face_screening(source, NOW)["rvp"], "Neg")
+
+    def test_rvp_negative_component_with_unresolved_result_stays_nonnegative(self):
+        for value, expected in (("Pending", "Pending"), ("Indeterminate", "Indet"), ("See comment", "?")):
+            with self.subTest(value=value):
+                source = sheet()
+                source["viral_panel"] = viral(("ADENOVIRDNA", "Negative", "12/07/2026"),
+                                              ("RESPSYNVRNA", value, "12/07/2026"))
+                self.assertEqual(face_screening(source, NOW)["rvp"], expected)
+
+    def test_rvp_no_results_report_is_missing_not_negative(self):
+        source = sheet()
+        parsed = parse_viral_panel('Respiratory Viral Panel:\nNo results found for: "SYNTHETIC_TARGET"')
+        self.assertFalse(parsed.error)
+        source["viral_panel"] = parsed.data
+        self.assertEqual(face_screening(source, NOW)["rvp"], "-")
 
     def test_rvp_explicit_negative_panel_can_be_displayed(self):
         for name in ("RVP", "Respiratory Viral Panel", "Rapid Viral Panel"):

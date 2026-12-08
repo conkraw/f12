@@ -1,4 +1,4 @@
-"""PICU Handoff v6.148: concise face-page columns with readable Foley and CAPD headers."""
+"""PICU Handoff v6.149: clear Foley days, negative RVP results and active order import."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,

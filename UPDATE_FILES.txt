@@ -1,18 +1,19 @@
-PICU Handoff 6.148
+PICU Handoff 6.149
 Cumulative update for the existing 6.141 or later app.
 
-Remove Diagnosis from the PICU Face Page.
-Rename Foley d to Foley Day.
-Keep Order/Score together on one line beneath CAPD.
+Foley without a usable insertion date: Day unk.
+All reported latest RVP results negative: Neg.
+Accept Active Orders Scheduling Instructions so PT/OT and Daily CXR import.
 
 Copy all included runtime Python files into the app folder, replacing matching
-files. Keep safety_cover.py, safety_cover_render.py, face_page_respiratory.py
-and face_page_screening.py alongside app.py.
+files. Restart Streamlit and confirm Version 6.149.
 
-Restart Streamlit and confirm Version 6.148. Prepare and print the handoffs
-again. The updated face page is included automatically.
+Re-paste the current handoff for any room whose Active Orders section failed
+under the older parser.
+Existing saved RVP and Foley entries use the updated display automatically.
+Prepare and print the handoffs again.
 
-Release notes: V6148_README.md
-Build details: BUILD_MANIFEST_6148.json
+Release notes: V6149_README.md
+Build details: BUILD_MANIFEST_6149.json
 
-This is a source update package. It has not been deployed to the running app.
+This source update package has not been deployed to the running app.

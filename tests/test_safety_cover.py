@@ -291,7 +291,7 @@ class SafetyCoverTests(unittest.TestCase):
             with self.subTest(date=date):
                 row = safety_cover_rows([handoff(u=[device(date=date), device("Urinary catheter", "Foley", date)])], NOW)[0]
                 self.assertEqual(row["central_days"], "Unknown")
-                self.assertEqual(row["foley_days"], "Unknown")
+                self.assertEqual(row["foley_days"], "Day unk")
                 self.assertFalse(row["central_alert"])
 
     def test_foley_days_are_numeric_without_yes_no(self):
