@@ -6,6 +6,7 @@ from face_page_respiratory import face_respiratory
 from models import new_sheet, validate_sheet
 from noninvasive import DEVICE_FIELDS, format_noninvasive, parse_respiratory, validate_noninvasive
 from ventilation import VENTILATION_HISTORY_FALLBACK_NOTE
+from vitals import parse_vitals
 
 
 def source(*, mode=None, values=None, devices=None, vitals=None, warnings=None):
@@ -291,3 +292,85 @@ def test_new_nava_niv_editor_fields_validate_without_changing_legacy_shape(field
     changed[0]["values"][field] = "-1"
     with pytest.raises(ValueError):
         validate_noninvasive(changed)
+
+
+def epic_fio2_source(value, *, label="FiO2 (%)", support=True):
+    result = new_sheet("R9001")
+    if support:
+        parsed = parse_respiratory(None,
+            "O2 Delivery Method: High Flow Nasal Cannula\nO2 Flow Rate (L/min): 16 L/min\nFiO2: 60 %")
+        assert not parsed.error
+        result["ventilation"], result["noninvasive"] = parsed.invasive, parsed.devices
+    observed = parse_vitals(label + ": " + value)
+    assert not observed.error
+    result["vitals"] = observed.rows
+    validate_sheet(result)
+    return result
+
+
+def test_epic_screenshot_fio2_format_uses_recorded_last_value_without_source_changes():
+    data = epic_fio2_source("[60 %] 60 %")
+    before = deepcopy(data)
+    assert face_respiratory(data) == {"respiratory_support": "HFNC 16L", "fio2": "60%"}
+    assert data["vitals"][0]["value"] == "[60 %] 60 %"
+    assert data == before
+
+
+@pytest.mark.parametrize("label", ["FiO2", "FiO2 (%)", "FiO₂ (%)"])
+def test_epic_range_and_last_scalar_override_untimed_device_fio2(label):
+    data = epic_fio2_source("[30 %-60 %] 40 %", label=label)
+    assert face_respiratory(data) == {"respiratory_support": "HFNC 16L", "fio2": "40%"}
+
+
+@pytest.mark.parametrize("value,expected", [
+    ("[30 %-60 %] 70 %", "70%"),
+    ("[60 %] 40 %", "40%"),
+    ("[0 %-60 %] 40 %", "40%"),
+    ("[30 %-60 %] 30 %", "30%"),
+    ("[30 %-60 %] 60 %", "60%"),
+    ("[30.0 %-60.00 %] 40.50 %", "40.5%"),
+])
+def test_historical_fio2_bounds_do_not_supply_or_constrain_the_latest_scalar(value, expected):
+    assert face_respiratory(epic_fio2_source(value))["fio2"] == expected
+
+
+@pytest.mark.parametrize("value", ["[30 %-60 %]", "[60 %]", "[0 %-60 %]"])
+def test_epic_range_only_does_not_poison_an_independent_value_or_invent_one(value):
+    assert face_respiratory(epic_fio2_source(value))["fio2"] == "60%"
+    assert face_respiratory(epic_fio2_source(value, support=False))["fio2"] == "-"
+
+
+@pytest.mark.parametrize("value", [
+    "[30 %-60 %] 0 %", "[30 %-60 %] 101 %", "[30 %-60 %] pending",
+    "[30 %-60 %] 40 % 50 %", "[30 %-60 %] Avg: 40 %", "[30 %-60 %] 40",
+    "[60 %-30 %] 40 %", "[30-60] 40 %", "[30 %-60 % 40 %", "[30 %-101 %] 40 %",
+])
+def test_malformed_or_unusable_explicit_epic_last_fio2_stays_unknown(value):
+    assert face_respiratory(epic_fio2_source(value))["fio2"] == "?"
+
+
+def test_epic_last_scalar_participates_in_conflicting_explicit_latest_detection():
+    data = epic_fio2_source("[30 %-60 %] 40 %")
+    data["vitals"].extend(parse_vitals("Last FiO2: 50 %").rows)
+    assert face_respiratory(data)["fio2"] == "?"
+    data["vitals"][1]["value"] = "40 %"
+    assert face_respiratory(data)["fio2"] == "40%"
+
+
+def test_epic_latest_source_obeys_exclusion_and_failed_e_provenance():
+    data = epic_fio2_source("[30 %-60 %] 40 %")
+    data["vitals"][0]["include"] = False
+    assert face_respiratory(data)["fio2"] == "60%"
+    data["vitals"][0]["include"] = True
+    data["import_warnings"] = {"e": [{"action": "not_updated"}]}
+    assert face_respiratory(data)["fio2"] == "?"
+
+
+def test_epic_latest_observation_remains_independent_of_failed_support_source():
+    data = epic_fio2_source("[30 %-60 %] 40 %")
+    data["import_warnings"] = {"cd": [{"action": "not_updated"}]}
+    assert face_respiratory(data) == {"respiratory_support": "?", "fio2": "40%"}
+
+
+def test_range_under_an_explicit_latest_label_is_not_a_scalar():
+    assert face_respiratory(epic_fio2_source("[30 %-60 %]", label="Last FiO2"))["fio2"] == "?"

@@ -25,6 +25,7 @@ from safety_cover import COVER_COLUMNS, safety_cover_rows
 from safety_cover_render import draw_safety_cover, safety_cover_html, safety_cover_pdf
 from test_callbacks import app
 from viral import parse_viral_panel
+from vitals import parse_vitals
 
 
 NOW = datetime(2026, 12, 7, 9, 0, tzinfo=EASTERN)
@@ -118,6 +119,30 @@ def html_cover_cells(value):
 
 def html_cover_records(value):
     return [dict(zip((key for key, _ in COVER_COLUMNS), row)) for row in html_cover_cells(value)]
+
+
+def epic_range_fio2_patient(value):
+    sheet = patient("R9001", diagnosis="Bronchiolitis")
+    observed = parse_vitals("FiO2 (%): " + value)
+    support = parse_respiratory(None, "O2 Delivery Method: High Flow Nasal Cannula\n"
+                                "O2 Flow Rate (L/min): 16\nFiO2 (%): 60 %")
+    assert not observed.error and not support.error
+    sheet["vitals"] = observed.rows
+    sheet["ventilation"], sheet["noninvasive"] = support.invasive, support.devices
+    validate_sheet(sheet)
+    return sheet
+
+
+def pdf_face_fio2(payload, room="R9001"):
+    with fitz.open(stream=payload, filetype="pdf") as document:
+        words = document[0].get_text("words")
+        heading = next(word for word in words if word[4] == "FiO2")
+        center = (heading[0] + heading[2]) / 2
+        room_word = next(word for word in words if word[4] == room)
+        values = [word[4] for word in words
+                  if abs(word[1] - room_word[1]) < 2 and word[0] <= center <= word[2]]
+        assert len(values) == 1
+        return values[0]
 
 
 def pdf_face_last_cells(payload):
@@ -734,6 +759,51 @@ def test_respiratory_and_screening_edits_refresh_cached_face_page_and_preparatio
     assert new_cover == compact(page_texts(handoffs_pdf([changed], NOW))[0])
     assert cache.stats["builds"] == 2
     assert original == before
+
+
+@pytest.mark.parametrize("value,expected", [
+    ("[60 %] 60 %", "60%"), ("[30 %-60 %] 40 %", "40%"),
+])
+def test_epic_range_fio2_prints_reported_last_value_and_preserves_detailed_handoff(value, expected):
+    sheet = epic_range_fio2_patient(value)
+    before = deepcopy(sheet)
+    html = handoffs_html([sheet], NOW)
+    row = html_cover_records(html)[0]
+    assert row["room"] == "R9001" and row["respiratory_support"] == "HFNC 16L"
+    assert row["fio2"] == expected
+    payload = handoffs_pdf([sheet], NOW)
+    pages = page_texts(payload)
+    assert len(pages) == 2 and pdf_face_fio2(payload) == expected
+    detailed = compact(pages[1])
+    assert compact("FiO2 (%): " + value) in detailed
+    assert "HFNC|Flow:16|FiO2:60%" in detailed
+    assert compact("FiO2 (%): " + value) in compact(html_text(html))
+    assert sheet == before
+
+
+def test_epic_range_fio2_edit_refreshes_cached_packet_and_print_preparation():
+    original = epic_range_fio2_patient("[60 %] 60 %")
+    before = deepcopy(original)
+    cache = SessionPdfCache()
+    first = cached_handoffs_pdf([original], cache, NOW, include_safety_cover=True)
+    signature = preparation_signature([original], 1, "synthetic-generation", shared_storage=False)
+    changed = deepcopy(original)
+    observed = parse_vitals("FiO2 (%): [30 %-60 %] 40 %")
+    assert not observed.error
+    changed["vitals"] = observed.rows
+    validate_sheet(changed)
+    changed_before = deepcopy(changed)
+    assert preparation_signature([changed], 1, "synthetic-generation", shared_storage=False) != signature
+    second = cached_handoffs_pdf([changed], cache, NOW, include_safety_cover=True)
+    assert pdf_face_fio2(first) == "60%" and pdf_face_fio2(second) == "40%"
+    assert html_cover_records(handoffs_html([changed], NOW))[0]["fio2"] == "40%"
+    for sheet, cached in ((original, first), (changed, second)):
+        assert compact(page_texts(cached)[0]) == compact(page_texts(handoffs_pdf([sheet], NOW))[0])
+    detailed = compact(page_texts(second)[1])
+    assert "FiO2(%):[30%-60%]40%" in detailed and "HFNC|Flow:16|FiO2:60%" in detailed
+    assert changed["noninvasive"] == original["noninvasive"]
+    assert cache.stats["builds"] == 2
+    assert original == before and changed == changed_before
 
 
 def test_prepared_packet_counts_cover_pages_without_changing_patient_targets(app, monkeypatch):

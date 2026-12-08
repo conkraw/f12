@@ -30,6 +30,11 @@ _FIO2_LABEL = re.compile(
     r"^(?:(?P<latest>last|latest|most\s+recent)\s+)?fi\s*o[2₂](?:\s*\(\s*%\s*\))?$", re.I,
 )
 _FIO2_VALUE_PREFIX = re.compile(r"^fi\s*o[2₂](?:\s*\(\s*%\s*\))?\s*:\s*", re.I)
+_EPIC_FIO2_SUMMARY = re.compile(
+    r"^\[\s*(?P<low>" + _NUMBER + r")\s*%\s*"
+    r"(?:-\s*(?P<high>" + _NUMBER + r")\s*%\s*)?\]\s*(?P<last>.*)$",
+)
+_FIO2_PERCENT_SCALAR = re.compile(r"^" + _NUMBER + r"\s*%$")
 
 
 def _quantity(value, kind: str) -> str:
@@ -136,6 +141,30 @@ def _support_snapshot(sheet: dict, warnings: dict) -> tuple[str, list[str], bool
     return "\n".join(labels) if labels else "-", percentages, False
 
 
+def _epic_fio2_observation(value: str) -> tuple[str | None, bool] | None:
+    """Read only Epic's bracketed summary followed by its explicit last scalar.
+
+    Bounds describe a historical summary, not a value to substitute or a limit
+    on the separate latest observation. A well-formed summary without a last
+    scalar supplies no point observation.
+    """
+    if not value.startswith("["):
+        return None
+    match = _EPIC_FIO2_SUMMARY.fullmatch(value)
+    if match is None:
+        return "?", True
+    low = Decimal(match["low"])
+    high = Decimal(match["high"]) if match["high"] is not None else low
+    if not 0 <= low <= high <= 100:
+        return "?", True
+    last = match["last"].strip()
+    if not last:
+        return None, False
+    if _FIO2_PERCENT_SCALAR.fullmatch(last) is None:
+        return "?", True
+    return _quantity(last, "percent"), True
+
+
 def _vital_fio2(sheet: dict, warnings: dict) -> tuple[list[str], bool, bool]:
     if "e" in warnings:
         return [], False, True
@@ -152,7 +181,18 @@ def _vital_fio2(sheet: dict, warnings: dict) -> tuple[list[str], bool, bool]:
         if match is None:
             continue
         value = _FIO2_VALUE_PREFIX.sub("", row["value"].strip(), count=1)
-        (latest if match["latest"] else ordinary).append(_quantity(value, "percent"))
+        epic = _epic_fio2_observation(value)
+        if epic is not None:
+            quantity, is_latest = epic
+            if quantity is None:
+                # A range under an explicit Last label still lacks a readable
+                # latest scalar. An ordinary range-only row supplies no value.
+                if match["latest"]:
+                    latest.append("?")
+                continue
+            (latest if is_latest or match["latest"] else ordinary).append(quantity)
+        else:
+            (latest if match["latest"] else ordinary).append(_quantity(value, "percent"))
     return latest or ordinary, bool(latest), False
 
 

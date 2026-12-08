@@ -1,4 +1,4 @@
-"""PICU Handoff v6.146: concise respiratory, screening and therapy face-page columns."""
+"""PICU Handoff v6.147: read reported FiO2 from Epic range-and-last-value summaries."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,

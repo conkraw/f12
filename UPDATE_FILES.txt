@@ -1,7 +1,8 @@
-PICU Handoff 6.146
+PICU Handoff 6.147
 Baseline: installed version 6.141
 
-Use this cumulative package instead of the earlier 6.142 through 6.145 downloads.
+Use this cumulative package instead of the earlier 6.142 through 6.146 downloads.
+It fixes FiO2 display from saved Epic range-and-last-value summaries.
 It includes the complete PICU Face Page with respiratory support, FiO2,
 MRSA, RVP and PT/OT. Daily CXR remains the final column.
 
@@ -24,10 +25,10 @@ recurring_orders.py
 ventilation.py
 
 Updated tests are included in the tests subfolder.
-Release notes: V6146_README.md
-Build details: BUILD_MANIFEST_6146.json
+Release notes: V6147_README.md
+Build details: BUILD_MANIFEST_6147.json
 
-Restart Streamlit and confirm Version 6.146.
+Restart Streamlit and confirm Version 6.147.
 Use Print all and Print saved handoffs (PDF) as usual.
 The PICU Face Page is added automatically.
 
