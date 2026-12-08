@@ -30,12 +30,11 @@ CAPD_ALERT_SCORE = 9
 COVER_COLUMNS = (
     ("room", "Room"),
     ("age", "Age"),
-    ("primary_diagnosis", "Diagnosis"),
     ("respiratory_support", "Resp support"),
     ("fio2", "FiO2"),
     ("airway_size", "Airway"),
     ("central_line", "CVL / Day"),
-    ("foley_days", "Foley d"),
+    ("foley_days", "Foley Day"),
     ("capd", "CAPD Order/Score"),
     ("mrsa_screen", "MRSA"),
     ("rvp", "RVP"),
@@ -44,7 +43,7 @@ COVER_COLUMNS = (
 )
 COVER_LEGEND = (
     "! = CVL day >=10 or CAPD >=9. Day of insertion = Day 1. - = not recorded. ? = unknown. PT/OT = orders.",
-    "HFNC = L/min. NAVA: level, P = PEEP, E = EPAP. Airway/FiO2/MRSA/RVP = last reported. Diagnosis = marked primary or first listed.",
+    "HFNC = L/min. NAVA: level, P = PEEP, E = EPAP. Airway/FiO2/MRSA/RVP = last reported.",
 )
 _AGE_COMPONENT = re.compile(r"(\d+(?:\.\d+)?)\s*(years?|yrs?|y|months?|mos?|m|weeks?|wks?|w|days?|d)(?![a-z])", re.I)
 _DIAGNOSIS_ITEM = re.compile(r"^\s*(?:\d+[.)]\s+|[\u2022\-]\s+)")
@@ -384,7 +383,7 @@ def _cell(lines: list[str], unavailable: bool) -> str:
 def safety_cover_rows(sheets: list[dict], printed_at: datetime | None = None) -> list[dict]:
     """Return one room row per selected handoff, in exactly the supplied order.
 
-    Thirteen display cells use COVER_COLUMNS. Typed central_lines and foleys retain
+    Twelve display cells use COVER_COLUMNS. Typed central_lines and foleys retain
     paired day counts and insertion dates for print styling or clock refresh.
     Explicitly failed device sources append Unknown after other known entries.
     No source record is modified and no patient identifier is inferred.

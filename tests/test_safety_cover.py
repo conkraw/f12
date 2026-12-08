@@ -45,9 +45,9 @@ def recurring_cxr(frequency="Daily", *, include=True, occurrences=10):
 class SafetyCoverTests(unittest.TestCase):
     def test_columns_and_room_order(self):
         self.assertEqual([key for key, label in COVER_COLUMNS],
-                         ["room", "age", "primary_diagnosis", "respiratory_support", "fio2", "airway_size", "central_line", "foley_days", "capd", "mrsa_screen", "rvp", "pt_ot", "daily_cxr"])
+                         ["room", "age", "respiratory_support", "fio2", "airway_size", "central_line", "foley_days", "capd", "mrsa_screen", "rvp", "pt_ot", "daily_cxr"])
         self.assertEqual([label for key, label in COVER_COLUMNS],
-                         ["Room", "Age", "Diagnosis", "Resp support", "FiO2", "Airway", "CVL / Day", "Foley d", "CAPD Order/Score", "MRSA", "RVP", "PT/OT", "Daily CXR"])
+                         ["Room", "Age", "Resp support", "FiO2", "Airway", "CVL / Day", "Foley Day", "CAPD Order/Score", "MRSA", "RVP", "PT/OT", "Daily CXR"])
         self.assertLessEqual(len(COVER_LEGEND), 2)
         rows = safety_cover_rows([handoff("P4209"), handoff("P4102")], NOW)
         self.assertEqual([row["room"] for row in rows], ["P4209", "P4102"])
@@ -60,7 +60,7 @@ class SafetyCoverTests(unittest.TestCase):
         source["fields"] = {"Diagnoses": "Synthetic primary condition\nSynthetic secondary condition"}
         before = deepcopy(source)
         row = safety_cover_rows([source], NOW)[0]
-        self.assertEqual([row[key] for key, label in COVER_COLUMNS], ["P4102", "2y 4mo", "Synthetic primary condition", "-", "-", "Not recorded", "PICC 10 !", "3", "Yes/12 !", "-", "-", "No", "No"])
+        self.assertEqual([row[key] for key, label in COVER_COLUMNS], ["P4102", "2y 4mo", "-", "-", "Not recorded", "PICC 10 !", "3", "Yes/12 !", "-", "-", "No", "No"])
         self.assertTrue(row["central_alert"] and row["capd_alert"])
         self.assertEqual(row["central_lines"][0]["insertion_date"], "2026-11-28")
         self.assertEqual(row["foleys"][0]["insertion_date"], "2026-12-05")

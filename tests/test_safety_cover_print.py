@@ -197,7 +197,7 @@ def test_direct_packets_start_with_one_cover_then_selected_patient_pages(count):
     selected = [sheet["room"] for sheet in sheets]
     assert re.findall(r"\bP410[24]\b", pages[0]) == selected
     for index, room in enumerate(selected, 1):
-        assert compact(pages[0]).count("SYNTHETIC_BODY_" + room) == 1
+        assert "SYNTHETIC_BODY_" + room not in compact(pages[0])
         assert "SYNTHETIC_BODY_" + room in compact(pages[index])
         assert TITLE not in pages[index]
     assert sheets == before
@@ -417,7 +417,7 @@ def test_respiratory_screening_and_therapy_values_stay_with_each_selected_room_i
 
 
 @pytest.mark.parametrize("count", [25, 30, 35])
-def test_typical_twenty_five_plus_patient_face_page_fits_without_losing_rows_or_diagnoses(count):
+def test_typical_twenty_five_plus_patient_face_page_fits_without_losing_rows(count):
     sheets = typical_census(count)
     before = deepcopy(sheets)
     payload = safety_cover_pdf(sheets, NOW)
@@ -428,10 +428,11 @@ def test_typical_twenty_five_plus_patient_face_page_fits_without_losing_rows_or_
     text = compact(pages[0])
     diagnoses = [sheet["fields"]["Diagnoses"] for sheet in sheets]
     for diagnosis in set(diagnoses):
-        assert text.count(compact(diagnosis)) == diagnoses.count(diagnosis)
+        assert compact(diagnosis) not in text
     cells = html_cover_cells(safety_cover_html(sheets, NOW))
-    assert len(cells) == count and all(len(row) == 13 for row in cells)
-    assert [row[2] for row in cells] == diagnoses
+    assert len(cells) == count and all(len(row) == 12 for row in cells)
+    assert [row[2] for row in cells] == [("PRVC", "HFNC 12L", "BIPAP 12/6", "-")[index % 4]
+                                       for index in range(count)]
     expected_cxr = ["Yes" if index % 4 < 2 else "No" for index in range(count)]
     assert [row[-1] for row in cells] == expected_cxr
     assert pdf_face_last_cells(payload) == [(sheet["room"], value)
@@ -446,13 +447,6 @@ def test_typical_twenty_five_plus_patient_face_page_fits_without_losing_rows_or_
         room_words = [word for word in words if re.fullmatch(r"R2\d{3}", word[4])]
         assert len(room_words) == count
         assert all(first[3] <= second[1] + 0.5 for first, second in zip(room_words, room_words[1:]))
-        # This source diagnosis needs two printed lines. Both lines must remain
-        # within the correct room's row when the table becomes compact.
-        start, end = room_words[3][1], room_words[4][1]
-        diagnosis_words = set(diagnoses[3].split())
-        row_words = [word for word in words if start - 1 <= word[1] < end - 1
-                     and word[4] in diagnosis_words]
-        assert len({round(word[1], 1) for word in row_words}) >= 2
         for block in page.get_text("dict")["blocks"]:
             for line in block.get("lines", []):
                 for span in line["spans"]:
@@ -488,10 +482,10 @@ def test_one_hundred_selected_patients_continue_with_repeated_headers_and_no_cli
     assert sheets == before
 
 
-def test_long_single_diagnosis_preserves_all_tokens_and_repeats_room_and_age_on_every_page():
+def test_long_rvp_cell_preserves_all_tokens_and_repeats_room_and_age_on_every_page():
     tokens = ["TOKEN" + str(index).zfill(4) for index in range(300)]
-    diagnosis = " ".join("Documented diagnosis " + token + "." for token in tokens)
-    sheets = [patient(age="6 years", diagnosis=diagnosis)]
+    panel = "\n".join(token + "\tDetected\t12/07/2026 0700" for token in tokens)
+    sheets = [patient(age="6 years", rvp=panel)]
     before = deepcopy(sheets)
     payload = safety_cover_pdf(sheets, NOW)
     pages = page_texts(payload)
@@ -503,7 +497,7 @@ def test_long_single_diagnosis_preserves_all_tokens_and_repeats_room_and_age_on_
         for _, heading in COVER_COLUMNS:
             assert compact(heading) in compact(text)
     assert re.findall(r"TOKEN\d{4}", compact("\n".join(pages))) == tokens
-    assert html_cover_cells(safety_cover_html(sheets, NOW))[0][2] == diagnosis
+    assert html_cover_records(safety_cover_html(sheets, NOW))[0]["rvp"] == ", ".join(tokens)
     with fitz.open(stream=payload, filetype="pdf") as document:
         for page in document:
             for left, top, right, bottom, *_ in page.get_text("words"):
@@ -512,48 +506,48 @@ def test_long_single_diagnosis_preserves_all_tokens_and_repeats_room_and_age_on_
     assert sheets == before
 
 
-def test_clinical_unicode_diagnosis_prints_supported_glyphs_and_normalized_measurements():
-    diagnosis = "β-thalassemia with SpO₂ ≤ 92%"
-    sheets = [patient(age="6 years", diagnosis=diagnosis)]
-    before = deepcopy(sheets)
-    payload = safety_cover_pdf(sheets, NOW)
-    pages = page_texts(payload)
-    assert len(pages) == 1
-    assert "β-thalassemiawithSpO2<=92%" in compact(pages[0])
-    assert html_cover_cells(safety_cover_html(sheets, NOW))[0][2] == diagnosis
-    with fitz.open(stream=payload, filetype="pdf") as document:
-        text = document[0].get_text()
-        assert "β-thalassemiawithSpO2<=92%" in compact(text)
-        assert not any(glyph in text for glyph in ("\u25a0", "\u25a1", "\ufffd"))
-        assert all("ZapfDingbats" not in font[3] for font in document[0].get_fonts())
-    assert sheets == before
-
-
-def test_pdf_and_html_print_exact_face_page_columns_and_preserve_primary_diagnosis():
+def test_pdf_and_html_print_exact_face_page_columns_and_keep_diagnoses_in_patient_body():
     diagnosis = "Acute hypoxemic respiratory failure"
     sheets = [patient(support="HFNC/BiPAP", age="2 years 4 months",
                       diagnosis="1. " + diagnosis + "\n2. RSV bronchiolitis",
                       airway_text="ETT 12/06/26 4.5 mm-Secured at (cm): 15 cm")]
     before = deepcopy(sheets)
     assert [key for key, _ in COVER_COLUMNS] == [
-        "room", "age", "primary_diagnosis", "respiratory_support", "fio2", "airway_size",
+        "room", "age", "respiratory_support", "fio2", "airway_size",
         "central_line", "foley_days", "capd", "mrsa_screen", "rvp", "pt_ot", "daily_cxr",
     ]
     assert [label for _, label in COVER_COLUMNS] == [
-        "Room", "Age", "Diagnosis", "Resp support", "FiO2", "Airway", "CVL / Day",
-        "Foley d", "CAPD Order/Score", "MRSA", "RVP", "PT/OT", "Daily CXR",
+        "Room", "Age", "Resp support", "FiO2", "Airway", "CVL / Day",
+        "Foley Day", "CAPD Order/Score", "MRSA", "RVP", "PT/OT", "Daily CXR",
     ]
-    cells = html_cover_records(safety_cover_html(sheets, NOW))
-    assert [cells[0][key] for key in ("room", "age", "primary_diagnosis", "airway_size")] == [
-        "P4102", "2y 4mo", diagnosis, "ETT 4.5 mm",
+    html = safety_cover_html(sheets, NOW)
+    cells = html_cover_records(html)
+    assert [cells[0][key] for key in ("room", "age", "airway_size")] == [
+        "P4102", "2y 4mo", "ETT 4.5 mm",
     ]
     assert cells[0]["respiratory_support"] == "BIPAP 12/6 HFNC 12L"
     assert cells[0]["fio2"] == "35%"
-    text = compact(page_texts(safety_cover_pdf(sheets, NOW))[0])
-    assert compact("P4102" + "2y 4mo" + diagnosis + "BIPAP 12/6 HFNC 12L" + "35%" + "ETT 4.5 mm") in text
-    assert "Diagnosis" in text and "Airway" in text and "Respsupport" in text
+    payload = safety_cover_pdf(sheets, NOW)
+    text = compact(page_texts(payload)[0])
+    assert compact("P4102" + "2y 4mo" + "BIPAP 12/6 HFNC 12L" + "35%" + "ETT 4.5 mm") in text
+    assert "Diagnosis" not in text and "Diagnosis" not in html_text(html)
+    assert compact(diagnosis) not in text and diagnosis not in html_text(html)
+    assert "Airway" in text and "Respsupport" in text and "FoleyDay" in text
     assert "RSVbronchiolitis" not in text and "AHRF" not in text
     assert "15cm" not in text
+    capd_header = next(header for header in re.findall(r"<th\b[^>]*>(.*?)</th>", html, re.S)
+                       if "Order/Score" in header)
+    assert 'CAPD<br><span class="face-header-nowrap">Order/Score</span>' == capd_header
+    assert re.search(r"\.face-header-nowrap\{[^}]*white-space:nowrap", html)
+    with fitz.open(stream=payload, filetype="pdf") as document:
+        words = document[0].get_text("words")
+        label = [word for word in words if word[4] == "Order/Score"]
+        assert len(label) == 1
+        capd = next(word for word in words if word[4] == "CAPD")
+        assert capd[1] < label[0][1]
+        assert label[0][3] < next(word[1] for word in words if word[4] == "P4102")
+    body = compact(page_texts(handoffs_pdf(sheets, NOW))[1])
+    assert compact(diagnosis) in body and "RSVbronchiolitis" in body
     assert sheets == before
 
 
@@ -564,7 +558,7 @@ def test_pdf_and_html_daily_cxr_reflect_saved_order_frequency_and_missing_source
     sheets = [patient(age="8 months", diagnosis="Bronchiolitis", cxr_frequency=frequency)]
     before = deepcopy(sheets)
     cells = html_cover_cells(safety_cover_html(sheets, NOW))
-    assert len(cells[0]) == 13 and cells[0][-1] == expected
+    assert len(cells[0]) == 12 and cells[0][-1] == expected
     payload = safety_cover_pdf(sheets, NOW)
     assert "DailyCXR" in compact(page_texts(payload)[0])
     assert pdf_face_last_cells(payload) == [("P4102", expected)]
@@ -613,13 +607,13 @@ def test_missing_demographics_and_excluded_airway_use_compact_missing_marker():
     sheets = [missing, excluded]
     before = deepcopy(sheets)
     cells = html_cover_records(safety_cover_html(sheets, NOW))
-    assert [[row[key] for key in ("room", "age", "primary_diagnosis", "airway_size")] for row in cells] == [
-        ["P4102", "-", "-", "-"],
-        ["P4104", "-", "Bronchiolitis", "-"],
+    assert [[row[key] for key in ("room", "age", "airway_size")] for row in cells] == [
+        ["P4102", "-", "-"],
+        ["P4104", "-", "-"],
     ]
     text = compact(page_texts(safety_cover_pdf(sheets, NOW))[0])
     assert "P4102---" in text
-    assert "P4104-Bronchiolitis" in text
+    assert "P4104---" in text
     assert "4.5mm" not in text
     assert sheets == before
 
@@ -631,16 +625,16 @@ def test_removed_ett_reports_last_size_without_implying_current_ventilation():
     row = safety_cover_rows(sheets, NOW)[0]
     assert row["airway_history"] is True
     cells = html_cover_records(safety_cover_html(sheets, NOW))
-    assert [cells[0][key] for key in ("room", "age", "primary_diagnosis", "airway_size")] == [
-        "P4102", "8mo", "Bronchiolitis", "ETT 4.5 mm",
+    assert [cells[0][key] for key in ("room", "age", "airway_size")] == [
+        "P4102", "8mo", "ETT 4.5 mm",
     ]
     assert cells[0]["respiratory_support"] == "HFNC 12L"
     text = compact(page_texts(safety_cover_pdf(sheets, NOW))[0])
-    assert "P41028moBronchiolitisHFNC12L30%ETT4.5mm" in text
+    assert "P41028moHFNC12L30%ETT4.5mm" in text
     assert sheets == before
 
 
-def test_thirteen_columns_keep_values_in_order_without_overlap():
+def test_twelve_columns_keep_values_in_order_without_overlap():
     sheets = [patient(central=True, foley=True, capd=9, ordered=True, age="3 years", diagnosis="Bronchiolitis",
                       airway_text="ETT 12/06/26 4.5 mm-Secured at (cm): 15 cm", cxr_frequency="Weekly",
                       support="HFNC", mrsa="Not Detected", therapy=("PT",),
@@ -649,28 +643,28 @@ def test_thirteen_columns_keep_values_in_order_without_overlap():
         words = document[0].get_text("words")
         room_y = next(word[1] for word in words if word[4] == "P4102")
         row_words = [word for word in words if abs(word[1] - room_y) < 2]
-        tokens = ["P4102", "3y", "Bronchiolitis", "HFNC", "30%", "ETT", "CVL", "3", "Yes/9", "Neg", "RSV", "PT", "No"]
+        tokens = ["P4102", "3y", "HFNC", "30%", "ETT", "CVL", "3", "Yes/9", "Neg", "RSV", "PT", "No"]
         anchors = [next(word for word in row_words if word[4] == token) for token in tokens]
         assert all(left[2] < right[0] for left, right in zip(anchors, anchors[1:]))
         assert all(0 <= word[0] < word[2] <= document[0].rect.width for word in row_words)
 
 
-def test_selected_age_diagnosis_and_airway_values_stay_with_their_own_room():
+def test_selected_age_and_airway_values_stay_with_their_own_room():
     first = patient("P4102", age="3 years", diagnosis="Status epilepticus",
                     airway_text="ETT 12/06/26 4.5 mm", cxr_frequency="Daily")
     second = patient("P4104", age="8 months", diagnosis="Bronchiolitis",
                      airway_text="ETT 12/06/26 5.5 mm", cxr_frequency="Weekly")
     before = deepcopy([first, second])
     cells = html_cover_records(safety_cover_html([second, first], NOW))
-    assert [[row[key] for key in ("room", "age", "primary_diagnosis", "airway_size")] for row in cells] == [
-        ["P4104", "8mo", "Bronchiolitis", "ETT 5.5 mm"],
-        ["P4102", "3y", "Status epilepticus", "ETT 4.5 mm"],
+    assert [[row[key] for key in ("room", "age", "airway_size")] for row in cells] == [
+        ["P4104", "8mo", "ETT 5.5 mm"],
+        ["P4102", "3y", "ETT 4.5 mm"],
     ]
     assert [(row["room"], row["daily_cxr"]) for row in cells] == [("P4104", "No"), ("P4102", "Yes")]
     packet = handoffs_pdf([second], NOW)
     cover = compact(page_texts(packet)[0])
     assert pdf_face_last_cells(packet) == [("P4104", "No")]
-    assert "P41048moBronchiolitis" in cover and "ETT5.5mm" in cover
+    assert "P41048mo" in cover and "ETT5.5mm" in cover
     assert "P4102" not in cover and "4.5mm" not in cover and "Statusepilepticus" not in cover
     assert [first, second] == before
 
@@ -691,9 +685,11 @@ def test_age_diagnosis_and_airway_edits_refresh_cached_packet_and_preparation_si
     assert signature != updated_signature
     assert cache.stats["builds"] == 2
     old_cover, new_cover = compact(page_texts(first)[0]), compact(page_texts(second)[0])
-    assert "P41028moBronchiolitis" in old_cover and "ETT4.5mm" in old_cover
-    assert "P41029moAcutehypoxemicrespiratoryfailure" in new_cover and "ETT5.0mm" in new_cover
+    assert "P41028mo" in old_cover and "ETT4.5mm" in old_cover
+    assert "P41029mo" in new_cover and "ETT5.0mm" in new_cover
     assert "Bronchiolitis" not in new_cover and "4.5mm" not in new_cover
+    assert "Bronchiolitis" in compact(page_texts(first)[1])
+    assert "Acutehypoxemicrespiratoryfailure" in compact(page_texts(second)[1])
     assert original == before
 
 

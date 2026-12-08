@@ -1,0 +1,201 @@
+{
+  "version": "6.148",
+  "baseline_version": "6.141",
+  "replaces_uninstalled_packages": [
+    "6.142",
+    "6.143",
+    "6.144",
+    "6.145",
+    "6.146",
+    "6.147"
+  ],
+  "source_commit": "13fccb2482799ef4ed87a1e36bbe72731e76f2a8",
+  "source_version": "6.147",
+  "runtime_files": [
+    "app.py",
+    "devices.py",
+    "error_store.py",
+    "exports.py",
+    "face_page_respiratory.py",
+    "face_page_screening.py",
+    "noninvasive.py",
+    "pdf_cache.py",
+    "print_feedback.py",
+    "print_time.py",
+    "recurring_orders.py",
+    "safety_cover.py",
+    "safety_cover_render.py",
+    "ventilation.py"
+  ],
+  "runtime_changes_since_6_147": [
+    "app.py",
+    "error_store.py",
+    "safety_cover.py",
+    "safety_cover_render.py"
+  ],
+  "validation": {
+    "stdlib_data_tests_passed": 69,
+    "direct_pdf_and_html_checks_passed": true,
+    "column_count": 12,
+    "diagnosis_absent_from_face_page_and_present_in_patient_handoff": true,
+    "foley_day_header": true,
+    "order_score_unbroken_pdf_and_html": true,
+    "order_score_max_header_text_width_points": 52.02,
+    "order_score_available_width_points": 78,
+    "fio2_60_percent_regression_passed": true,
+    "source_records_unchanged": true,
+    "layout_checks": [
+      {
+        "patients": 1,
+        "pages": 1,
+        "font_points": 9.5,
+        "order_score_single_word": true
+      },
+      {
+        "patients": 16,
+        "pages": 1,
+        "font_points": 9.5,
+        "order_score_single_word": true
+      },
+      {
+        "patients": 25,
+        "pages": 1,
+        "font_points": 9.5,
+        "order_score_single_word": true
+      },
+      {
+        "patients": 35,
+        "pages": 1,
+        "font_points": 9,
+        "order_score_single_word": true
+      }
+    ],
+    "synthetic_preview": {
+      "patients": 35,
+      "pages": 1,
+      "font_points": 9,
+      "visually_reviewed": true
+    },
+    "pytest_suite_rerun": false,
+    "pytest_not_rerun_reason": "pytest is unavailable in the restored environment. Direct print checks and existing unittest data tests were used for this layout edit.",
+    "browser_print_tested": false,
+    "live_deployment_tested": false
+  },
+  "previous_validation": {
+    "version": "6.147",
+    "details": {
+      "focused_tests_passed": 218,
+      "subtests_passed": 165,
+      "face_page_tests_passed": 218,
+      "single_page_census_tests": [
+        25,
+        30,
+        35
+      ],
+      "synthetic_preview": {
+        "patients": 35,
+        "pages": 1,
+        "body_font_points": 8.5,
+        "visually_reviewed": true,
+        "columns": 13
+      },
+      "long_diagnosis_continuations_preserve_identifiers_and_text": true,
+      "clinical_symbol_rendering_checked": true,
+      "html_layout_reviewed": true,
+      "browser_print_tested": false,
+      "live_deployment_tested": false,
+      "daily_cxr_checks": {
+        "final_column_in_pdf_and_html": true,
+        "daily_qd_and_recognized_equivalents": true,
+        "non_daily_and_non_chest_exclusions": true,
+        "missing_or_unclear_is_unknown": true,
+        "active_orders_precedence_and_failed_import_provenance": true,
+        "legacy_recurring_selection_and_positive_only_fallback": true,
+        "occurrence_counts_do_not_define_cadence_or_expiry": true,
+        "order_only_change_refreshes_print_preparation": true
+      },
+      "face_page_test_breakdown": {
+        "data_integration": 69,
+        "print_integration": 47,
+        "respiratory": 72,
+        "screening_and_therapy": 30
+      },
+      "respiratory_checks": {
+        "mode_specific_condensed_settings": true,
+        "both_saved_current_supports_preserved": true,
+        "historical_mode_entries_excluded": true,
+        "explicit_latest_fio2_and_untimed_conflict_handling": true,
+        "nava_niv_gain_and_peep_preserved": true,
+        "nava_section_scope_and_pressure_conflict_handling": true,
+        "unconfirmed_niv_mode_history_import_guard": true,
+        "legacy_saved_epap_preserved": true
+      },
+      "screening_checks": {
+        "latest_eligible_mrsa_with_selection_and_tie_handling": true,
+        "newest_rvp_cohort_without_old_positive_carryover": true,
+        "explicit_negative_panel_required": true,
+        "pt_ot_from_valid_visible_active_orders": true
+      },
+      "combined_column_checks": {
+        "central_type_day_alignment_and_html_refresh": true,
+        "capd_order_score_and_alert_clear": true
+      },
+      "new_fields_refresh_print_preparation_and_cache": true,
+      "previous_broad_regression": {
+        "version": "6.146",
+        "tests_passed": 633,
+        "subtests_passed": 165,
+        "known_failure": "tests/test_batch_exports.py::test_vent_before_respiratory_meds_in_pdf",
+        "known_failure_detail": "Existing PDF has no literal five-hyphen separator expected by this baseline test.",
+        "not_rerun_for_this_display_only_fix": true
+      },
+      "current_test_failures": 0,
+      "changed_runtime_since_6_146": [
+        "app.py",
+        "error_store.py",
+        "face_page_respiratory.py",
+        "safety_cover_render.py"
+      ],
+      "fio2_summary_checks": {
+        "epic_single_summary_and_last_60_percent": true,
+        "epic_interval_with_last_40_percent": true,
+        "explicit_trailing_value_wins_over_untimed_support": true,
+        "range_alone_never_supplies_endpoint": true,
+        "range_alone_does_not_hide_independent_setting": true,
+        "latest_can_differ_from_historical_range": true,
+        "excluded_and_failed_sources_guarded": true,
+        "malformed_or_conflicting_latest_remain_unknown": true,
+        "stored_handoff_and_detailed_output_preserved": true,
+        "pdf_html_cached_direct_and_preparation_verified": true
+      }
+    }
+  },
+  "sha256": {
+    "app.py": "594cc45318ae411a605872028f4f9b9ba443e3acebeb2bdfb1e85eea4546b416",
+    "devices.py": "21f43cbca6a05432a2670bba06bbbd8bd8577170a92d37bd900b80b50859489f",
+    "error_store.py": "38e051d475b9f4cdf99b6642e9c7c845ace50a9a80bad630c9b41c15b2747aac",
+    "exports.py": "a3607fae318281064064f528be8b79f2a39008706ca1528330b80e52742ce7da",
+    "face_page_respiratory.py": "0219d49788c9aad425d5904a84b62ab939219376345bed5aeed857001370d81b",
+    "face_page_screening.py": "bb9a402ad7a11bda0c52deacd8a9130dc5e6c97c576f6d3bd7ff6011c2dc2a53",
+    "noninvasive.py": "81c4f553306ac80023037474f01df061c9be510cfdb92204d2c51207be7c9db2",
+    "pdf_cache.py": "ac5d515652e21dfff499cb9e858ef494b05f77accc83580b022bbfa344900de9",
+    "print_feedback.py": "661dd46f1e12b4a4ec61eb37877b74074a91aef9d72173dec76b018507b31ac9",
+    "print_time.py": "c6da2cda6c9bd0be4c0353736f599a64b1a92e29bd5fa0247eb278a92103e94c",
+    "recurring_orders.py": "3ddb05d822c844bcce24dc3a90783b9c177bb2d20c6ac8fa1b6f382057f0a5f4",
+    "safety_cover.py": "1c5fbafa8c4cbbf29f5fd72c6aed8a8b7bb681ba7d19a945c77fb5277dcbe1c2",
+    "safety_cover_render.py": "96ea842b48995ee8276496f396408550da39da5142603959f3438ab747caced0",
+    "ventilation.py": "5e989f3abb8ba279ce802b563e2e4462fc2ec950885d7c5c4e9742e860dd34d3",
+    "tests/test_batch_exports.py": "052e2749bac6425dfb55a77b49a7cf51764af2f8fdfd10596e3605b39e80d4d1",
+    "tests/test_devices.py": "4002a93e8ddf75f790be802434fbfc05d06075faf62d3f8ac90476f0e40de795",
+    "tests/test_direct_print_6137.py": "99176130d6b9f9f37fb4659252c040897f460cb2f3c329d758bb44bc0b734d08",
+    "tests/test_face_page_respiratory.py": "8009ae3abaf67ce362ec0266204b5ef8d13b2055dc670a44ef0069e4bee1db0b",
+    "tests/test_face_page_screening.py": "d9127277a5ca5599b33620be10b0c549fff66f2322222531429a9ff18975cc7b",
+    "tests/test_pdf_cache.py": "48f4bddfe491e7b20ec1769312fd1bd31636d74acd28da03d99a431f84a19a2f",
+    "tests/test_print_feedback.py": "bada339d9cd4c84ed1579d727b819005147f9d07d2ff12de9cda4eeaf63b7281",
+    "tests/test_safety_cover.py": "f5ac10f249a3f6d206fec3c37f4d3c9897dc605e42790bc5238cd35881d859ea",
+    "tests/test_safety_cover_print.py": "2321e30920ab5c083dd6b5ce0a8a812043cd550726f7173a16189f23b20173e5",
+    "tests/test_save_before_print.py": "b725318c32d46638f6e03cfdcd2a0f5b386dab7c70de1f4ae9649a97f8e45a15",
+    "V6148_README.md": "b5dc110ab2f709b99547aa3c11865b8167e54c44a375dfe0331a853f6c9a424b",
+    "UPDATE_FILES.txt": "2ecfedca8e3201ad6c9a90753a73f070ce5b6bcdfb24c90c06edbf39f1975233"
+  }
+}

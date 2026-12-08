@@ -12,12 +12,12 @@ from print_time import eastern_print_time
 from safety_cover import COVER_COLUMNS, COVER_LEGEND, safety_cover_rows
 
 
-COVER_RENDERER_VERSION = "6.147-face-page-v6"
+COVER_RENDERER_VERSION = "6.148-face-page-v7"
 COVER_TITLE = "PICU Face Page"
 _WIDTH = 792
 _HEIGHT = 612
 _MARGIN = 18
-_COL_WIDTHS = (44, 34, 180, 76, 32, 54, 58, 34, 56, 40, 68, 32, 48)
+_COL_WIDTHS = (48, 40, 100, 42, 76, 82, 62, 82, 46, 86, 42, 50)
 _TABLE_TOP = _HEIGHT - 47
 _TABLE_HEIGHT = _TABLE_TOP - 45
 _PLANS = ((9.5, 10.8, 1.5), (9, 10.2, 1.2), (8.5, 9.7, .8),
@@ -89,13 +89,14 @@ def _make_table(rows: list[dict], plan: tuple):
                           leading=leading, textColor=colors.HexColor(_DARK))
     centered = ParagraphStyle("SafetyCentered", parent=body, alignment=TA_CENTER)
     header = ParagraphStyle("FaceHeader", parent=body, fontName="Helvetica-Bold",
-                            fontSize=min(font_size, 9), leading=leading, alignment=TA_CENTER)
+                            fontSize=min(font_size, 9), leading=leading, alignment=TA_CENTER,
+                            splitLongWords=False)
     data = [[Paragraph(escape(label).replace("CAPD Order/Score", "CAPD<br/>Order/Score"), header)
              for _, label in COVER_COLUMNS]]
     for row in rows:
         cells = []
         for key, _ in COVER_COLUMNS:
-            cell = Paragraph(_cell_markup(row, key), body if key in {"room", "primary_diagnosis"} else centered)
+            cell = Paragraph(_cell_markup(row, key), body if key == "room" else centered)
             if key in {"room", "age"}:
                 cell._face_identifier = True
             cells.append(cell)
@@ -126,7 +127,7 @@ def _pdf_layout(rows: list[dict]):
         if needed <= height:
             return [table], plan
     # Very long entries or an unusually large census retain every word on
-    # continuation pages. Do not truncate diagnoses or shrink below 7 pt.
+    # continuation pages. Do not truncate cell text or shrink below 7 pt.
     plan = _PLANS[2]
     table = _make_table(rows, plan)
     pages = []
@@ -245,9 +246,9 @@ def safety_cover_html(sheets: list[dict], printed_at: datetime | None = None) ->
         columns = "".join('<col style="width:' + format(width / sum(_COL_WIDTHS) * 100, ".3f") + '%">'
                           for width in _COL_WIDTHS)
         heading = "".join("<th scope=\"col\">"
-                          + escape(label).replace("CAPD Order/Score", "CAPD<br>Order/Score")
+                          + escape(label).replace("CAPD Order/Score", 'CAPD<br><span class="face-header-nowrap">Order/Score</span>')
                           + "</th>" for _, label in COVER_COLUMNS)
-        body = "".join("<tr>" + "".join("<td>" + _html_cell(row, key) + "</td>"
+        body = "".join("<tr>" + "".join('<td class="face-' + key + '">' + _html_cell(row, key) + "</td>"
                                           for key, _ in COVER_COLUMNS) + "</tr>" for row in rows)
         legend = "<br>".join(escape(line) for line in COVER_LEGEND)
         count_text = str(len(rows)) + (" patient" if len(rows) == 1 else " patients")
@@ -258,8 +259,8 @@ def safety_cover_html(sheets: list[dict], printed_at: datetime | None = None) ->
 .safety-cover-meta{margin-left:auto;font-size:8pt;white-space:nowrap}
 .safety-cover table{width:100%;border-collapse:collapse;table-layout:fixed}
 .safety-cover th,.safety-cover td{border:0;outline:.45pt solid #c1cdd8;outline-offset:-.225pt;padding:var(--face-pad) 2pt;vertical-align:top;font-size:var(--face-font);line-height:var(--face-leading);text-align:center;overflow-wrap:anywhere}
-.safety-cover th{background:#e6eef5;font-size:var(--face-header);padding-top:calc(var(--face-pad) + 2pt);padding-bottom:calc(var(--face-pad) + 2pt)}.safety-cover td:first-child{font-weight:bold}
-.safety-cover td:first-child,.safety-cover td:nth-child(3){text-align:left}.safety-cover tbody tr:nth-child(even){background:#f5f8fa}
+.safety-cover th{background:#e6eef5;font-size:var(--face-header);padding-top:calc(var(--face-pad) + 2pt);padding-bottom:calc(var(--face-pad) + 2pt)}.safety-cover .face-header-nowrap{white-space:nowrap;overflow-wrap:normal}
+.safety-cover td.face-room{font-weight:bold;text-align:left}.safety-cover tbody tr:nth-child(even){background:#f5f8fa}
 .safety-cover .safety-alert{color:#b42318;font-weight:bold}.safety-cover-legend{font-size:6.8pt;line-height:8.5pt;margin-top:7pt;color:#526777}
 @media print{.safety-cover{width:100%;break-after:page;page-break-after:always;margin:0}.safety-cover thead{display:table-header-group}.safety-cover tr{break-inside:avoid}.safety-cover th,.safety-cover tr{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 </style><section class="safety-cover" aria-label="PICU Face Page"''' + metrics + '''><div class="safety-cover-header"><h1>''' + COVER_TITLE + '''</h1>
