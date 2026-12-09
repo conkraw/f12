@@ -1,19 +1,19 @@
-PICU Handoff 6.149
+PICU Handoff 6.150
 Cumulative update for the existing 6.141 or later app.
 
-Foley without a usable insertion date: Day unk.
-All reported latest RVP results negative: Neg.
-Accept Active Orders Scheduling Instructions so PT/OT and Daily CXR import.
+Morphine and hydromorphone PCA only:
+Dose: recorded patient bolus dose
+Lockout Interval: recorded minutes
+Basal Rate: recorded mg/hr
 
 Copy all included runtime Python files into the app folder, replacing matching
-files. Restart Streamlit and confirm Version 6.149.
+files. Include the new pca.py. Restart Streamlit and confirm Version 6.150.
 
-Re-paste the current handoff for any room whose Active Orders section failed
-under the older parser.
-Existing saved RVP and Foley entries use the updated display automatically.
-Prepare and print the handoffs again.
+Re-paste the current handoff for each patient with a PCA order. The prior app
+did not save the PCA settings in the AH section. Keep the named PCA sections
+inside AH after the Active Orders list, then prepare and print again.
 
-Release notes: V6149_README.md
-Build details: BUILD_MANIFEST_6149.json
+Release notes: V6150_README.md
+Build details: BUILD_MANIFEST_6150.json
 
 This source update package has not been deployed to the running app.

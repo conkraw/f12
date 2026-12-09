@@ -96,6 +96,13 @@ def import_sections(sheet: dict, text: str, settings: dict, *, respiratory_first
     # a present-but-empty S must not erase an explicit 24-hour summary in H.
     balance_selection = select_balance_source(parsed.blocks, parsed.invalid)
     candidate = deepcopy(sheet)
+    # New medication rows must not reuse PCA settings from an older AH report.
+    # Other active-order flags retain their existing partial-import behavior.
+    if ("b" in parsed.blocks or "b" in parsed.invalid) and not (
+            "ah" in parsed.blocks or "ah" in parsed.invalid):
+        active = candidate.get("active_orders")
+        if isinstance(active, dict) and active.pop("pca_settings", None):
+            out.notices.append("PCA settings were cleared because this medication update has no Active Orders section.")
     # A new I/O snapshot without AC cannot refresh a previous 24-hour BM claim.
     # A limited non-I/O update retains the original snapshot, as other sections do.
     if ({"h", "s"} & (set(parsed.blocks) | parsed.invalid)) and not (

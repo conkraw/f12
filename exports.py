@@ -388,10 +388,16 @@ def _make_pdf_plan(sheet: dict, page_width: float, font_size: float, *, tight: b
                       if fields[name].strip())
     if extra:
         band_items.insert(2, ('Additional notes', extra))
+    other_pca_lines = any(
+        kind in {"medication", "infusion"} and item.get("_pca_lines")
+        and not item.get("custom_text", "").strip()
+        for section in ("Other Medications", "Labs")
+        for kind, item in medication_blocks(section, "", sheet["medications"], sheet)
+    )
     bands = [(name, (laboratory_flowables(laboratory_data(sheet), total_width-6, font_size, blood_gas=sheet['blood_gas'], cbc=sheet['cbc'])
                     if name == 'Lab Results / Trends' else []) + paragraphs(
                         text, secondary=compact_secondary and name == 'Other Medications',
-                        inline=compact_secondary and name == 'Other Medications'))
+                        inline=compact_secondary and name == 'Other Medications' and not other_pca_lines))
              for name, text in band_items]
     bands = [(name, items) for name, items in bands
              if name not in ('Lab Results / Trends', SCHEDULE_TITLE) or items]
@@ -849,7 +855,7 @@ def pdf_content_signature(sheet: dict, printed_at: datetime | None = None, *,
     validate_sheet(sheet)
     fields = display_fields(sheet, include_lab_text=False)
     payload = {
-        'renderer': '6.132-system-orders-v1', 'target_pages': target_pages,
+        'renderer': '6.150-pca-v1', 'target_pages': target_pages,
         'sheet': {key: value for key, value in sheet.items()
                   if key not in ('created_at', 'updated_at')},
         'fields': fields,

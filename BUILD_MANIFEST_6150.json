@@ -1,0 +1,161 @@
+{
+  "version": "6.150",
+  "baseline_version": "6.141",
+  "previous_package_version": "6.149",
+  "replaces_uninstalled_packages": [
+    "6.142",
+    "6.143",
+    "6.144",
+    "6.145",
+    "6.146",
+    "6.147",
+    "6.148",
+    "6.149"
+  ],
+  "verified_repository_source_commit": "497b5b13ffbc543752da6c4aa5d5b195cb81ee0d",
+  "verified_repository_source_version": "6.149",
+  "runtime_files": [
+    "active_orders.py",
+    "app.py",
+    "categories.py",
+    "devices.py",
+    "error_store.py",
+    "exports.py",
+    "face_page_respiratory.py",
+    "face_page_screening.py",
+    "importing.py",
+    "infusions.py",
+    "medications.py",
+    "noninvasive.py",
+    "pca.py",
+    "pdf_cache.py",
+    "print_feedback.py",
+    "print_time.py",
+    "recurring_orders.py",
+    "safety_cover.py",
+    "safety_cover_render.py",
+    "ventilation.py"
+  ],
+  "runtime_changes_since_6_149": [
+    "active_orders.py",
+    "app.py",
+    "categories.py",
+    "error_store.py",
+    "exports.py",
+    "importing.py",
+    "infusions.py",
+    "medications.py",
+    "pca.py"
+  ],
+  "new_runtime_files": [
+    "pca.py"
+  ],
+  "validation": {
+    "focused_unittest_count": 159,
+    "unittest_breakdown": {
+      "test_pca.py": 34,
+      "test_pca_import.py": 7,
+      "test_pca_print.py": 9,
+      "test_safety_cover.py": 69,
+      "test_face_page_screening.py": 35,
+      "test_active_orders_scheduling.py": 5
+    },
+    "failures": 0,
+    "changed_runtime_syntax_valid": true,
+    "actual_source_import_save_and_output_checks": {
+      "version": "6.150",
+      "room": "R9001",
+      "import_error_count": 0,
+      "relevant_warning_sections": [],
+      "json_roundtrip": true,
+      "source_model_unchanged": true,
+      "outputs": {
+        "text": {
+          "morphine_pca": true,
+          "dose": true,
+          "lockout": true,
+          "basal": true
+        },
+        "html": {
+          "morphine_pca": true,
+          "dose": true,
+          "lockout": true,
+          "basal": true
+        },
+        "pdf": {
+          "morphine_pca": true,
+          "dose": true,
+          "lockout": true,
+          "basal": true
+        },
+        "cached_pdf": {
+          "morphine_pca": true,
+          "dose": true,
+          "lockout": true,
+          "basal": true
+        }
+      },
+      "direct_pdf_pages": 1,
+      "cached_pdf_pages_with_cover": 2,
+      "ah_only_changed_keys": [
+        "active_orders"
+      ],
+      "cache": {
+        "content_signature_changed": true,
+        "prepared_signature_changed": true,
+        "before_change_builds": 1,
+        "after_change_builds": 2,
+        "repeat_builds": 2,
+        "changed_basal_rendered": true,
+        "old_basal_absent": true
+      }
+    },
+    "pca_pdf_excerpt_visually_reviewed": true,
+    "pca_pdf_font_points": 8,
+    "explicit_zero_and_decimal_precision_preserved": true,
+    "nonrunning_admin_status_preserved": true,
+    "non_pca_rendering_regression_checks_passed": true,
+    "full_pytest_run": false,
+    "full_pytest_not_run_reason": "pytest is unavailable. Focused stdlib tests and real import/save/text/HTML/PDF/cached-PDF checks were used.",
+    "browser_print_tested": false,
+    "live_deployment_tested": false
+  },
+  "sha256": {
+    "active_orders.py": "ec5727c72c1c5279cac1263f7825cb648ea806b2d2ff37f468ae7be5cde4b6fa",
+    "app.py": "37e698b43528e4dc71284c22488a214800f61171a67cab766647330f3ae8d036",
+    "categories.py": "607554fa555649edf44dce10c8cc7f9fbda7b5be5d21babf78eb396a1e16f78a",
+    "devices.py": "21f43cbca6a05432a2670bba06bbbd8bd8577170a92d37bd900b80b50859489f",
+    "error_store.py": "93872d056e8019ee7d1f0ae4e477eeef799b0e6d2ab914c564654c085c09c20a",
+    "exports.py": "c7f08ccf148209043977be3bbe5c9a7989bed4fe306fff5618031a01363a2116",
+    "face_page_respiratory.py": "0219d49788c9aad425d5904a84b62ab939219376345bed5aeed857001370d81b",
+    "face_page_screening.py": "f3cd1efdfdd65a308d21a3af1184ba446c905a0c21f4418a3b5066515e58520f",
+    "importing.py": "4cb3e4881868d04d30a7f01124a79e13d2b692ac52f158103304ccd6a8a3cc3c",
+    "infusions.py": "2229ffc5d73f0fa4a365cd3f6ff2a585ddd6885cfc5d148a8837a84b119af468",
+    "medications.py": "b70c21f1e9cf29289d7c465518f136b7f7342d482e238b0527a31a8cfc1ca370",
+    "noninvasive.py": "81c4f553306ac80023037474f01df061c9be510cfdb92204d2c51207be7c9db2",
+    "pca.py": "1c27d7a0d4111cf6cc2b33842d724d9428541bda0f990d471c15194d214c640b",
+    "pdf_cache.py": "ac5d515652e21dfff499cb9e858ef494b05f77accc83580b022bbfa344900de9",
+    "print_feedback.py": "661dd46f1e12b4a4ec61eb37877b74074a91aef9d72173dec76b018507b31ac9",
+    "print_time.py": "c6da2cda6c9bd0be4c0353736f599a64b1a92e29bd5fa0247eb278a92103e94c",
+    "recurring_orders.py": "3ddb05d822c844bcce24dc3a90783b9c177bb2d20c6ac8fa1b6f382057f0a5f4",
+    "safety_cover.py": "ba5654d27e51ceb711a862d6b17f2fe81741ea0ae3eab01015101c034c6d6c94",
+    "safety_cover_render.py": "a309b3b65e7d32be80cfb092205bfbe122dc67becdef398da78b36ea4b4df4f4",
+    "ventilation.py": "5e989f3abb8ba279ce802b563e2e4462fc2ec950885d7c5c4e9742e860dd34d3",
+    "tests/test_active_orders_scheduling.py": "b5abf219cfc347d9fb8c61745a418d3afe623fe6c53188c823d179eaf517f7b7",
+    "tests/test_batch_exports.py": "052e2749bac6425dfb55a77b49a7cf51764af2f8fdfd10596e3605b39e80d4d1",
+    "tests/test_devices.py": "4002a93e8ddf75f790be802434fbfc05d06075faf62d3f8ac90476f0e40de795",
+    "tests/test_direct_print_6137.py": "99176130d6b9f9f37fb4659252c040897f460cb2f3c329d758bb44bc0b734d08",
+    "tests/test_face_page_respiratory.py": "8009ae3abaf67ce362ec0266204b5ef8d13b2055dc670a44ef0069e4bee1db0b",
+    "tests/test_face_page_screening.py": "908909dd554338a87085e057826d9ec396dbe0552b9f09a2a1b9ed4fef7aee0b",
+    "tests/test_pca.py": "563f990628af6448c9487660f83e5cc6babb5a3e258950871e1acc9052cd70f1",
+    "tests/test_pca_import.py": "2bbe947debfd75c3795f23ddb6f44d2bf76d84668da90f79696dd079a14037a5",
+    "tests/test_pca_print.py": "5192f3e5340a618a976ff39816289ff9c8920baad1f7eabfedc424be194575c5",
+    "tests/test_pdf_cache.py": "48f4bddfe491e7b20ec1769312fd1bd31636d74acd28da03d99a431f84a19a2f",
+    "tests/test_print_feedback.py": "bada339d9cd4c84ed1579d727b819005147f9d07d2ff12de9cda4eeaf63b7281",
+    "tests/test_safety_cover.py": "e6722bc7c24f28ad0f0cce32eb4617dc25c87baf0c1ddc1c047126d0e531fde9",
+    "tests/test_safety_cover_print.py": "2321e30920ab5c083dd6b5ce0a8a812043cd550726f7173a16189f23b20173e5",
+    "tests/test_save_before_print.py": "b725318c32d46638f6e03cfdcd2a0f5b386dab7c70de1f4ae9649a97f8e45a15",
+    "V6150_README.md": "a3805bbd15927d9caff9b3a495825c7f9ce108aac2ef35a5a2cc1468694eae10",
+    "UPDATE_FILES.txt": "34ed373a27e814f6cdb5e5319788a53aea05ee662abcd08d9ee72a6c5f7636c8"
+  }
+}

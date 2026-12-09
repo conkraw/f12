@@ -251,6 +251,14 @@ def format_medication(row: dict, sheet: dict | None = None) -> str:
     # Clean only the local display name. Matching, schedules and rate selection
     # below continue to receive the complete original row.
     name = medication_name_output(row.get("_display_name") or row["name"])
+    from pca import pca_display_lines
+    pca_lines = (row.get("_pca_lines", []) if sheet is None and "_pca_lines" in row
+                 else pca_display_lines(row, sheet))
+    if pca_lines:
+        admin = administration_display(row)
+        if admin and admin[0] != "Last Admin rate":
+            name += " | " + admin_display_text(row)
+        return "\n".join([name, *pca_lines])
     dose = row["dose"].strip()
     compact = compact_order(row)
     if compact:

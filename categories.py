@@ -443,6 +443,7 @@ def medication_blocks(section: str, notes: str, rows: list[dict], sheet: dict | 
     from medication_groups import group_for
     from pn_orders import medication_rows_for_display
     from iv_fluids import is_iv_fluid
+    from pca import pca_display_lines
     fluid_context = {"dosing_weight": dosing_weight if dosing_weight is not None else (sheet or {}).get("dosing_weight", ""),
                      "import_warnings": (sheet or {}).get("import_warnings", {})}
     display_rows = medication_rows_for_display(rows, sheet, diet)
@@ -561,6 +562,9 @@ def medication_blocks(section: str, notes: str, rows: list[dict], sheet: dict | 
             # helpers still receive the original name, and nothing is stored.
             rendered = (dict(row, _display_name=display_names[row["id"]])
                         if row["id"] in display_names else row)
+            pca_lines = pca_display_lines(row, sheet)
+            if pca_lines:
+                rendered = dict(rendered, _pca_lines=pca_lines)
             path = paths[row["id"]]
             fluid = is_iv_fluid(row) and "gi:iv_fluids" in {path["id"], path["parent_id"]}
             if fluid:

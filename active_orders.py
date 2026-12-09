@@ -1,13 +1,17 @@
 """Compact schedules from an explicitly active inpatient order report.
 
-Diagnostic schedules and selected nursing/therapy-order flags are retained.
-Medication details, free-text order comments, and patient source text are never saved.
+Diagnostic schedules, selected nursing/therapy-order flags, and explicitly
+labelled PCA settings linked to a current medication title are retained.
+Other medication details, free-text comments, and patient source text are not saved.
 The CAPD order flag is independent of a documented CAPD score.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 import re
+
+from pca import (bind_pca_settings, current_pca_title, parse_pca_tail, pca_drug,
+                 pca_heading, validate_pca_settings)
 
 
 ERROR = "The active orders report could not be read completely. Copy the complete Active Orders section."
@@ -105,7 +109,7 @@ def validate_active_orders(data: dict | None) -> None:
     """Validate the small saved snapshot without accepting arbitrary source fields."""
     if data is None:
         return
-    if not isinstance(data, dict) or set(data) - {"mechanical_prophylaxis", "therapy_orders"} != {"schema", "rows", "capd_ordered"}:
+    if not isinstance(data, dict) or set(data) - {"mechanical_prophylaxis", "therapy_orders", "pca_settings"} != {"schema", "rows", "capd_ordered"}:
         raise ValueError("The active orders record has an invalid structure.")
     if type(data["schema"]) is not int or data["schema"] != 1 or type(data["capd_ordered"]) is not bool:
         raise ValueError("The active orders record has an invalid version or CAPD order flag.")
@@ -120,6 +124,8 @@ def validate_active_orders(data: dict | None) -> None:
         therapy = data["therapy_orders"]
         if not isinstance(therapy, list) or therapy not in ([], ["PT"], ["OT"], ["PT", "OT"]):
             raise ValueError("The therapy order flags are invalid.")
+    if "pca_settings" in data:
+        validate_pca_settings(data["pca_settings"])
     for row in data["rows"]:
         if not isinstance(row, dict) or set(row) != {"category", "name", "frequency", "duration"}:
             raise ValueError("An active order row has an invalid structure.")
@@ -153,6 +159,8 @@ def parse_active_orders(block: str) -> ActiveOrdersResult:
     seen_rows = set()
     saw_entry = False
     saw_empty = False
+    pca_orders = {}
+    pca_settings = {}
 
     def finish() -> None:
         nonlocal pending
@@ -161,6 +169,12 @@ def parse_active_orders(block: str) -> ActiveOrdersResult:
         is_capd = category == "nursing" and _key(pending["name"]) == CAPD_TITLE
         mechanical = _mechanical_order_kind(pending["name"]) if category == "nursing" else ""
         therapy = _therapy_order_kind(pending["name"], category)
+        pca = pca_drug(pending["name"]) if category == "medications" else ""
+        if pca:
+            values = pending["fields"]
+            if (current_pca_title(pending["name"]) and values.get("frequency")
+                    and all(_key(values[key]) == "active" for key in STATUS_FIELDS if key in values)):
+                pca_orders.setdefault(pca, []).append(pending["name"])
         relevant = category in RELEVANT_CATEGORIES or is_capd or bool(mechanical) or bool(therapy)
         if (relevant or (category == "nursing" and _key(pending["name"]).startswith(CAPD_TITLE))) and re.search(
                 r"\b(?:discontinued|cancelled|canceled|completed)\b", pending["name"], re.I):
@@ -235,6 +249,12 @@ def parse_active_orders(block: str) -> ActiveOrdersResult:
                 continue
             if in_comments and pending is not None and (indent == 0 or indent > pending["indent"]):
                 continue
+            if indent == 0 and pca_heading(text):
+                tail = parse_pca_tail(lines[index:])
+                if tail is not None:
+                    finish()
+                    pca_settings = tail
+                    break
             if indent == 0:
                 # Unknown report categories may be skipped, but an unindented
                 # order followed by its fields is a damaged relevant record.
@@ -264,6 +284,9 @@ def parse_active_orders(block: str) -> ActiveOrdersResult:
             saw_entry = True
             in_comments = False
         finish()
+        pca_records = bind_pca_settings(pca_settings, pca_orders)
+        if pca_records:
+            data["pca_settings"] = pca_records
         validate_active_orders(data)
     except (ValueError, TypeError, KeyError) as exc:
         out.error = STATUS_ERROR if str(exc) == STATUS_ERROR else ERROR

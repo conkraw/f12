@@ -12,7 +12,7 @@ from html import escape
 import re
 from medications import normalized, match_name, visible, format_medication
 from output_text import medication_output, medication_name_output
-from infusion_rates import administration_display, show_recorded_pump_rate
+from infusion_rates import administration_display, admin_display_text, show_recorded_pump_rate
 from fen_gi import effective_section, group_for as gi_group
 from medication_groups import (group_for as special_group, GROUP_NAMES, CV_GROUPS,
                                RESP_GROUPS, NEURO_OTHER_GROUPS, NEURO_PRIORITY_GROUPS)
@@ -117,7 +117,8 @@ def apply_infusion_rules(rows: list[dict], rules: list[dict]) -> list[dict]:
     return result
 
 
-def infusion_entry(row: dict, rich: bool = False, esc=escape, handoff_only: bool = False) -> str:
+def infusion_entry(row: dict, rich: bool = False, esc=escape, handoff_only: bool = False,
+                   *, sheet: dict | None = None) -> str:
     """Emphasize documented Last Admin rate when available, without altering Dose."""
     if handoff_only:
         row = deepcopy(row)
@@ -133,6 +134,14 @@ def infusion_entry(row: dict, rich: bool = False, esc=escape, handoff_only: bool
         return bold(custom)
     name = medication_name_output(row.get('_display_name') or row['name'])
     lines = [bold(name)]
+    from pca import pca_display_lines
+    pca_lines = (row.get("_pca_lines", []) if sheet is None and "_pca_lines" in row
+                 else pca_display_lines(row, sheet))
+    if pca_lines:
+        admin = administration_display(row)
+        if admin and admin[0] != 'Last Admin rate':
+            lines[0] = bold(name + ' | ' + admin_display_text(row))
+        return '\n'.join(lines + [encode(line) for line in pca_lines])
     dose = row['dose'].strip()
     rate = row['last_rate'].strip()
     admin = administration_display(row)

@@ -1,4 +1,4 @@
-"""PICU Handoff v6.149: clear Foley days, negative RVP results and active order import."""
+"""PICU Handoff v6.150: recorded morphine and hydromorphone PCA settings."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -2343,7 +2343,7 @@ def medication_editor(rows: list[dict], room: str, store: GitHubVault | None) ->
             if supports_infusion_display(row) and is_infusion(row):
                 st.markdown('<div style="white-space:pre-wrap;border-left:3px solid #555;padding-left:8px">' +
                             str(number) + '. <b>Infusion</b>' + suffix + '\n' +
-                            infusion_entry(row, True) + '</div>', unsafe_allow_html=True)
+                            infusion_entry(row, True, sheet=sheet) + '</div>', unsafe_allow_html=True)
             else:
                 st.text(f"{number}. " + format_medication(row, sheet) + suffix)
         with destination:
