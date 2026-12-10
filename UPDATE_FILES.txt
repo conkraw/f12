@@ -1,19 +1,22 @@
-PICU Handoff 6.150
-Cumulative update for the existing 6.141 or later app.
+PICU Handoff v6.151 update for v6.150
 
-Morphine and hydromorphone PCA only:
-Dose: recorded patient bolus dose
-Lockout Interval: recorded minutes
-Basal Rate: recorded mg/hr
+Upload all seven Python files to the app's root folder:
 
-Copy all included runtime Python files into the app folder, replacing matching
-files. Include the new pca.py. Restart Streamlit and confirm Version 6.150.
+app.py                         Replaces existing file
+error_store.py                 Replaces existing file
+feeds.py                       Replaces existing file
+note_generator.py              Replaces existing file
+note_utility.py                Replaces existing file
+chronic_diagnoses.py           NEW FILE
+note_tube_status.py            NEW FILE
 
-Re-paste the current handoff for each patient with a PCA order. The prior app
-did not save the PCA settings in the AH section. Keep the named PCA sections
-inside AH after the Active Orders list, then prepare and print again.
+Keep the existing templates folder and all other app files.
+Restart the app and generate a fresh note after uploading.
 
-Release notes: V6150_README.md
-Build details: BUILD_MANIFEST_6150.json
+The tests folder contains three new focused unittest modules and three
+existing tests updated for the expanded catalog count.
 
-This source update package has not been deployed to the running app.
+V6151_README.md explains behavior, upload details and verification.
+PICU_SmartPhrase_Mapping_v6_151.csv lists all 52 added mappings.
+VERIFICATION_6151.json records the completed checks.
+BUILD_MANIFEST_6151.json records package file hashes and the source revision.

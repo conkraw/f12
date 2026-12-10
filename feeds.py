@@ -52,7 +52,7 @@ def feeding_method(device: str) -> str:
     text = _text(device).casefold()
     tests = (
         ("PEG-J", r"\bpeg\s*[-/]\s*j\b|\bpeg\s+with\s+jejunal\s+extension\b"),
-        ("GJ", r"\bgastrojejunostomy\b|\bgastrojejunal\b|\bgj\b|\bg[-/]j\b"),
+        ("GJ", r"\bgastrojejunostomy\b|\bgastrojejunal\b|\bgastrostomy\s*-\s*jejunostomy\b|\bgj\b|\bg[-/]j\b"),
         ("PEG", r"\bpercutaneous\s+endoscopic\s+gastrostomy\b|\bpeg\b"),
         ("PEJ", r"\bpercutaneous\s+endoscopic\s+jejunostomy\b|\bpej\b"),
         ("NJ", r"\bnasojejunal\b|\bnj(?:t)?\b"),

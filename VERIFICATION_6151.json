@@ -1,0 +1,14 @@
+{
+  "version": "6.151",
+  "date": "2026-12-10",
+  "base_commit": "c9cb6bc165e468a5ae37d2a5150277ea670c970d",
+  "new_confirmed_phrases": 52,
+  "total_catalog_entries": 153,
+  "unittest_methods_passed": 64,
+  "legacy_engine_and_word_xml_comparisons_passed": 64,
+  "python_files_compiled": 160,
+  "full_pytest_suite_run": false,
+  "native_streamlit_ui_run": false,
+  "note_templates": "25 original DOCX assets verified against pinned main",
+  "source_data_unchanged": true
+}

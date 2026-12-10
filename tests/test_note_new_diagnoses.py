@@ -208,7 +208,7 @@ def test_new_catalog_entries_preserve_six_system_order_and_exact_names():
     assert list(dict.fromkeys(row["system"] for row in catalog)) == [
         "Neurologic", "Respiratory", "Cardiovascular", "FEN / GI", "Hematology", "Infectious Disease",
     ]
-    assert len(catalog) == 101
+    assert len(catalog) == 153
 
 
 def test_custom_diagnosis_destination_and_duplicate_source_lines_remain_read_only():

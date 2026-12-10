@@ -1,0 +1,95 @@
+{
+  "version": "6.151",
+  "base_version": "6.150",
+  "repository": "conkraw/f11",
+  "base_commit": "c9cb6bc165e468a5ae37d2a5150277ea670c970d",
+  "new_confirmed_smartphrases": 52,
+  "runtime_files": 7,
+  "files": [
+    {
+      "path": "PICU_SmartPhrase_Mapping_v6_151.csv",
+      "bytes": 18247,
+      "sha256": "f96f12f3629bc3c14678739fc886cb24b2d98846cce1371d75d9f62dfa103005"
+    },
+    {
+      "path": "UPDATE_FILES.txt",
+      "bytes": 958,
+      "sha256": "0171ee81daf01e2ddc047ccb4250fba476fe41305db35f22eec36690971fdd56"
+    },
+    {
+      "path": "V6151_README.md",
+      "bytes": 6595,
+      "sha256": "2ede9eca504b47e564d82f85f0bf091c87fe8d92d90e83cde4b0802766b0634c"
+    },
+    {
+      "path": "VERIFICATION_6151.json",
+      "bytes": 472,
+      "sha256": "92d315a0a05ec8ac74a7ec3f86d90aa15dbd31a756125e95f97bc833ebb03835"
+    },
+    {
+      "path": "app.py",
+      "bytes": 252716,
+      "sha256": "d9a2db48b44ea4a7451c9f824c29f3ec16210012decb4f5a00aa9f0db615e5a3"
+    },
+    {
+      "path": "chronic_diagnoses.py",
+      "bytes": 23912,
+      "sha256": "f3c85dfcb1ca1f633703f840f13b36b760064c2f865d7610c75579f75a6d39d9"
+    },
+    {
+      "path": "error_store.py",
+      "bytes": 9702,
+      "sha256": "ea4a43659594e8ea708726582f1e9cdf1d41a8fab2f977f33efb030755ae436a"
+    },
+    {
+      "path": "feeds.py",
+      "bytes": 14839,
+      "sha256": "c3b719559f58073ff0c3286391f6fe6573e141d8222b1ed8789498957722bea9"
+    },
+    {
+      "path": "note_generator.py",
+      "bytes": 57198,
+      "sha256": "fac7b0d3cd600ce0f414c9cf021eab23be19ddb70f392a3ab8a5b95833b5f36b"
+    },
+    {
+      "path": "note_tube_status.py",
+      "bytes": 6612,
+      "sha256": "fb7d95520e97534cab99b16ef0a85f85b027d1a4e69949bbc722df841cbc453e"
+    },
+    {
+      "path": "note_utility.py",
+      "bytes": 15344,
+      "sha256": "987cdf1173b247fc7a4b6ee061f46d5cd940edabd0477bc10e86f795e788c748"
+    },
+    {
+      "path": "tests/test_chronic_diagnoses.py",
+      "bytes": 20810,
+      "sha256": "43c9852803ee96e32f0b20828a07f833b90a146bdc1858e142a17f2f35fecacc"
+    },
+    {
+      "path": "tests/test_chronic_note_integration.py",
+      "bytes": 20138,
+      "sha256": "1b9e7489e5e8e4ededda2d85c8f1c49bbecec0858bdf4a09c38acc35b13e3c48"
+    },
+    {
+      "path": "tests/test_note_generator.py",
+      "bytes": 25865,
+      "sha256": "d0e44aad5a1e6c0c64b2eeefd08d841d858656f1a3bc5e882eec9cb97281c27b"
+    },
+    {
+      "path": "tests/test_note_new_diagnoses.py",
+      "bytes": 11490,
+      "sha256": "e3905565e04fd6d0854846f231d704238ccc69aab61820f1a0a1d5bea3ea7ede"
+    },
+    {
+      "path": "tests/test_note_plan_ordering.py",
+      "bytes": 10642,
+      "sha256": "1fa5d8df8570b5c9217dca2cd969fd128d65f9a020574bc01ec650102e6aa3ce"
+    },
+    {
+      "path": "tests/test_note_tube_status.py",
+      "bytes": 13664,
+      "sha256": "a98b10fa97a8b77d255a75285dfaad5856a433b74172fc69ab16be8547091741"
+    }
+  ]
+}

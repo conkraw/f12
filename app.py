@@ -1,4 +1,4 @@
-"""PICU Handoff v6.150: recorded morphine and hydromorphone PCA settings."""
+"""PICU Handoff v6.151: confirmed chronic diagnosis and tube-status note phrases."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,

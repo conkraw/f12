@@ -22,6 +22,8 @@ from note_settings import with_critical_care_time
 from note_medication_rules import medication_note_candidates
 from note_findings import clinical_note_candidates
 from diagnostic_triggers import ELECTROLYTE_IDS, diagnosis_trigger_records
+from chronic_diagnoses import CHRONIC_PHRASE_CATALOG, chronic_diagnosis_records, chronic_match_spans
+from note_tube_status import nursing_tube_records
 from electrolyte_evidence import electrolyte_supported_ids
 from capd import has_current_capd
 from ventilation import mode_rule
@@ -202,12 +204,30 @@ _PLAN_POSITION = {
 }
 _PLAN_SYSTEM = {key: system for system, keys in _PLAN_GROUPS for key in keys}
 
-PHRASE_CATALOG = tuple(
+_EXISTING_PHRASE_CATALOG = tuple(
     {"id": key, "label": label, "phrase": phrase, "verified": bool(phrase),
      "system": _PLAN_SYSTEM[key],
      "inline_plan": ""}
     for key, label, phrase, _ in sorted(_RULES, key=lambda row: _PLAN_POSITION[row[0]])
 )
+
+# Add the user's confirmed chronic-condition phrases within the existing six
+# systems. The established relative order of every existing plan is preserved.
+_VIRAL_PLAN_IDS = frozenset({
+    "herpes_simplex_encephalitis", "adenovirus", "covid19", "influenza",
+    "parainfluenza", "rhinovirus", "rsv",
+})
+PHRASE_CATALOG = tuple(
+    row
+    for system, _ in _PLAN_GROUPS
+    for row in (
+        *(entry for entry in _EXISTING_PHRASE_CATALOG if entry["id"] not in _VIRAL_PLAN_IDS),
+        *CHRONIC_PHRASE_CATALOG,
+        *(entry for entry in _EXISTING_PHRASE_CATALOG if entry["id"] in _VIRAL_PLAN_IDS),
+    )
+    if row["system"] == system
+)
+_CHRONIC_IDS = frozenset(row["id"] for row in CHRONIC_PHRASE_CATALOG)
 
 _PATTERNS = {
     key: re.compile(r"\b(?:" + pattern + r")\b", re.I)
@@ -506,6 +526,12 @@ def _suggestions(sheet: dict, medications: dict, catalog: list[dict], settings: 
         states = assertions.get(key, set())
         if key == "hypothyroidism" and not states & {"positive", "uncertain"}:
             return
+        if key in _CHRONIC_IDS:
+            # A drug or a custom medication category cannot establish a new
+            # chronic diagnosis or dependence/status without source evidence.
+            if not states & {"positive", "uncertain"}:
+                return
+            selected = bool(selected and "positive" in states)
         if states and states <= {"negative", "history", "risk"}:
             return
         if key not in found:
@@ -519,6 +545,14 @@ def _suggestions(sheet: dict, medications: dict, catalog: list[dict], settings: 
         reason = ("Uncertain diagnosis in handoff: " if trigger["state"] == "uncertain" else "Documented diagnosis: ") + trigger["line"]
         record(trigger["id"], trigger["state"], reason)
 
+    for trigger in chronic_diagnosis_records(sheet, settings):
+        prefix = ("Uncertain diagnosis in handoff: " if trigger["state"] == "uncertain"
+                  else "Documented diagnosis: ")
+        record(trigger["id"], trigger["state"], prefix + trigger["line"],
+               include=trigger["state"] == "positive")
+    for trigger in nursing_tube_records(sheet):
+        record(trigger["id"], trigger["state"], "Nursing handoff: " + trigger["line"])
+
     for line in _diagnosis_lines(sheet, settings):
         for key, pattern in _PATTERNS.items():
             if key in _NEW_DIAGNOSIS_IDS:
@@ -527,6 +561,14 @@ def _suggestions(sheet: dict, medications: dict, catalog: list[dict], settings: 
                 if key == "pleural_effusion_empyema" and any(
                         specific.start() <= match.start() and specific.end() >= match.end()
                         for specific in _PATTERNS["chylous_effusion"].finditer(line)):
+                    continue
+                # A specific documented condition should not also trigger a
+                # generic plan solely through a word inside its own name.
+                specific_key = {"encephalopathy": "static_encephalopathy",
+                                "anemia": "sickle_cell_disease"}.get(key)
+                if specific_key and any(
+                        specific.start() <= match.start() and specific.end() >= match.end()
+                        for specific in chronic_match_spans(specific_key, line)):
                     continue
                 state = _assertion(line, match)
                 if key == "deep_vein_thrombosis" and re.match(r"\s+prophylaxis\b", line[match.end():], re.I):
@@ -624,6 +666,17 @@ def _suggestions(sheet: dict, medications: dict, catalog: list[dict], settings: 
         ("metabolic_acidosis_shock", "metabolic_acidosis_respiratory_distress")
     ):
         found["metabolic_acidosis"]["selected"] = False
+    # Prefer the more specific recorded status in the default draft. Both
+    # entries remain available to the existing explicit plan-review controls.
+    for specific, general, explanation in (
+        ("end_stage_renal_disease", "chronic_kidney_disease",
+         "The documented end-stage renal disease plan is selected instead of the broader CKD plan."),
+        ("gastrojejunostomy_dependence", "gastrostomy_dependence",
+         "The documented GJ-tube plan is selected instead of the broader gastrostomy plan."),
+    ):
+        if found.get(specific, {}).get("selected") and general in found:
+            found[general]["selected"] = False
+            found[general]["reasons"].append(explanation)
     return [found[row["id"]] for row in catalog if row["id"] in found], warnings
 
 
