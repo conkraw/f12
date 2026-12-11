@@ -25,7 +25,8 @@ def saved_room_version(sheet) -> str:
 
 
 def guard_download(generate, store, generation, *, cancelled=None, expires_at=None,
-                   expected_rooms=None, expected_versions=None, expected_census=None):
+                   expected_rooms=None, expected_versions=None, expected_census=None,
+                   expected_settings=None):
     """Return a worker-safe generator guarded by the captured reset generation.
 
     ``expires_at`` uses the same monotonic deadline as existing downloads.
@@ -34,6 +35,11 @@ def guard_download(generate, store, generation, *, cancelled=None, expires_at=No
     expected_rooms = dict(expected_rooms) if expected_rooms is not None else None
     expected_versions = dict(expected_versions) if expected_versions is not None else None
     expected_census = frozenset(expected_census) if expected_census is not None else None
+    if expected_settings is not None and not isinstance(expected_settings, dict):
+        raise ValueError("The saved settings could not be verified. Prepare a new download.")
+    # Capture an immutable digest now, before the caller's settings can change.
+    # Opt-in only, so existing handoff and individual-note guards keep their behavior.
+    expected_settings_version = saved_room_version(expected_settings) if expected_settings is not None else None
 
     def check_local():
         if cancelled is not None and cancelled.is_set():
@@ -50,6 +56,11 @@ def guard_download(generate, store, generation, *, cancelled=None, expires_at=No
             current_generation = fresh["reset_generation"]
             if not isinstance(current_generation, str):
                 raise ValueError
+            settings_changed = False
+            if expected_settings_version is not None:
+                if not isinstance(fresh.get("settings"), dict):
+                    raise ValueError
+                settings_changed = saved_room_version(fresh["settings"]) != expected_settings_version
             checking_rooms = expected_rooms is not None or expected_versions is not None or expected_census is not None
             current_rooms = fresh.get("rooms") if checking_rooms else None
             if checking_rooms and not isinstance(current_rooms, dict):
@@ -71,7 +82,7 @@ def guard_download(generate, store, generation, *, cancelled=None, expires_at=No
             raise ValueError(_UNVERIFIED) from None
         # Cancellation or expiry can occur during a slow shared-storage read.
         check_local()
-        if current_generation != generation or room_changed:
+        if current_generation != generation or room_changed or settings_changed:
             if cancelled is not None:
                 cancelled.set()
             raise ValueError(_CHANGED)

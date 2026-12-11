@@ -1,4 +1,4 @@
-"""PICU Handoff v6.151: confirmed chronic diagnosis and tube-status note phrases."""
+"""PICU Handoff v6.152: batch Word notes and encrypted teaching one-pagers."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -130,8 +130,8 @@ def note(text: str, kind: str = "info") -> None:
 
 
 def clear_session() -> None:
-    from note_utility import clear_note_draft
-    clear_note_draft(st.session_state, all_values=True)
+    # Revoke captured protected downloads before their session keys disappear.
+    lock_admin(st.session_state)
     old = st.session_state.get("download_revocation")
     if old is not None:
         old.set()
@@ -2305,7 +2305,7 @@ def main() -> None:
             st.session_state["page"] = "Handoff"
         if st.session_state.get("page") == "Audit":
             st.session_state["page"] = "Patient Safety Check"
-        page = st.radio("Workspace", ["Handoff", "Print all", "Patient Safety Check", "Utilities", "Admin", "Import errors"], key="page", on_change=workspace_changed, args=(store,))
+        page = st.radio("Workspace", ["Handoff", "Print all", "Patient Safety Check", "Utilities", "Education", "Admin", "Import errors"], key="page", on_change=workspace_changed, args=(store,))
         st.caption("Shared storage connected" if store else "Session-only testing. No persistence.")
         st.button("Reload saved archive", on_click=reload_archive, args=(store,), disabled=store is None)
         st.button("Log out", on_click=clear_session)
@@ -2323,6 +2323,8 @@ def main() -> None:
         admin_page(store)
     elif page == "Utilities":
         utilities_page(store)
+    elif page == "Education":
+        education_page(store)
     elif page == "Import errors":
         import_errors_page(store)
     elif page == "Print all":
@@ -2814,10 +2816,46 @@ def handoff_download(sheets: list[dict], store: GitHubVault | None, *,
             raise ValueError("The saved room changed. Load its saved handoff before printing.")
         expected_rooms[room] = saved["id"] if saved else None
         expected_versions[room] = saved_room_version(saved)
-    checked = guard_download(generate, store, ss["vault"]["reset_generation"],
-                             cancelled=cancelled, expires_at=deadline,
-                             expected_rooms=expected_rooms, expected_versions=expected_versions,
-                             expected_census=expected_rooms if audit_full_census else None)
+    generation = ss["vault"]["reset_generation"]
+
+    def checked_packet(page=None):
+        if page is None:
+            selected_generate = generate
+        else:
+            from education_print import education_handoffs_pdf
+            selected_generate = lambda: education_handoffs_pdf(
+                education_sheets, page, pdf_cache=education_cache,
+                target_pages=target_pages, save_statuses=education_statuses)
+        return guard_download(
+            selected_generate, store, generation, cancelled=cancelled,
+            expires_at=deadline, expected_rooms=expected_rooms,
+            expected_versions=expected_versions,
+            expected_census=expected_rooms if audit_full_census else None,
+        )()
+
+    if include_safety_cover and _generate is None and store is not None:
+        from education_runtime import education_download
+        from education_store import EducationStore
+        education_sheets = deepcopy(sheets)
+        education_statuses = deepcopy(save_statuses or {})
+        education_settings = deepcopy(ss["vault"]["settings"])
+        education_cache = session_pdf_cache()
+        education_failure = ss.setdefault("education_print_failed", Event())
+        verify_education_release = guard_download(
+            lambda: None, store, generation, cancelled=cancelled,
+            expires_at=deadline, expected_rooms=expected_rooms,
+            expected_versions=expected_versions,
+            expected_census=expected_rooms if audit_full_census else None,
+            expected_settings=education_settings,
+        )
+        checked = education_download(
+            checked_packet, EducationStore(store), education_sheets,
+            settings=education_settings, cancelled=cancelled,
+            expires_at=deadline, failed=education_failure,
+            verify_release=verify_education_release,
+        )
+    else:
+        checked = checked_packet
     if not audit_full_census:
         return checked
     snapshot = deepcopy(sheets)
@@ -2980,7 +3018,7 @@ def print_all_page(store: GitHubVault | None) -> None:
         if prepared is not None:
             st.success(str(prepared["count"]) + (" handoff prepared in " if prepared["count"] == 1 else " handoffs prepared in ") +
                        elapsed_text(prepared["seconds"]) + ". " + str(prepared["pages"]) +
-                       (" page. Ready to download." if prepared["pages"] == 1 else " pages. Ready to download."))
+                       (" handoff page ready." if prepared["pages"] == 1 else " handoff pages ready."))
             if prepared["overflow"]:
                 st.warning(str(prepared["overflow"]) +
                            (" handoff exceeds" if prepared["overflow"] == 1 else " handoffs exceed") +
@@ -2990,6 +3028,11 @@ def print_all_page(store: GitHubVault | None) -> None:
             st.download_button("Print saved handoffs (PDF)", handoff_download(selected_sheets, store, target_pages=target, save_statuses=statuses, audit_full_census=full_census, include_safety_cover=True), "all_handoffs.pdf", "application/pdf", type="primary", key="download_all_pdf", on_click="ignore", disabled=False,
                                help="Download the PICU Face Page and selected saved handoffs as one PDF. It is prepared automatically if needed.")
         st.caption("Download the PDF, then open it and print. Expand Saved handoff times to check when each room was last saved.")
+        if store is not None:
+            st.caption("When Education is on, one eligible teaching page is added after the PICU Face Page at download. Preparing or checking page counts does not use a teaching page.")
+            education_failure = ss.get("education_print_failed")
+            if education_failure is not None and education_failure.is_set():
+                st.caption("Education was unavailable for the previous download. The patient handoffs were kept. Reload Education to check its connection and settings.")
         with st.expander("Saved handoff times", expanded=False):
             render_room_save_table([sheet["room"] for sheet in selected_sheets], store)
             st.caption("Save times are Eastern (EST/EDT) and come from the loaded archive. Reload saved archive to see saves from another session." if store else
@@ -3521,8 +3564,85 @@ def utilities_page(store: GitHubVault | None) -> None:
         stored_settings=st.session_state["vault"]["settings"].get("note_utility"),
         save_settings=lambda settings: save_note_utility_settings(settings, store),
         make_download=lambda text, draft: utility_note_download(text, draft, store),
+        make_batch_download=lambda data, batch: utility_note_batch_download(data, batch, store),
         current_room=st.session_state.get("current_room"),
         clinical_settings=st.session_state["vault"]["settings"],
+    )
+
+
+def utility_note_batch_download(content: bytes, batch: dict, store: GitHubVault | None):
+    from note_batch import batch_matches, BATCH_REVOKE_KEY
+    from note_utility import note_download, _widget_options
+    from note_settings import normalize_note_settings
+    from admin_access import IDLE_SECONDS, MAX_SECONDS
+    if not require_admin():
+        raise ValueError("Unlock Utilities and generate all notes before downloading.")
+    ss = st.session_state
+    clinical_settings = deepcopy(ss["vault"]["settings"])
+    options = _widget_options(ss, normalize_note_settings(clinical_settings.get("note_utility")))
+    if not batch_matches(batch, utility_note_sources(), settings=options,
+                         clinical_settings=clinical_settings):
+        raise ValueError("The handoffs or note settings changed. Generate all notes again.")
+    expires_at = min(ss["last_activity"] + ss.get("idle_seconds", 900),
+                     ss["login_at"] + 8 * 3600,
+                     ss["admin_last_activity"] + IDLE_SECONDS,
+                     ss["admin_login_at"] + MAX_SECONDS)
+    revoked = ss[BATCH_REVOKE_KEY]
+    saved = {room: ss["vault"]["rooms"].get(room) for room in batch["rooms"]}
+    for room, sheet in saved.items():
+        if (room in ss.get("drafts", {}) and
+                ss.get("base_sheets", {}).get(room) != sheet):
+            raise ValueError("A saved room changed. Load its saved handoff and generate all notes again.")
+    check_current = guard_download(
+        lambda: None, store, ss["vault"].get("reset_generation", ""),
+        cancelled=revoked, expires_at=expires_at,
+        expected_rooms={room: sheet["id"] if sheet else None for room, sheet in saved.items()},
+        expected_versions={room: saved_room_version(sheet) for room, sheet in saved.items()},
+        expected_census=set(available_handoffs(ss["vault"], {})),
+        expected_settings=clinical_settings,
+    )
+    return note_download(content, revoked=revoked, expires_at=expires_at,
+                         check_current=check_current)
+
+
+def education_asset_download(descriptor: dict, store: GitHubVault):
+    """Keep uploaded one-pager downloads inside the shared protected grant."""
+    from education_store import EducationStore
+    from admin_access import IDLE_SECONDS, MAX_SECONDS, EDUCATION_PREFIX
+    if not require_admin():
+        raise ValueError("Unlock Education before downloading a one-pager.")
+    ss = st.session_state
+    cancelled = ss.setdefault(EDUCATION_PREFIX + "revocation", Event())
+    deadline = min(download_deadline(), ss["admin_last_activity"] + IDLE_SECONDS,
+                   ss["admin_login_at"] + MAX_SECONDS)
+    source = deepcopy(descriptor)
+    backend = EducationStore(store)
+
+    def check():
+        if cancelled.is_set() or time.monotonic() >= deadline:
+            raise ValueError("The Education session expired. Unlock Education again.")
+
+    def download():
+        check()
+        data = backend.load_pdf(source)
+        check()
+        return data
+
+    return download
+
+
+def education_page(store: GitHubVault | None) -> None:
+    st.title("Education")
+    if not admin_gate("manage education one-pagers"):
+        return
+    st.button("Lock Education", key="lock_education", on_click=lock_admin_page)
+    from education_ui import render_education
+    from education_store import EducationStore
+    render_education(
+        st, EducationStore(store) if store else None, authorize=require_admin,
+        get_sources=utility_note_sources,
+        clinical_settings=st.session_state["vault"]["settings"],
+        make_download=(lambda descriptor: education_asset_download(descriptor, store)) if store else None,
     )
 
 
@@ -4334,7 +4454,7 @@ def save_and_go_to_print(store: GitHubVault | None = None) -> bool:
 
 def workspace_changed(store: GitHubVault | None = None) -> None:
     ss = st.session_state
-    if ss.get("page") not in ("Admin", "Utilities"):
+    if ss.get("page") not in ("Admin", "Utilities", "Education"):
         lock_admin(ss)
     if ss.get("page") == "Print all":
         if not autosave_before_print_all(store):
@@ -4369,11 +4489,11 @@ def admin_gate(purpose: str = "change shared settings") -> bool:
         st.info(problem)
         st.caption("The setup helper adds one Admin password hash only. Keep your app password and encryption key unchanged.")
         return False
-    st.caption("Admin and Utilities use the same Admin username and password. Enter both to " + purpose + ". You do not need them to create, edit, save, print, or clear handoffs, or to read the user guide.")
+    st.caption("Admin, Utilities and Education use the same Admin username and password. Enter both to " + purpose + ".")
     with st.form("admin_unlock"):
         st.text_input("Admin username", key="admin_login_username")
         st.text_input("Admin password", type="password", key="admin_login_password", max_chars=1024)
-        st.form_submit_button("Unlock Admin and Utilities", on_click=authenticate_admin)
+        st.form_submit_button("Unlock protected sections", on_click=authenticate_admin)
     if st.session_state.get("admin_login_error"):
         st.error(st.session_state["admin_login_error"])
     return False

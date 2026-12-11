@@ -1,0 +1,148 @@
+{
+  "version": "6.152",
+  "base_version": "6.151",
+  "repository": "conkraw/f11",
+  "base_commit": "bc9bb6a7c13343ddf00ed193f8be4e32856c5c42",
+  "runtime_files": 12,
+  "runtime_paths": [
+    "admin_access.py",
+    "app.py",
+    "census_guard.py",
+    "demographics.py",
+    "education_print.py",
+    "education_rules.py",
+    "education_runtime.py",
+    "education_store.py",
+    "education_ui.py",
+    "error_store.py",
+    "note_batch.py",
+    "note_utility.py"
+  ],
+  "tests": [
+    "tests/test_education_app_callbacks.py",
+    "tests/test_education_print.py",
+    "tests/test_education_rules.py",
+    "tests/test_education_runtime.py",
+    "tests/test_education_store.py",
+    "tests/test_education_ui.py",
+    "tests/test_note_batch.py",
+    "tests/test_service_import.py"
+  ],
+  "files": [
+    {
+      "path": "UPDATE_FILES.txt",
+      "bytes": 1267,
+      "sha256": "4d574311552b67bf35444f40506647eeaae2a00f56c8c8af879293fe1f2440d9"
+    },
+    {
+      "path": "V6152_README.md",
+      "bytes": 9591,
+      "sha256": "e2c136e8b4c5b1f4361ed6a4e9d60af2ea80cc111f2373ccc0f51fc15a44f4db"
+    },
+    {
+      "path": "VERIFICATION_6152.json",
+      "bytes": 2123,
+      "sha256": "f318db59d5a4608274122f0c20f5e9bd11bfb05f294f234ed72c622841346a15"
+    },
+    {
+      "path": "admin_access.py",
+      "bytes": 4998,
+      "sha256": "324b63d215d5224c69163fca0b44a0e8b9704652b36e1c533058c6a6bcbdaf8e"
+    },
+    {
+      "path": "app.py",
+      "bytes": 258574,
+      "sha256": "3c0bf1bbd7ad812ec4c0d65d04a3a348abbb878d8186d8229566a3915895f787"
+    },
+    {
+      "path": "census_guard.py",
+      "bytes": 4919,
+      "sha256": "190aa5c0347c6ba013288ff3c9229bfcd42f49a05d8e9deec57fcb78fa6b7a67"
+    },
+    {
+      "path": "demographics.py",
+      "bytes": 12317,
+      "sha256": "71bc1641499fa09c21c3ccfd65907fe4a90bd1d7ccc65db926296fafcfd0d4d8"
+    },
+    {
+      "path": "education_print.py",
+      "bytes": 5466,
+      "sha256": "736025e686bb0993e6e147a979d361b493837e53343155577a561f0b5d97a8e9"
+    },
+    {
+      "path": "education_rules.py",
+      "bytes": 8203,
+      "sha256": "c861cf059e8e8fdf2e0b4282ddf40692ea9c6a846ab5bc0af0f72d0d2a3957f0"
+    },
+    {
+      "path": "education_runtime.py",
+      "bytes": 4274,
+      "sha256": "be4a5ea6fd89a8eb04127c88f4ae4875ca568dbc9984ac1e9698cc2a58000d09"
+    },
+    {
+      "path": "education_store.py",
+      "bytes": 28758,
+      "sha256": "e2d15b60fdc47c4003fdb3b5349f953b2c98f4a47cb1e4d228d260609c7fe753"
+    },
+    {
+      "path": "education_ui.py",
+      "bytes": 13766,
+      "sha256": "23ecf5f3c4bab388ccb941cbb745a319b0368e568dce49b30ac0c003d1475eec"
+    },
+    {
+      "path": "error_store.py",
+      "bytes": 9702,
+      "sha256": "e502995350804564e31312a252c7f625cd00895ab267f73ded91bf7c0c7a228c"
+    },
+    {
+      "path": "note_batch.py",
+      "bytes": 9695,
+      "sha256": "93f82e2b24ce1afcca36ea53a43686b954288245e0782314213d840191093ec4"
+    },
+    {
+      "path": "note_utility.py",
+      "bytes": 17714,
+      "sha256": "4b7b720d2a5b46a7bbb8dfddebb5ca579479f3d43dae86e5945930a4b0f3e07e"
+    },
+    {
+      "path": "tests/test_education_app_callbacks.py",
+      "bytes": 24226,
+      "sha256": "b7955687c3fd5a8673df945914d2a35bc3b532d8968ab31277400c98a85a5fa2"
+    },
+    {
+      "path": "tests/test_education_print.py",
+      "bytes": 5809,
+      "sha256": "4c296a1cd0591cafdb51b97adabd095e00f8a9ad61ca0976754b58b4f9fde8b5"
+    },
+    {
+      "path": "tests/test_education_rules.py",
+      "bytes": 10011,
+      "sha256": "ec4dffd5d46aaac2f5d0dbb34b67394ed5b7eda809c320c2065688798054e294"
+    },
+    {
+      "path": "tests/test_education_runtime.py",
+      "bytes": 17418,
+      "sha256": "ffcb79ebcb7222a9d099d8899a4d072061a736264b8cfbbfe5404391a5e1e16c"
+    },
+    {
+      "path": "tests/test_education_store.py",
+      "bytes": 24494,
+      "sha256": "8010188a94cef7e42801f91b1f66ad4ecd2abb9e2d17df4a333a7bb94acaa7f1"
+    },
+    {
+      "path": "tests/test_education_ui.py",
+      "bytes": 20140,
+      "sha256": "d9b245100bb9cedd02d3ad0b8f75a0751c0a9c88a8eeb17d6fb7977dae1ad8e1"
+    },
+    {
+      "path": "tests/test_note_batch.py",
+      "bytes": 19084,
+      "sha256": "147c7df0ffaa1a3b3b848e0727b39734ac220970213f1187b6b4fab8374d14d4"
+    },
+    {
+      "path": "tests/test_service_import.py",
+      "bytes": 6558,
+      "sha256": "1f420bf3dd090528b0c168534fc230fe533460b7490dc49732ab45a395e0c10b"
+    }
+  ]
+}

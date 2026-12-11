@@ -8,6 +8,7 @@ from threading import Event
 import time
 
 from note_settings import normalize_note_settings
+from note_batch import BATCH_KEY, ZIP_MIME, batch_matches, clear_note_batch, create_note_batch
 
 
 PREFIX = "utility_note_"
@@ -21,13 +22,15 @@ ROOM_KEY = PREFIX + "room"
 TYPE_KEY = PREFIX + "type"
 REVOKE_KEY = PREFIX + "revocation"
 MAX_NOTE_LENGTH = 200_000
-NOTE_FORMAT_VERSION = "6.151"
+NOTE_FORMAT_VERSION = "6.152"
 NOTE_TYPES = {"progress": "Progress note", "attestation": "Attending attestation"}
 WORD_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 DEFAULT_INVASIVE_PHRASE = "ACKZACUTEHYPOXEMICRESPIRATORYFAILUREINVASIVE"
 
 
 def clear_note_draft(state, *, all_values: bool = False) -> None:
+    if all_values:
+        clear_note_batch(state)
     event = state.pop(REVOKE_KEY, None)
     if event is not None:
         event.set()
@@ -76,7 +79,7 @@ def create_note_draft(state, sheet: dict, *, authorize, settings: dict,
                       note_type: str = "progress", word_renderer=None) -> bool:
     """Recheck access at the action boundary, including stale browser events."""
     if not authorize():
-        clear_note_draft(state)
+        clear_note_draft(state, all_values=True)
         return False
     options = normalize_note_settings(settings)
     if note_type not in NOTE_TYPES:
@@ -98,7 +101,7 @@ def create_note_draft(state, sheet: dict, *, authorize, settings: dict,
     if not isinstance(word_bytes, bytes) or not word_bytes.startswith(b"PK"):
         raise ValueError("The Word document could not be prepared. Generate the note again.")
     if not authorize():
-        clear_note_draft(state)
+        clear_note_draft(state, all_values=True)
         return False
     clear_note_draft(state)
     state[REVOKE_KEY] = Event()
@@ -142,8 +145,8 @@ def note_download(content: str | bytes, *, revoked: Event, expires_at: float, ch
 
 def render_note_utility(st, *, authorize, get_sources, stored_settings,
                         save_settings, make_download, current_room=None,
-                        clinical_settings=None) -> None:
-    """Render review controls. Only the two explicit buttons call the generator."""
+                        clinical_settings=None, make_batch_download=None) -> None:
+    """Render review controls. Only explicit Generate/Update actions build notes."""
     if not authorize():
         clear_note_draft(st.session_state, all_values=True)
         return
@@ -154,9 +157,10 @@ def render_note_utility(st, *, authorize, get_sources, stored_settings,
         ss[ADDITIONAL_KEY] = []
     sources = get_sources()
     st.subheader("Generate a Word document")
-    st.caption("Choose a handoff and a template, then click Generate note. Suggested plans are included automatically in the formatted Word download.")
+    st.caption("Choose a handoff and document type. Generate one note or a ZIP of notes for all current handoffs.")
     if not sources:
         clear_note_draft(ss)
+        clear_note_batch(ss)
         st.info("Create a handoff first, then return to Utilities.")
         return
     choices = list(sources)
@@ -210,6 +214,47 @@ def render_note_utility(st, *, authorize, get_sources, stored_settings,
             st.error(str(exc))
         except Exception:
             st.error("The note could not be generated. Your handoff has not been changed.")
+    if make_batch_download is not None:
+        try:
+            batch_options = _widget_options(ss, options)
+        except ValueError:
+            batch_options = None
+        batch = ss.get(BATCH_KEY)
+        if batch and (batch_options is None or not batch_matches(
+                batch, sources, note_type=note_type, settings=batch_options,
+                clinical_settings=clinical_settings or {})):
+            clear_note_batch(ss)
+        if st.button("Generate all notes", key=PREFIX + "generate_all"):
+            try:
+                with st.spinner("Generating Word documents"):
+                    create_note_batch(ss, sources, authorize=authorize,
+                                      settings=_widget_options(ss, options),
+                                      clinical_settings=clinical_settings, note_type=note_type,
+                                      get_sources=get_sources)
+            except ValueError as exc:
+                st.error(str(exc))
+            except Exception:
+                st.error("The note archive could not be generated. No partial archive was prepared.")
+        batch = ss.get(BATCH_KEY)
+        if batch:
+            if not authorize():
+                clear_note_draft(ss, all_values=True)
+                return
+            try:
+                if not batch_matches(batch, get_sources(), note_type=note_type,
+                                     settings=_widget_options(ss, options),
+                                     clinical_settings=clinical_settings or {}):
+                    clear_note_batch(ss)
+                else:
+                    archive = make_batch_download(batch["zip_bytes"], batch)
+                    name = "attending_attestations.zip" if note_type == "attestation" else "picu_progress_notes.zip"
+                    st.caption(str(len(batch["rooms"])) + " Word documents prepared. Review each note before using it.")
+                    st.download_button("Download all notes (.zip)", archive,
+                                       file_name=name, mime=ZIP_MIME,
+                                       key=PREFIX + "batch_download", on_click="ignore")
+            except ValueError as exc:
+                clear_note_batch(ss)
+                st.error(str(exc))
     draft = ss.get(DRAFT_KEY)
     if not draft or not draft_matches(draft, sheet) or draft.get("note_type") != note_type:
         return
@@ -225,8 +270,6 @@ def render_note_utility(st, *, authorize, get_sources, stored_settings,
                     selection += " " + result[key + "_reason"]
                 st.caption(selection)
     st.caption("Review and edit the diagnoses and plans in Word. The optional controls below let you change which plans are included before downloading.")
-    for warning in result.get("warnings", []):
-        st.warning(warning)
     with st.expander("Edit included plans (optional)", expanded=False):
         from note_generator import get_phrase_catalog
         suggested = {item["id"]: item for item in result["suggestions"]}

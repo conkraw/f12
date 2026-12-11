@@ -26,7 +26,7 @@ DOSE_DOCUMENTATION_INVALID = re.compile(
 )
 DATE_PREFIX = re.compile(r"^(\d{1,2}/\d{1,2}/(?:\d{4}|\d{2}))(?=\s|$)")
 MISSING = {"", "-", "--", "---", "n/a", "na", "none", "not documented", "not recorded", "no data", "no results found"}
-SERVICE_HEADING = re.compile(r"^\s*hospital[ \t]+service\s*[:\uff1a][ \t]*(.*)$", re.I)
+SERVICE_HEADING = re.compile(r"^\s*(?:hospital[ \t]+)?service\s*[:\uff1a][ \t]*(.*)$", re.I)
 LEVEL_OF_CARE_HEADING = re.compile(r"^\s*level[ \t]+of[ \t]+care\s*[:\uff1a][ \t]*(.*)$", re.I)
 LEVEL_OF_CARE_CODE = re.compile(r"\s*\[\s*\d+\s*\]\s*$")
 LEVEL_OF_CARE_LABELS = {
@@ -64,8 +64,9 @@ class HospitalServiceResult:
 def extract_a_demographics(block: str) -> HospitalServiceResult:
     """Remove labelled service and care values before parsing age/sex/diagnoses.
 
-    Accept a same-line value or the next nonempty line. A blank field must
-    never consume another heading, a numbered diagnosis, or a divider.
+    Accept explicit Service or Hospital Service labels, with a same-line value
+    or the next nonempty line. A blank field must never consume another
+    heading, a numbered diagnosis, or a divider.
     Read both fields together so a blank field cannot consume text across
     a neighboring field that has already been removed.
     """

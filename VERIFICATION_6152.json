@@ -1,0 +1,49 @@
+{
+  "version": "6.152",
+  "base_version": "6.151",
+  "repository": "conkraw/f11",
+  "base_commit": "bc9bb6a7c13343ddf00ed193f8be4e32856c5c42",
+  "focused_unittest_methods_passed": 182,
+  "new_feature_test_methods": 118,
+  "existing_chronic_regression_methods": 64,
+  "command": "python -m unittest tests.test_education_app_callbacks tests.test_education_print tests.test_education_rules tests.test_education_runtime tests.test_education_store tests.test_education_ui tests.test_note_batch tests.test_service_import tests.test_chronic_diagnoses tests.test_note_tube_status tests.test_chronic_note_integration",
+  "python_files_compiled": 174,
+  "real_word_batch_patient_count": 35,
+  "synthetic_pdf_visual_check": {
+    "patient_count": 25,
+    "face_pages": 1,
+    "education_pages": 1,
+    "patient_pages": 25,
+    "total_pages": 27,
+    "education_position": 2,
+    "original_portrait_orientation_preserved": true
+  },
+  "unchanged_files_against_base": 181,
+  "preserved_components": [
+    "note generator",
+    "25 original Word templates",
+    "PCA parsing and display",
+    "PICU Face Page renderer"
+  ],
+  "storage_tests": "Real Fernet encryption and fake GitHub HTTP, including SHA conflicts, ambiguous writes, leases, cooldown and encrypted assets above 1 MB",
+  "ui_tests": "Actual app functions with test-only Streamlit adapters",
+  "runtime_tests": "Real clinical guards and PDF renderer, including a patient update during education receipt commit",
+  "limits": [
+    "No live browser test",
+    "No live GitHub uploads or writes",
+    "No deployment",
+    "Full pytest suite not run because pytest and Streamlit are unavailable"
+  ],
+  "warnings": [
+    "Existing pypdf deprecation warnings in unchanged pdf_cache.py"
+  ],
+  "prepared_date": "2026-12-10",
+  "hospital_service_clarification": {
+    "source_label": "Hospital Service:",
+    "focused_tests_rerun": 16,
+    "result": "passed",
+    "command": "python -m unittest tests.test_service_import tests.test_education_rules",
+    "application_files_changed": false,
+    "change": "Upload instructions now refer to the existing Hospital Service field"
+  }
+}

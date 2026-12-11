@@ -1,4 +1,4 @@
-"""A shared, short-lived Admin and Utilities unlock. Not individual identity or MFA.
+"""A shared, short-lived Admin, Utilities and Education unlock.
 
 The username and password hashes come from deployment Secrets, never the guide/vault.
 Every protected callback must check its grant again, not just hide a widget.
@@ -11,12 +11,19 @@ from security import valid_password_hash, verify_password
 
 IDLE_SECONDS = 15 * 60
 MAX_SECONDS = 60 * 60
+EDUCATION_PREFIX = "education_admin_"
 _GRANT_KEYS = ("admin_unlocked", "admin_grant_hash", "admin_login_at", "admin_last_activity")
 
 
 def lock_admin(state) -> None:
     from note_utility import clear_note_draft
     clear_note_draft(state, all_values=True)
+    event = state.get(EDUCATION_PREFIX + "revocation")
+    if event is not None:
+        event.set()
+    for key in tuple(state):
+        if key.startswith(EDUCATION_PREFIX):
+            state.pop(key, None)
     for key in _GRANT_KEYS + ("admin_login_username", "admin_login_password"):
         state.pop(key, None)
 
@@ -34,7 +41,7 @@ def config_error(config: dict) -> str:
     if hmac.compare_digest(admin, str(config.get("password_hash", ""))):
         return "Use a different Admin password from the app password. Admin remains locked."
     if not _configured_username(config):
-        return "Admin and Utilities are locked until admin_username under [app] in deployment Secrets contains a nonempty username. Follow ADMIN_SETUP.txt. Routine handoffs remain available."
+        return "The protected sections are locked until admin_username under [app] in deployment Secrets contains a nonempty username. Follow ADMIN_SETUP.txt. Routine handoffs remain available."
     return ""
 
 
@@ -68,7 +75,7 @@ def admin_valid(state, config: dict, *, touch: bool = False, now: float | None =
 
 def unlock_admin(state, config: dict, password: str, *, username: str = "",
                  now: float | None = None) -> bool:
-    """Unlock both protected workspaces with an explicitly submitted credential pair."""
+    """Unlock the protected workspaces with an explicitly submitted credential pair."""
     now = time.monotonic() if now is None else now
     # Clear both widget values and any prior grant even on an early rejection.
     lock_admin(state)

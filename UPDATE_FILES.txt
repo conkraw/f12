@@ -1,22 +1,37 @@
-PICU Handoff v6.151 update for v6.150
+PICU Handoff v6.152 update for v6.151
 
-Upload all seven Python files to the app's root folder:
+Upload all 12 Python files below to the app folder containing app.py.
 
-app.py                         Replaces existing file
-error_store.py                 Replaces existing file
-feeds.py                       Replaces existing file
-note_generator.py              Replaces existing file
-note_utility.py                Replaces existing file
-chronic_diagnoses.py           NEW FILE
-note_tube_status.py            NEW FILE
+Replace these existing files:
+admin_access.py
+app.py
+census_guard.py
+demographics.py
+error_store.py
+note_utility.py
 
-Keep the existing templates folder and all other app files.
-Restart the app and generate a fresh note after uploading.
+Add these new modules:
+education_print.py
+education_rules.py
+education_runtime.py
+education_store.py
+education_ui.py
+note_batch.py
 
-The tests folder contains three new focused unittest modules and three
-existing tests updated for the expanded catalog count.
+Keep the existing requirements, templates and all other app files.
+Restart the app after uploading the complete set.
 
-V6151_README.md explains behavior, upload details and verification.
-PICU_SmartPhrase_Mapping_v6_151.csv lists all 52 added mappings.
-VERIFICATION_6151.json records the completed checks.
-BUILD_MANIFEST_6151.json records package file hashes and the source revision.
+The tests and documentation in this ZIP are included for verification.
+They are not required for the app to start.
+
+New features:
+Generate all progress notes or attestations as one ZIP of Word documents.
+Manage encrypted one-page education PDFs in the protected Education section.
+Set diagnosis, medication and respiratory mode triggers.
+Print at most one eligible education page immediately after the PICU Face Page.
+Keep a shared 14-day interval for each education page.
+Use the existing Hospital Service: line in A / Diagnoses for service exclusions.
+Keep that existing line in your source handoff. No additional Service: line is needed.
+
+Education uses the existing Admin/Utilities credentials and vault encryption key.
+Education printing starts off. Enable it when you are on service.
