@@ -51,15 +51,18 @@ def editor_rules(state):
     """Build declarative rules only. User-entered text is never a regex."""
     match = state.get(PREFIX + "edit_match", "contains")
     rules = []
-    if state.get(PREFIX + "edit_overdose"):
-        rules.append({"kind": "diagnosis_group", "value": "overdose", "match": "exact"})
     for name, kind in (("diagnoses", "diagnosis"), ("medications", "medication"),
                        ("modes", "ventilator_mode")):
         for value in _lines(state.get(PREFIX + "edit_" + name, "")):
             rules.append({"kind": kind, "value": value,
                           "match": "exact" if kind == "ventilator_mode" else match})
+    monitoring = state.get(PREFIX + "edit_monitoring", [])
+    if not isinstance(monitoring, list) or any(value != "icp_cpp" for value in monitoring):
+        raise ValueError("Choose ICP / CPP monitoring.")
+    for value in dict.fromkeys(monitoring):
+        rules.append({"kind": "monitoring", "value": value, "match": "exact"})
     if not rules:
-        raise ValueError("Add at least one diagnosis, medication or respiratory-mode trigger.")
+        raise ValueError("Add at least one diagnosis, medication, respiratory mode or monitoring trigger.")
     return rules
 
 
@@ -176,7 +179,8 @@ def save_topic(state, store, authorize):
 
 
 def _seed_editor(state, topic):
-    revision = (topic["id"], topic["revision"]) if topic else (_NEW, "")
+    state.pop(PREFIX + "edit_overdose", None)
+    revision = ("6.153", topic["id"], topic["revision"]) if topic else ("6.153", _NEW, "")
     if state.get(PREFIX + "editor_revision") == revision:
         return
     rules = topic["rules"] if topic else []
@@ -185,7 +189,7 @@ def _seed_editor(state, topic):
     state[PREFIX + "edit_match_mode"] = topic["match_mode"] if topic else "any"
     word_rules = [r for r in rules if r["kind"] in ("diagnosis", "medication")]
     state[PREFIX + "edit_match"] = word_rules[0]["match"] if word_rules else "contains"
-    state[PREFIX + "edit_overdose"] = any(r["kind"] == "diagnosis_group" and r["value"] == "overdose" for r in rules)
+    state[PREFIX + "edit_monitoring"] = [r["value"] for r in rules if r["kind"] == "monitoring"]
     for name, kind in (("diagnoses", "diagnosis"), ("medications", "medication"),
                        ("modes", "ventilator_mode")):
         state[PREFIX + "edit_" + name] = "\n".join(r["value"] for r in rules if r["kind"] == kind)
@@ -253,13 +257,17 @@ def render_education(st, store, *, authorize, get_sources, clinical_settings=Non
                          help="Upload one unencrypted PDF page, up to 5 MB.")
         st.selectbox("Trigger rule", ["any", "all"], key=PREFIX + "edit_match_mode",
                      format_func=lambda value: "Match any trigger" if value == "any" else "Match every trigger in one patient")
-        st.checkbox("Overdose or poisoning diagnosis", key=PREFIX + "edit_overdose")
         st.text_area("Diagnosis terms, one per line", key=PREFIX + "edit_diagnoses", height=85,
                      help="Use the diagnosis wording or abbreviations in your handoff.")
+        if topic and any(rule["kind"] == "diagnosis_group" for rule in topic["rules"]):
+            st.caption("This sheet has a previously saved overdose shortcut. Enter your diagnosis terms and save to replace that shortcut with the triggers shown here.")
         st.text_area("Medication names, one per line", key=PREFIX + "edit_medications", height=85,
                      help="For example: dobutamine")
         st.text_area("Respiratory modes, one per line", key=PREFIX + "edit_modes", height=85,
                      help="For example: PRVC, PC, NAVA, CPAP, BIPAP or HFNC, each on its own line.")
+        st.multiselect("Monitoring triggers", ["icp_cpp"], key=PREFIX + "edit_monitoring",
+                        format_func=lambda value: "ICP / CPP monitoring",
+                        help="Matches included ICP or CPP readings, or an active ICP monitor or EVD in the handoff.")
         st.selectbox("Diagnosis and medication matching", ["contains", "exact"], key=PREFIX + "edit_match",
                      format_func=lambda value: "Contains these words" if value == "contains" else "Exact name")
         st.form_submit_button("Save one-pager", type="primary", on_click=save_topic,

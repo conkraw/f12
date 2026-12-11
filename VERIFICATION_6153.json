@@ -1,0 +1,49 @@
+{
+  "version": "6.153",
+  "base_version": "6.152",
+  "repository": "conkraw/f11",
+  "base_commit": "73f5a6948406beebe901721452d978303adc6bc7",
+  "tests_passed": 118,
+  "test_modules": [
+    "tests.test_education_monitoring",
+    "tests.test_education_rules",
+    "tests.test_education_ui",
+    "tests.test_education_store",
+    "tests.test_education_runtime",
+    "tests.test_education_print",
+    "tests.test_education_app_callbacks",
+    "tests.test_service_import"
+  ],
+  "new_monitoring_tests": 12,
+  "education_ui_tests": 27,
+  "encrypted_storage_tests": 32,
+  "python_files_compiled": 175,
+  "runtime_files": [
+    "app.py",
+    "education_rules.py",
+    "education_store.py",
+    "education_ui.py",
+    "error_store.py"
+  ],
+  "verification_scope": [
+    "Actual ICP/CPP and device parsers using synthetic sources",
+    "Included readings, zero and ranges",
+    "Current device status, dates and failed sources",
+    "TBI priority independence",
+    "Same-patient matching and Hospital Service exclusion",
+    "Overdose checkbox absent from rendered form",
+    "Explicit replacement of legacy shortcut by manual diagnosis terms",
+    "Monitoring-only save and encrypted roundtrip",
+    "Topic identity and existing use history retained",
+    "Actual guarded PDF and Word callbacks"
+  ],
+  "live_network_writes": false,
+  "live_browser_tested": false,
+  "deployed": false,
+  "environment_limits": [
+    "Streamlit, requests and pytest are not installed",
+    "Tests use test-only UI and HTTP adapters",
+    "Existing unchanged pdf_cache.py emits pypdf deprecation warnings"
+  ],
+  "prepared_date": "2026-12-11"
+}

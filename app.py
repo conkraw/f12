@@ -1,4 +1,4 @@
-"""PICU Handoff v6.152: batch Word notes and encrypted teaching one-pagers."""
+"""PICU Handoff v6.153: manual education diagnoses and ICP/CPP monitoring."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,

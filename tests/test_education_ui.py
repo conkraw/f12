@@ -23,11 +23,12 @@ from pypdf import PdfWriter
 
 from education_print import normalize_education_pdf
 from education_store import (
-    create_topic, default_education, update_topic,
-    upsert_topic, utc_timestamp, validate_education,
+    EducationStore, INDEX_PATH, create_topic, default_education, update_topic,
+    upsert_topic, utc_timestamp, validate_education, validate_topic_fields,
 )
 from education_ui import (
-    PREFIX, reload_education, save_exclusions, save_service, save_topic,
+    PREFIX, _seed_editor, editor_rules, reload_education, render_education,
+    save_exclusions, save_service, save_topic,
 )
 from github_store import ConflictError, StorageError
 
@@ -61,6 +62,57 @@ def pdf_bytes(pages=1):
     writer.write(output)
     writer.close()
     return output.getvalue()
+
+
+MONITORING_RULE = {"kind": "monitoring", "value": "icp_cpp", "match": "exact"}
+LEGACY_OVERDOSE_RULE = {"kind": "diagnosis_group", "value": "overdose", "match": "exact"}
+
+
+class WidgetScope:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
+class Widgets:
+    """Record the actual rendered controls without simulating a browser."""
+    def __init__(self, state):
+        self.session_state = state
+        self.calls = []
+
+    def _record(self, method, label, args, kwargs):
+        self.calls.append((method, label, args, kwargs))
+
+    def form(self, label, *args, **kwargs):
+        self._record("form", label, args, kwargs)
+        return WidgetScope()
+
+    def expander(self, label, *args, **kwargs):
+        self._record("expander", label, args, kwargs)
+        return WidgetScope()
+
+    def selectbox(self, label, options, **kwargs):
+        self._record("selectbox", label, (options,), kwargs)
+        return self.session_state.get(kwargs.get("key"), options[0])
+
+    def multiselect(self, label, options, **kwargs):
+        self._record("multiselect", label, (options,), kwargs)
+        return self.session_state.get(kwargs.get("key"), [])
+
+    def __getattr__(self, method):
+        if method not in {"caption", "info", "error", "success", "button", "checkbox",
+                          "text_input", "text_area", "file_uploader", "form_submit_button",
+                          "dataframe", "download_button"}:
+            raise AttributeError(method)
+
+        def widget(label, *args, **kwargs):
+            self._record(method, label, args, kwargs)
+            if method in {"button", "form_submit_button", "download_button"}:
+                return False
+            return self.session_state.get(kwargs.get("key"))
+        return widget
 
 
 class Authorization:
@@ -159,6 +211,7 @@ class EducationCallbacksTests(unittest.TestCase):
             PREFIX + "edit_diagnoses": "asthma",
             PREFIX + "edit_medications": "",
             PREFIX + "edit_modes": "",
+            PREFIX + "edit_monitoring": [],
             PREFIX + "edit_match": "contains",
             PREFIX + "edit_match_mode": "any",
             PREFIX + "edit_enabled": True,
@@ -277,18 +330,20 @@ class EducationCallbacksTests(unittest.TestCase):
 
     def test_new_topic_validates_pdf_rules_and_uses_an_authorized_write_for_each(self):
         self.make_new()
+        # A stale value from the retired checkbox must not create a hidden rule.
         self.state[PREFIX + "edit_overdose"] = True
+        self.state[PREFIX + "edit_monitoring"] = ["icp_cpp"]
         self.state[PREFIX + "edit_medications"] = "Dobutamine\ndobutamine\n"
         self.state[PREFIX + "edit_modes"] = "PRVC"
         save_topic(self.state, self.store, self.authorization)
         created = self.store.library["topics"][-1]
         self.assertEqual(2, len(self.store.library["topics"]))
         self.assertEqual("any", created["match_mode"])
-        self.assertEqual([
-            {"kind": "diagnosis_group", "value": "overdose", "match": "exact"},
+        self.assertCountEqual([
             {"kind": "diagnosis", "value": "asthma", "match": "contains"},
             {"kind": "medication", "value": "Dobutamine", "match": "contains"},
-            {"kind": "ventilator_mode", "value": "PRVC", "match": "exact"}], created["rules"])
+            {"kind": "ventilator_mode", "value": "PRVC", "match": "exact"},
+            MONITORING_RULE], created["rules"])
         self.assertEqual(sha256(self.store.uploads[0]).hexdigest(), created["pdf"]["sha256"])
         self.assertEqual(created["id"], self.state[PREFIX + "selected"])
         self.assertNotIn(PREFIX + "upload_0", self.state)
@@ -425,6 +480,145 @@ class EducationCallbacksTests(unittest.TestCase):
         self.assertEqual(1, len(self.store.library["topics"]))
         self.assertEqual(history, self.store.library["history"])
         self.assertIn("already in Education", self.state[PREFIX + "notice"][1])
+
+    def test_monitoring_only_topic_roundtrips_through_encrypted_storage_and_keeps_history(self):
+        from tests.test_education_store import FakeVault
+
+        vault = FakeVault()
+        backend = EducationStore(vault)
+        self.make_new()
+        self.state[PREFIX + "edit_title"] = "Synthetic ICP teaching sheet"
+        self.state[PREFIX + "edit_diagnoses"] = ""
+        self.state[PREFIX + "edit_monitoring"] = ["icp_cpp"]
+        save_topic(self.state, backend, self.authorization)
+        self.assert_notice("success")
+
+        saved, sha = backend.load()
+        self.assertEqual(1, len(saved["topics"]))
+        original = deepcopy(saved["topics"][0])
+        self.assertEqual([MONITORING_RULE], original["rules"])
+        self.assertEqual("any", original["match_mode"])
+        self.assertEqual(original["id"], self.state[PREFIX + "selected"])
+        self.assertTrue(backend.load_pdf(original["pdf"]).startswith(b"%PDF-"))
+        self.assertNotIn(b"Synthetic ICP teaching sheet", vault.files[INDEX_PATH][0])
+        self.assertNotIn(b"icp_cpp", vault.files[INDEX_PATH][0])
+
+        saved["history"][original["id"]] = {
+            "packet_id": ident(99), "printed_at": utc_timestamp(STAMP),
+            "revision": original["revision"]}
+        backend.save(saved, sha)
+        history = deepcopy(saved["history"])
+        self.state[PREFIX + "edit_title"] = "Edited synthetic ICP teaching sheet"
+        self.state[PREFIX + "edit_match_mode"] = "all"
+        self.state[PREFIX + "edit_medications"] = "dobutamine"
+        save_topic(self.state, backend, self.authorization)
+        self.assert_notice("success")
+        edited_library, _ = backend.load()
+        edited = edited_library["topics"][0]
+        self.assertEqual(original["id"], edited["id"])
+        self.assertEqual(original["created_at"], edited["created_at"])
+        self.assertEqual(original["pdf"], edited["pdf"])
+        self.assertNotEqual(original["revision"], edited["revision"])
+        self.assertEqual("all", edited["match_mode"])
+        self.assertCountEqual([MONITORING_RULE, {"kind": "medication", "value": "dobutamine",
+                                               "match": "contains"}], edited["rules"])
+        self.assertEqual(history, edited_library["history"])
+
+    def test_monitoring_choices_are_explicit_deduplicated_and_validated_before_storage(self):
+        self.state[PREFIX + "edit_monitoring"] = ["icp_cpp", "icp_cpp"]
+        rules = editor_rules(self.state)
+        self.assertEqual(1, rules.count(MONITORING_RULE))
+        for value in ("icp_cpp", None, ["cpp"], ["icp_cpp", "unknown"], ["icp_cpp", 1]):
+            with self.subTest(value=value):
+                state = deepcopy(self.state)
+                state[PREFIX + "edit_monitoring"] = value
+                save_topic(state, self.store, self.authorization)
+                self.assertEqual([], self.store.saved)
+                self.assertEqual([], self.store.uploads)
+                self.assertEqual(0, self.store.loaded)
+                self.assertEqual("error", state[PREFIX + "notice"][0])
+
+    def test_saved_monitoring_is_seeded_and_stale_overdose_state_is_cleared_on_every_render(self):
+        topic = update_topic(self.store.library["topics"][0], rules=[MONITORING_RULE],
+                             match_mode="all")
+        self.state[PREFIX + "edit_overdose"] = True
+        _seed_editor(self.state, topic)
+        self.assertEqual(["icp_cpp"], self.state[PREFIX + "edit_monitoring"])
+        self.assertEqual("", self.state[PREFIX + "edit_diagnoses"])
+        self.assertEqual("all", self.state[PREFIX + "edit_match_mode"])
+        self.assertNotIn(PREFIX + "edit_overdose", self.state)
+        self.state[PREFIX + "edit_diagnoses"] = "Unsaved manual diagnosis"
+        self.state[PREFIX + "edit_overdose"] = True
+        _seed_editor(self.state, topic)
+        self.assertNotIn(PREFIX + "edit_overdose", self.state)
+        self.assertEqual("Unsaved manual diagnosis", self.state[PREFIX + "edit_diagnoses"])
+
+    def test_render_has_monitoring_selector_and_no_overdose_checkbox(self):
+        self.state[PREFIX + "edit_overdose"] = True
+        widgets = Widgets(self.state)
+        render_education(widgets, self.store, authorize=self.authorization, get_sources=lambda: {})
+        checkbox_labels = [label for method, label, _, _ in widgets.calls if method == "checkbox"]
+        self.assertFalse(any("overdose" in label.casefold() for label in checkbox_labels))
+        monitor = [call for call in widgets.calls if call[0:2] == ("multiselect", "Monitoring triggers")]
+        self.assertEqual(1, len(monitor))
+        self.assertEqual(["icp_cpp"], monitor[0][2][0])
+        self.assertEqual(PREFIX + "edit_monitoring", monitor[0][3]["key"])
+        self.assertEqual("ICP / CPP monitoring", monitor[0][3]["format_func"]("icp_cpp"))
+        self.assertEqual([], self.state[PREFIX + "edit_monitoring"])
+        self.assertNotIn(PREFIX + "edit_overdose", self.state)
+        self.assertFalse(any(method == "caption" and "overdose" in str(label).casefold()
+                             for method, label, _, _ in widgets.calls))
+        self.assertEqual([], self.store.saved)
+
+    def test_legacy_shortcut_is_visible_until_explicit_manual_replacement(self):
+        legacy = update_topic(self.store.library["topics"][0], rules=[LEGACY_OVERDOSE_RULE])
+        self.store.library["topics"][0] = legacy
+        self.store.record_delivery()
+        before = deepcopy(self.store.library)
+        self.state[PREFIX + "library"] = deepcopy(before)
+        widgets = Widgets(self.state)
+        render_education(widgets, self.store, authorize=self.authorization, get_sources=lambda: {})
+        captions = [label for method, label, _, _ in widgets.calls if method == "caption"]
+        self.assertTrue(any("saved overdose shortcut" in label for label in captions))
+        self.assertEqual(before, self.store.library)
+        self.assertNotIn(PREFIX + "edit_overdose", self.state)
+        self.assertEqual("", self.state[PREFIX + "edit_diagnoses"])
+
+        self.state[PREFIX + "edit_diagnoses"] = "overdose\npoisoning"
+        self.state[PREFIX + "edit_overdose"] = True
+        save_topic(self.state, self.store, self.authorization)
+        self.assert_notice("success")
+        replaced = self.store.library["topics"][0]
+        self.assertEqual(legacy["id"], replaced["id"])
+        self.assertEqual(legacy["pdf"], replaced["pdf"])
+        self.assertEqual(before["history"], self.store.library["history"])
+        self.assertEqual([
+            {"kind": "diagnosis", "value": "overdose", "match": "contains"},
+            {"kind": "diagnosis", "value": "poisoning", "match": "contains"}], replaced["rules"])
+        self.assertNotIn(LEGACY_OVERDOSE_RULE, replaced["rules"])
+
+    def test_retired_checkbox_alone_cannot_save_an_invisible_shortcut(self):
+        self.state[PREFIX + "edit_diagnoses"] = ""
+        self.state[PREFIX + "edit_overdose"] = True
+        before = deepcopy(self.store.library)
+        save_topic(self.state, self.store, self.authorization)
+        self.assert_notice("error")
+        self.assertEqual(before, self.store.library)
+        self.assertEqual([], self.store.saved)
+        self.assertEqual(0, self.store.loaded)
+
+    def test_storage_validation_accepts_only_the_supported_monitoring_rule(self):
+        validate_topic_fields("Synthetic monitoring", [MONITORING_RULE])
+        # Existing encrypted libraries remain readable until their owner edits them.
+        validate_topic_fields("Existing synthetic shortcut", [LEGACY_OVERDOSE_RULE])
+        for invalid in (
+            {"kind": "monitoring", "value": "cpp", "match": "exact"},
+            {"kind": "monitoring", "value": "icp_cpp", "match": "contains"},
+            {"kind": "monitoring", "value": "anything", "match": "exact"},
+        ):
+            with self.subTest(rule=invalid):
+                with self.assertRaises(ValueError):
+                    validate_topic_fields("Synthetic invalid monitoring", [invalid])
 
 
 if __name__ == "__main__":

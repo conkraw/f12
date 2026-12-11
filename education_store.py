@@ -132,13 +132,15 @@ def validate_topic_fields(title: str, rules: list[dict], *, enabled: bool = True
     seen = set()
     for rule in rules:
         if (not isinstance(rule, dict) or set(rule) != {"kind", "value", "match"}
-                or rule["kind"] not in ("diagnosis", "medication", "ventilator_mode", "diagnosis_group")
+                or rule["kind"] not in ("diagnosis", "medication", "ventilator_mode", "diagnosis_group", "monitoring")
                 or not _text(rule["value"], 200) or rule["match"] not in ("exact", "contains")):
             raise ValueError("An education trigger is invalid.")
         if rule["kind"] == "diagnosis_group" and (rule["value"] != "overdose" or rule["match"] != "exact"):
             raise ValueError("Choose the supported overdose diagnosis group.")
         if rule["kind"] == "ventilator_mode" and rule["match"] != "exact":
             raise ValueError("Ventilator-mode triggers use exact mode matching.")
+        if rule["kind"] == "monitoring" and (rule["value"] != "icp_cpp" or rule["match"] != "exact"):
+            raise ValueError("Choose ICP / CPP monitoring.")
         identity = (rule["kind"], rule["value"].strip().casefold(), rule["match"])
         if identity in seen:
             raise ValueError("An education trigger is duplicated.")

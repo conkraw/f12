@@ -1,37 +1,22 @@
-PICU Handoff v6.152 update for v6.151
+PICU Handoff v6.153 update for installed v6.152
 
-Upload all 12 Python files below to the app folder containing app.py.
-
-Replace these existing files:
-admin_access.py
+Replace all five top-level Python files in your app folder:
 app.py
-census_guard.py
-demographics.py
-error_store.py
-note_utility.py
-
-Add these new modules:
-education_print.py
 education_rules.py
-education_runtime.py
 education_store.py
 education_ui.py
-note_batch.py
+error_store.py
 
-Keep the existing requirements, templates and all other app files.
 Restart the app after uploading the complete set.
+Keep your other files, templates, requirements and Secrets.
 
-The tests and documentation in this ZIP are included for verification.
-They are not required for the app to start.
+Education changes:
+The overdose checkbox is removed. Enter diagnoses manually.
+Monitoring triggers now includes ICP / CPP monitoring.
+Select that option on the teaching sheet you want to activate, then save.
 
-New features:
-Generate all progress notes or attestations as one ZIP of Word documents.
-Manage encrypted one-page education PDFs in the protected Education section.
-Set diagnosis, medication and respiratory mode triggers.
-Print at most one eligible education page immediately after the PICU Face Page.
-Keep a shared 14-day interval for each education page.
-Use the existing Hospital Service: line in A / Diagnoses for service exclusions.
-Keep that existing line in your source handoff. No additional Service: line is needed.
+The 14-day interval, single education page per handoff packet,
+on-service switch and Hospital Service exclusion continue to apply.
 
-Education uses the existing Admin/Utilities credentials and vault encryption key.
-Education printing starts off. Enable it when you are on service.
+Tests and documentation are included for verification.
+They do not need to be uploaded for the app to start.

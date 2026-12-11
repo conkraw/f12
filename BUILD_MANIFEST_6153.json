@@ -1,0 +1,66 @@
+{
+  "version": "6.153",
+  "base_version": "6.152",
+  "repository": "conkraw/f11",
+  "base_commit": "73f5a6948406beebe901721452d978303adc6bc7",
+  "runtime_files": 5,
+  "runtime_paths": [
+    "app.py",
+    "education_rules.py",
+    "education_store.py",
+    "education_ui.py",
+    "error_store.py"
+  ],
+  "files": [
+    {
+      "path": "UPDATE_FILES.txt",
+      "bytes": 747,
+      "sha256": "d1e4499003eb9b5f2723158e621488a6a9d1f8c1eebb6aca3437bd072e1b2b05"
+    },
+    {
+      "path": "V6153_README.md",
+      "bytes": 4081,
+      "sha256": "435696a8b30ff9271d701a526f594436d3edc123691dadfa008baa478f7aa347"
+    },
+    {
+      "path": "VERIFICATION_6153.json",
+      "bytes": 1619,
+      "sha256": "067af7ddb4bbc08bd3d93045a8cc28c19dde373503be39bcbeb370e3d6df3710"
+    },
+    {
+      "path": "app.py",
+      "bytes": 258573,
+      "sha256": "c609f72c860fc3584300f2f76aa75c8be7ea4bd3ce4670fec226ae9db854f7eb"
+    },
+    {
+      "path": "education_rules.py",
+      "bytes": 11000,
+      "sha256": "4871b733c4c5fde9db05acef31b9cb5cc2ea93545353c950b785c53bb0f43603"
+    },
+    {
+      "path": "education_store.py",
+      "bytes": 28935,
+      "sha256": "2821004e819f489ad4bea77773397eaeaaca224ab380be9d42d7c7072413d92f"
+    },
+    {
+      "path": "education_ui.py",
+      "bytes": 14475,
+      "sha256": "5b66c5d89d5f938b8e36af8c553e2554f4c70ace7dc2d539d09879519c61f3fc"
+    },
+    {
+      "path": "error_store.py",
+      "bytes": 9702,
+      "sha256": "ba92a05894c5f5a9b9040b12d9bc7e7a336fcfffa0b8a34396d065340b581d7d"
+    },
+    {
+      "path": "tests/test_education_monitoring.py",
+      "bytes": 9693,
+      "sha256": "1732e29d93472731238f94a8a7ccd7c9e7dc85e02c954ab6ed74cecbb9f7a644"
+    },
+    {
+      "path": "tests/test_education_ui.py",
+      "bytes": 30188,
+      "sha256": "a856d1bb52c61c696c15e172fee6572c27c267e2d251a4f46d19c5427fab10f0"
+    }
+  ]
+}
