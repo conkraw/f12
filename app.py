@@ -1,4 +1,4 @@
-"""PICU Handoff v6.153: manual education diagnoses and ICP/CPP monitoring."""
+"""PICU Handoff v6.154: quick standalone face page in Utilities."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -1631,6 +1631,12 @@ def retire_changed_downloads(before: dict, after: dict, *, revoke: bool = True) 
     old_rooms, new_rooms = before.get("rooms", {}), after.get("rooms", {})
     changed = [room for room in set(old_rooms) | set(new_rooms)
                if old_rooms.get(room) != new_rooms.get(room)]
+    if (changed or before.get("reset_generation") != after.get("reset_generation")
+            or before.get("settings") != after.get("settings")):
+        # A face-page preview represents the whole current list. Invalidate it
+        # on a changed archive even when routine room downloads are retained.
+        from face_page_utility import clear_face_page
+        clear_face_page(st.session_state)
     if revoke and (changed or before.get("reset_generation") != after.get("reset_generation")):
         old = st.session_state.get("download_revocation")
         if old is not None:
@@ -3285,7 +3291,9 @@ def discard_all_handoff_state() -> None:
     """Only after a confirmed reset/load. Shared rules and guide remain intact."""
     ss = st.session_state
     from note_utility import clear_note_draft
+    from face_page_utility import clear_face_page
     clear_note_draft(ss, all_values=True)
+    clear_face_page(ss)
     guard = ss.get("download_revocation")
     if guard is not None:
         guard.set()
@@ -3508,6 +3516,55 @@ def infusion_admin(store: GitHubVault | None) -> None:
                          args=((rule["name"], rule["route"], rule["frequency"]), key, store))
 
 
+def utility_face_page_sources() -> dict:
+    """Use the print census and current edits without saving or building PDFs."""
+    ss = st.session_state
+    vault = ss["vault"]
+    drafts = ss.get("drafts", {})
+    # An empty open draft can suppress a saved room too, so check every draft.
+    for room in drafts:
+        if ss.get("base_sheets", {}).get(room) != vault["rooms"].get(room):
+            raise ValueError("A saved handoff changed. Load that room's saved handoff before showing the face page.")
+    return available_handoffs(vault, drafts)
+
+
+def utility_face_page_download(preview: dict, store: GitHubVault | None):
+    """Download only the displayed face page, with captured access and census."""
+    from admin_access import IDLE_SECONDS, MAX_SECONDS
+    from face_page_utility import PREVIEW_KEY, REVOKE_KEY, clear_face_page, preview_matches
+    from safety_cover_render import safety_cover_pdf
+    if not require_admin():
+        raise ValueError("Unlock Utilities and show the face page before downloading.")
+    ss = st.session_state
+    revoked = ss.get(REVOKE_KEY)
+    try:
+        sources = utility_face_page_sources()
+    except (ValueError, KeyError, TypeError):
+        clear_face_page(ss)
+        raise
+    if (ss.get(PREVIEW_KEY) is not preview or revoked is None or revoked.is_set()
+            or not preview_matches(preview, sources)):
+        clear_face_page(ss)
+        raise ValueError("The handoffs changed. Show the face page again before downloading.")
+    sheets = list(deepcopy(preview["sources"]).values())
+    printed_at = preview["printed_at"]
+    settings = deepcopy(ss["vault"]["settings"])
+    saved_census = set(available_handoffs(ss["vault"], {}))
+    # Capture saved baselines, including rooms currently hidden by blank drafts.
+    # Unsaved new rooms belong in the preview but not the remote saved census.
+    rooms = saved_census | set(preview["sources"]) | set(ss.get("drafts", {}))
+    saved = {room: ss["vault"]["rooms"].get(room) for room in rooms}
+    deadline = min(download_deadline(), ss["admin_last_activity"] + IDLE_SECONDS,
+                   ss["admin_login_at"] + MAX_SECONDS)
+    return guard_download(
+        lambda: safety_cover_pdf(sheets, printed_at), store,
+        ss["vault"].get("reset_generation", ""), cancelled=revoked, expires_at=deadline,
+        expected_rooms={room: sheet["id"] if sheet else None for room, sheet in saved.items()},
+        expected_versions={room: saved_room_version(sheet) for room, sheet in saved.items()},
+        expected_census=saved_census, expected_settings=settings,
+    )
+
+
 def utility_note_sources() -> dict:
     from note_utility import note_sources
     ss = st.session_state
@@ -3554,11 +3611,17 @@ def utility_note_download(content: str | bytes, draft: dict, store: GitHubVault 
 
 
 def utilities_page(store: GitHubVault | None) -> None:
+    from face_page_utility import render_face_page_utility
     from note_utility import render_note_utility
     st.title("Utilities")
-    if not admin_gate("generate progress notes and attending attestations"):
+    if not admin_gate("review the face page and generate progress notes or attestations"):
         return
     st.button("Lock Utilities", key="lock_note_utility", on_click=lock_admin_page)
+    render_face_page_utility(
+        st, authorize=require_admin, get_sources=utility_face_page_sources,
+        make_download=lambda preview: utility_face_page_download(preview, store),
+    )
+    st.divider()
     render_note_utility(
         st, authorize=require_admin, get_sources=utility_note_sources,
         stored_settings=st.session_state["vault"]["settings"].get("note_utility"),

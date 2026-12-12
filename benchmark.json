@@ -1,0 +1,21 @@
+{
+  "method": "One local run per census with minimally populated synthetic handoffs. Includes source collection and HTML generation. Does not measure browser, Streamlit rerun, hosting, or network latency.",
+  "results": [
+    {
+      "synthetic_patients": 25,
+      "source_collection_and_html_seconds": 0.265,
+      "standalone_pdf_seconds": 0.0619,
+      "pdf_pages": 1,
+      "all_rooms_retained": true,
+      "patient_body_absent": true
+    },
+    {
+      "synthetic_patients": 100,
+      "source_collection_and_html_seconds": 0.8335,
+      "standalone_pdf_seconds": 0.6676,
+      "pdf_pages": 3,
+      "all_rooms_retained": true,
+      "patient_body_absent": true
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+PICU Handoff v6.154 validation
+Date: 2026-12-12, America/New_York
+
+Result
+
+All 56 targeted tests passed with no failures, errors or skipped tests.
+All 178 available Python source and test files parsed successfully.
+
+test_face_page_utility: 11 passed
+test_face_page_app_callbacks: 10 passed
+test_education_app_callbacks: 16 passed
+test_note_batch: 19 passed
+
+Verified behavior
+
+The first Utilities control is the standalone PICU Face Page. Showing or
+refreshing builds only its HTML. PDF generation occurs when its download is
+requested. The captured handoffs, room order and prepared timestamp agree
+between preview and PDF. The preview includes current drafts and unsaved new
+rooms. Conflicting saved baselines, replaced patients, changed shared settings,
+list resets, lock, logout and expiry invalidate the relevant output.
+
+The real PDF renderer was exercised. The standalone path does not create patient
+handoff bodies, select education, write shared storage or record CAPD audits.
+HTML patient content is escaped. Show, Refresh and Hide behavior was checked
+with test-only widgets, including immediate rerun and narrow-width scrolling.
+Existing note ZIP and protected Education callbacks passed their regression tests.
+
+Performance
+
+One local run with 25 minimally populated synthetic handoffs built the source
+list and HTML preview in 0.265 seconds. The standalone PDF took 0.0619 seconds
+and contained one page. With 100 synthetic handoffs, the preview took 0.8335
+seconds and the PDF took 0.6676 seconds, retaining all rooms across three pages.
+These measurements do not include browser, Streamlit rerun, hosting or network
+latency. They are not a guarantee of deployment load time.
+
+Test scope
+
+Tests use synthetic handoffs, real HTML/PDF and Word generation, test-only UI
+adapters and in-memory storage. No live GitHub write, real patient data, browser
+session or deployed Streamlit UI was used. Streamlit and requests are not
+installed in this test environment. Their production requirements are unchanged.
+The existing face-page renderer and clinical extraction rules were not modified.
+
+Reproduce targeted tests from the full app directory
+
+PYTHONPATH=.:tests python -m unittest test_face_page_utility test_face_page_app_callbacks test_education_app_callbacks test_note_batch
+
+Source
+
+conkraw/f11 main at f41cddfe873a8820ff2394121db276c9a5397cde (v6.153).
+Recovered baseline was verified against the pinned Git tree for all 201 locally
+available baseline files. No runtime files were missing or different before edits.
+The manifest records each delivered file digest and its prior Git blob when one
+existed. The ZIP contains the four required runtime files and supporting tests
+and documentation, with no dependency or secret changes.

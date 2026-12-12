@@ -76,7 +76,7 @@ class Widgets(types.ModuleType):
         return False
 
     def __getattr__(self, name):
-        if name in {"title", "header", "caption", "info", "error", "warning", "text", "markdown"}:
+        if name in {"title", "header", "caption", "info", "error", "warning", "text", "markdown", "divider"}:
             def display(*args, **kwargs):
                 self.calls.append((name, args, kwargs))
             return display
@@ -324,18 +324,23 @@ class EducationAppCallbackTests(unittest.TestCase):
                 self.assertEqual(store.loads, 0)
 
     def test_shared_admin_grant_gates_education_and_utilities(self):
-        with patch("education_ui.render_education") as education, patch("note_utility.render_note_utility") as notes:
+        with patch("education_ui.render_education") as education, \
+                patch("note_utility.render_note_utility") as notes, \
+                patch("face_page_utility.render_face_page_utility") as face:
             self.app.education_page(None)
             self.app.utilities_page(None)
             self.assertEqual(education.call_count, 1)
             self.assertEqual(notes.call_count, 1)
+            self.assertEqual(face.call_count, 1)
             self.assertIs(education.call_args.kwargs["authorize"], self.app.require_admin)
             self.assertIs(notes.call_args.kwargs["authorize"], self.app.require_admin)
+            self.assertIs(face.call_args.kwargs["authorize"], self.app.require_admin)
             self.app.lock_admin_page()
             self.app.education_page(None)
             self.app.utilities_page(None)
             self.assertEqual(education.call_count, 1)
             self.assertEqual(notes.call_count, 1)
+            self.assertEqual(face.call_count, 1)
             forms = [call for call in self.widgets.calls if call[0] == "form"]
             self.assertEqual(len(forms), 2)
             labels = [call[1][0] for call in self.widgets.calls if call[0] == "text_input"]

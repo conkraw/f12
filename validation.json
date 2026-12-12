@@ -1,0 +1,57 @@
+{
+  "version": "6.154",
+  "base_commit": "f41cddfe873a8820ff2394121db276c9a5397cde",
+  "test_suites": [
+    {
+      "module": "test_face_page_utility",
+      "tests": 11,
+      "passed": true,
+      "seconds": 0.275,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "module": "test_face_page_app_callbacks",
+      "tests": 10,
+      "passed": true,
+      "seconds": 1.467,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "module": "test_education_app_callbacks",
+      "tests": 16,
+      "passed": true,
+      "seconds": 10.452,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "module": "test_note_batch",
+      "tests": 19,
+      "passed": true,
+      "seconds": 16.251,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "native_browser_tested": false,
+  "live_storage_used": false,
+  "python_files_syntax_checked": 178,
+  "total_tests": 56,
+  "all_passed": true,
+  "tested_file_sha256": {
+    "app.py": "6c9a083f4fae073dabf5bfdd4e7147a9c498c6f33aab4a90012de51d692955ab",
+    "admin_access.py": "a1f58a350b2b95648e29e981110296e360a81cca997726ece247000526cffceb",
+    "error_store.py": "bac120c9022e6bea21c3fca0e2c586576a73902229733e9a427ebcf51b75dcfe",
+    "face_page_utility.py": "32d73e360d3a8cae81b5722921abc68599e5ce3a66fa4602b347fedeb2ac4dad",
+    "tests/test_face_page_utility.py": "0ecdbb1db3624565d859d6a92995d54cddc82ed18b856eaefdb87743d4518467",
+    "tests/test_face_page_app_callbacks.py": "f5974cfa8f7435cf6ae74ac1b02f87ba89a9af735eb90ad9fd8b6ce390e4f1ca",
+    "tests/test_education_app_callbacks.py": "ac6b7eba2eb67dc3ed594affebf18900ee1ed4ce03928cef0a99bcce3af088f4",
+    "tests/test_note_batch.py": "147c7df0ffaa1a3b3b848e0727b39734ac220970213f1187b6b4fab8374d14d4"
+  }
+}

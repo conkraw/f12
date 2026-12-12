@@ -17,7 +17,9 @@ _GRANT_KEYS = ("admin_unlocked", "admin_grant_hash", "admin_login_at", "admin_la
 
 def lock_admin(state) -> None:
     from note_utility import clear_note_draft
+    from face_page_utility import clear_face_page
     clear_note_draft(state, all_values=True)
+    clear_face_page(state)
     event = state.get(EDUCATION_PREFIX + "revocation")
     if event is not None:
         event.set()
