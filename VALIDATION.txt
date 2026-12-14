@@ -1,57 +1,31 @@
-PICU Handoff v6.154 validation
-Date: 2026-12-12, America/New_York
+PICU Handoff v6.155 validation
+2026-12-14, America/New_York
 
-Result
+Passed all 19 existing note-batch regression tests. All 178 available Python
+files passed syntax checking.
 
-All 56 targeted tests passed with no failures, errors or skipped tests.
-All 178 available Python source and test files parsed successfully.
+Passed 12 real Word export checks across progress notes and attestations. These
+used the provided landscape templates and temporary portrait, mixed-section,
+missing-orientation, missing-page-size and partial-dimension templates. Every
+section was read as landscape by python-docx. Different paper sizes were
+preserved and rotated as needed. Non-page-size document XML and every other
+Word package part remained unchanged. Already-landscape exports were identical
+to their previous output.
 
-test_face_page_utility: 11 passed
-test_face_page_app_callbacks: 10 passed
-test_education_app_callbacks: 16 passed
-test_note_batch: 19 passed
+Independent callback verification checked the actual single-note and two-room
+ZIP paths for both progress notes and attestations. All six exported Word files
+were read as landscape, 11 by 8.5 inches. All 25 provided template documents were
+unchanged by normalization. Old format-version signatures were rejected by both
+single-note and ZIP download factories before shared storage was read. Newly
+generated downloads passed their existing storage guards.
 
-Verified behavior
+These checks used synthetic handoffs, real Word generation, in-memory storage
+and test-only UI adapters. No desktop Word session, live Streamlit session or
+GitHub write was used. No new tests or application dependencies were added.
 
-The first Utilities control is the standalone PICU Face Page. Showing or
-refreshing builds only its HTML. PDF generation occurs when its download is
-requested. The captured handoffs, room order and prepared timestamp agree
-between preview and PDF. The preview includes current drafts and unsaved new
-rooms. Conflicting saved baselines, replaced patients, changed shared settings,
-list resets, lock, logout and expiry invalidate the relevant output.
+The recovered source was verified against the pinned Git tree before edits.
+All 204 locally available baseline files matched, with no missing runtime files.
+Only the four runtime files listed in the manifest were changed.
 
-The real PDF renderer was exercised. The standalone path does not create patient
-handoff bodies, select education, write shared storage or record CAPD audits.
-HTML patient content is escaped. Show, Refresh and Hide behavior was checked
-with test-only widgets, including immediate rerun and narrow-width scrolling.
-Existing note ZIP and protected Education callbacks passed their regression tests.
-
-Performance
-
-One local run with 25 minimally populated synthetic handoffs built the source
-list and HTML preview in 0.265 seconds. The standalone PDF took 0.0619 seconds
-and contained one page. With 100 synthetic handoffs, the preview took 0.8335
-seconds and the PDF took 0.6676 seconds, retaining all rooms across three pages.
-These measurements do not include browser, Streamlit rerun, hosting or network
-latency. They are not a guarantee of deployment load time.
-
-Test scope
-
-Tests use synthetic handoffs, real HTML/PDF and Word generation, test-only UI
-adapters and in-memory storage. No live GitHub write, real patient data, browser
-session or deployed Streamlit UI was used. Streamlit and requests are not
-installed in this test environment. Their production requirements are unchanged.
-The existing face-page renderer and clinical extraction rules were not modified.
-
-Reproduce targeted tests from the full app directory
-
-PYTHONPATH=.:tests python -m unittest test_face_page_utility test_face_page_app_callbacks test_education_app_callbacks test_note_batch
-
-Source
-
-conkraw/f11 main at f41cddfe873a8820ff2394121db276c9a5397cde (v6.153).
-Recovered baseline was verified against the pinned Git tree for all 201 locally
-available baseline files. No runtime files were missing or different before edits.
-The manifest records each delivered file digest and its prior Git blob when one
-existed. The ZIP contains the four required runtime files and supporting tests
-and documentation, with no dependency or secret changes.
+Regression command from the full app directory:
+PYTHONPATH=.:tests python -m unittest test_note_batch

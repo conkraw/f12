@@ -1,39 +1,34 @@
-PICU Handoff v6.154
-Quick face page in Utilities
+PICU Handoff v6.155
+Landscape Word note downloads
 
-Install over your current v6.153 app
+Install over v6.154
 
-1. Extract this ZIP.
-2. Upload these four Python files into the same GitHub folder as your current app.py:
-   app.py
-   admin_access.py
-   error_store.py
-   face_page_utility.py
-3. Replace the three existing files and add face_page_utility.py.
-4. Wait for Streamlit to reload the app. The displayed version should be 6.154.
-5. Open Utilities and select Show PICU Face Page.
+Extract this ZIP. Upload all four Python files into the same GitHub folder as
+your existing app.py, replacing the current copies:
 
-The tests folder and validation documents are included for review. They are not
-required to run the app. No new package or configuration setting is needed.
+app.py
+error_store.py
+note_utility.py
+note_word.py
 
-Using the face page
+Wait for Streamlit to reload. The app should display version 6.155. Generate
+fresh notes or a new all-notes ZIP after the update.
 
-The control is at the top of Utilities, above the note generator. It uses your
-existing Utilities access. Show PICU Face Page opens the condensed patient table
-in the app. Refresh PICU Face Page rebuilds it from the current handoffs. Hide
-face page closes the preview. Download face page (PDF) downloads that table only.
+What changes
 
-The preview includes saved handoffs and current session edits. It uses the same
-patient inclusion rules and room ordering as the existing print workflow. Its
-prepared timestamp also controls the matching PDF. Refresh after making changes.
-If a newer saved handoff conflicts with an open draft, load that room's saved
-handoff before opening the preview.
+Every section in generated Word progress notes and attending attestations is
+explicitly set to landscape. This applies to individual Word downloads and all
+Word documents inside the all-notes ZIP.
 
-Showing the preview does not save handoffs. Preview and download do not generate
-patient handoff bodies, consume an education one-pager's 14-day rotation, or add
-a CAPD print audit. Existing printed face-page columns and clinical data rules
-are unchanged. Long tables retain every patient and can continue onto another
-PDF page when necessary.
+Existing paper dimensions are rotated when needed. Your current templates use
+11 by 8.5 inch landscape pages. Margins, tables, SmartPhrases, note wording and
+diagnosis review behavior are preserved. The original template files stay intact.
+Previously prepared single notes and ZIPs require regeneration under the new
+format version. Files already downloaded are not rewritten by an app update.
 
-This ZIP is an upload-ready update, not a deployed change. It is based on the
-current conkraw/f11 main commit f41cddfe873a8820ff2394121db276c9a5397cde.
+No template upload, new dependency, password or configuration change is needed.
+The validation and manifest files are included for reference and do not need to
+be uploaded to run the app.
+
+This is an upload-ready update, not a deployed change. It is based on conkraw/f11
+main at a140bd348db0c9b3df13d4687f3b6e1d62ee1732, verified as v6.154.

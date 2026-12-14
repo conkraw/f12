@@ -3,7 +3,8 @@
 The uploaded DOCX files are preserved as package assets. The builder inserts
 medication and Plan paragraphs and clears medication-cell placeholders.
 Other visible template content and package parts stay unchanged. SmartLink runs,
-colors, table styling, sections and page geometry retain their original format.
+colors, table styling and margins retain their original format. Every section
+of the generated Word document uses landscape orientation.
 """
 from __future__ import annotations
 
@@ -656,12 +657,66 @@ def _insert_content(source: bytes, result: dict, note_type: str, fengi_source: b
     return _apply_edits(source, edits)
 
 
+def _landscape_sections(source: bytes) -> bytes:
+    """Set landscape in every section without rewriting other Word XML."""
+    root = _parse_xml(source)
+    sections = list(_nodes(root, "sectPr"))
+    default_size = b'<w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/>'
+    if not sections:
+        body = next(_nodes(root, "body"), None)
+        if body is None:
+            raise NoteWordError("The Word template is missing its document body.")
+        return _apply_edits(source, [(body.close_start, body.close_start,
+                                     b"<w:sectPr>" + default_size + b"</w:sectPr>")])
+    edits = []
+    before_size = {_W + name for name in
+                   ("headerReference", "footerReference", "footnotePr", "endnotePr", "type")}
+    for section in sections:
+        sizes = [child for child in section.children if child.name == _W + "pgSz"]
+        if not sizes:
+            if section.end == section.open_end:
+                content = source[section.start:section.open_end - 2] + b">" + default_size + b"</w:sectPr>"
+                edits.append((section.start, section.end, content))
+            else:
+                offset = next((child.start for child in section.children if child.name not in before_size),
+                              section.close_start)
+                edits.append((offset, offset, default_size))
+            continue
+        for size in sizes:
+            try:
+                if _W + "w" in size.attributes and _W + "h" in size.attributes:
+                    width = int(size.attributes[_W + "w"])
+                    height = int(size.attributes[_W + "h"])
+                else:
+                    width, height = 15840, 12240
+                if min(width, height) <= 0:
+                    raise ValueError
+            except ValueError:
+                raise NoteWordError("The Word template has an invalid page size.") from None
+            values = {"w": str(max(width, height)), "h": str(min(width, height)), "orient": "landscape"}
+            opening = source[size.start:size.open_end]
+            for name, value in values.items():
+                if size.attributes.get(_W + name) == value:
+                    continue
+                pattern = rb'(\s+w:' + name.encode() + rb'\s*=\s*)([\'\"])(.*?)\2'
+                if re.search(pattern, opening):
+                    opening = re.sub(pattern, lambda match: match[1] + match[2] + value.encode() + match[2],
+                                     opening, count=1)
+                else:
+                    offset = len(opening) - (2 if opening.endswith(b"/>") else 1)
+                    opening = opening[:offset] + b' w:' + name.encode() + b'="' + value.encode() + b'"' + opening[offset:]
+            if opening != source[size.start:size.open_end]:
+                edits.append((size.start, size.open_end, opening))
+    return _apply_edits(source, edits)
+
+
 def render_note_docx(result: dict, *, note_type: str = "progress") -> bytes:
     """Return a Word draft using the original progress or attestation template.
 
     The structured medication lists and selected Plan tokens are inserted into
     the original template. Plain-text preview edits are not used to reconstruct
-    formatting or alter existing template wording.
+    formatting or alter existing template wording. Landscape page orientation is
+    applied to both individual notes and notes generated for a ZIP download.
     """
     if note_type not in TEMPLATE_FILES:
         raise NoteWordError("Choose a progress note or attending attestation.")
@@ -691,6 +746,7 @@ def render_note_docx(result: dict, *, note_type: str = "progress") -> bytes:
                     include_pacemaker=result.get("cardiovascular_include_pacemaker", False))
             modified = _insert_content(source, result, note_type, fengi_source, neuro_source,
                                        respiratory_source, cardiovascular_source)
+            modified = _landscape_sections(modified)
             if modified == source:
                 return template
             output = BytesIO()

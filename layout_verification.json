@@ -1,0 +1,171 @@
+{
+  "checks": [
+    {
+      "note_type": "progress",
+      "source": "provided landscape",
+      "sections": 1,
+      "landscape": true,
+      "other_document_xml_and_package_parts_preserved": true,
+      "paper_sizes_twips": [
+        [
+          15840,
+          12240
+        ]
+      ]
+    },
+    {
+      "note_type": "progress",
+      "source": "portrait",
+      "sections": 1,
+      "landscape": true,
+      "other_document_xml_and_package_parts_preserved": true,
+      "paper_sizes_twips": [
+        [
+          15840,
+          12240
+        ]
+      ]
+    },
+    {
+      "note_type": "progress",
+      "source": "mixed paper sections",
+      "sections": 2,
+      "landscape": true,
+      "other_document_xml_and_package_parts_preserved": true,
+      "paper_sizes_twips": [
+        [
+          16838,
+          11906
+        ],
+        [
+          15840,
+          12240
+        ]
+      ]
+    },
+    {
+      "note_type": "progress",
+      "source": "missing orientation",
+      "sections": 1,
+      "landscape": true,
+      "other_document_xml_and_package_parts_preserved": true,
+      "paper_sizes_twips": [
+        [
+          15840,
+          12240
+        ]
+      ]
+    },
+    {
+      "note_type": "progress",
+      "source": "missing page size",
+      "sections": 1,
+      "landscape": true,
+      "other_document_xml_and_package_parts_preserved": true,
+      "paper_sizes_twips": [
+        [
+          15840,
+          12240
+        ]
+      ]
+    },
+    {
+      "note_type": "progress",
+      "source": "partial dimensions",
+      "sections": 1,
+      "landscape": true,
+      "other_document_xml_and_package_parts_preserved": true,
+      "paper_sizes_twips": [
+        [
+          15840,
+          12240
+        ]
+      ]
+    },
+    {
+      "note_type": "attestation",
+      "source": "provided landscape",
+      "sections": 1,
+      "landscape": true,
+      "other_document_xml_and_package_parts_preserved": true,
+      "paper_sizes_twips": [
+        [
+          15840,
+          12240
+        ]
+      ]
+    },
+    {
+      "note_type": "attestation",
+      "source": "portrait",
+      "sections": 1,
+      "landscape": true,
+      "other_document_xml_and_package_parts_preserved": true,
+      "paper_sizes_twips": [
+        [
+          15840,
+          12240
+        ]
+      ]
+    },
+    {
+      "note_type": "attestation",
+      "source": "mixed paper sections",
+      "sections": 2,
+      "landscape": true,
+      "other_document_xml_and_package_parts_preserved": true,
+      "paper_sizes_twips": [
+        [
+          16838,
+          11906
+        ],
+        [
+          15840,
+          12240
+        ]
+      ]
+    },
+    {
+      "note_type": "attestation",
+      "source": "missing orientation",
+      "sections": 1,
+      "landscape": true,
+      "other_document_xml_and_package_parts_preserved": true,
+      "paper_sizes_twips": [
+        [
+          15840,
+          12240
+        ]
+      ]
+    },
+    {
+      "note_type": "attestation",
+      "source": "missing page size",
+      "sections": 1,
+      "landscape": true,
+      "other_document_xml_and_package_parts_preserved": true,
+      "paper_sizes_twips": [
+        [
+          15840,
+          12240
+        ]
+      ]
+    },
+    {
+      "note_type": "attestation",
+      "source": "partial dimensions",
+      "sections": 1,
+      "landscape": true,
+      "other_document_xml_and_package_parts_preserved": true,
+      "paper_sizes_twips": [
+        [
+          15840,
+          12240
+        ]
+      ]
+    }
+  ],
+  "count": 12,
+  "all_passed": true,
+  "verification": "Generated real Word files from synthetic handoffs, including temporary portrait and mixed-section templates. Checked with python-docx and OOXML comparisons. No desktop Word or live Streamlit session used."
+}

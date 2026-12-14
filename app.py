@@ -1,4 +1,4 @@
-"""PICU Handoff v6.154: quick standalone face page in Utilities."""
+"""PICU Handoff v6.155: landscape Word notes and attestations."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
