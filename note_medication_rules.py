@@ -280,6 +280,10 @@ def _category_ids(entry: dict, support: dict, aliases: dict) -> list[str] | None
     for id_key, name_key in (("id", "name"), ("parent_id", "parent_name")):
         ident = _text(path.get(id_key))
         label = _label_text(_text(path.get(name_key)))
+        # This automatic handoff heading is display-only. Keep the existing
+        # source-name and laboratory rules for potassium-related note prompts.
+        if ident == "gi:hypokalemia" and label == "Hypokalemia":
+            continue
         exact = aliases.get(_normalize(label), [])
         if not exact:
             # Allow a diagnosis-named category with a simple organizational

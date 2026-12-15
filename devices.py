@@ -1,6 +1,6 @@
 """U/V device snapshots. Identify the device, not Epic's surrounding heading.
 
-No clinical inference or cross-section lookup. Removed devices are discarded,
+Device identity comes from the device section. Removed devices are discarded,
 except ETT entries retained explicitly as airway history. Assessment prose is
 not used to infer device removal or placement. Values never cross devices.
 """
@@ -11,6 +11,7 @@ from html import escape
 import re
 import uuid
 
+from active_orders import ordered_evd_setting
 from feeds import feeding_method
 from import_review import diagnostic
 from lab_windows import clock
@@ -21,6 +22,8 @@ ROW_KEYS = {'id', 'kind', 'label', 'date', 'size', 'secured', 'status', 'removed
 EDIT_FIELDS = ('label', 'date', 'size', 'secured', 'status', 'include')
 VASCULAR_KINDS = frozenset(('PIV', 'PICC', 'CVC', 'Arterial line'))
 REMOVED = re.compile(r'\[\s*removed\s*\]', re.I)
+NO_EVD = re.compile(r'No EVD(?: present| documented| recorded)?\.?', re.I)
+EVD_STATUS = re.compile(r'open(?: to drain(?:age)?)?|draining|unk', re.I)
 DATE = re.compile(r'(?<!\d)(?:\d{1,2}/\d{1,2}/(?:\d{4}|\d{2}))(?!\d)')
 PROPERTY = re.compile(r'\s*[-\u2013\u2014]\s*(?P<field>Site\s+Assessment|Secured\s+at\s*\(cm\)|'
                       r'Secured\s+(?:at|location)|Secure\s*Site|Secured\s+at\s+site|'
@@ -320,11 +323,51 @@ def device_line(row: dict, as_of: datetime | None = None) -> str:
     return text
 
 
+def evd_order_unlinked(blocks: dict, invalid: set, sheet: dict) -> bool:
+    """Distinguish a missing V block from a supplied block with no current EVD."""
+    if 'v' in invalid:
+        return True
+    if 'v' in blocks:
+        return not any(r['kind'] == 'EVD' for r in (sheet.get('neuro_devices') or {}).get('rows', []))
+    # Removed rows are intentionally discarded during device import. Check the
+    # source before allowing an AH-only order to appear in their absence.
+    if 'u' in invalid:
+        return True
+    for raw in blocks.get('u', '').splitlines():
+        text = _clean(raw)
+        if NO_EVD.fullmatch(text):
+            return True
+        if REMOVED.search(text) and _kind(PROPERTY.sub('', REMOVED.sub('', text)).strip(), 'u') == 'EVD':
+            return True
+    return False
+
+
 def evd_text(sheet: dict) -> str:
-    """V EVD status stays in Neurologic, not inferred from ICP or U headings."""
-    rows = [r for r in _rows(sheet, 'v') if r['kind'] == 'EVD']
+    """Show the V status and AH order separately, never deriving either from ICP."""
+    data = devices_for_output(sheet, 'v') or {}
+    drains = [r for r in data.get('rows', []) if r['kind'] == 'EVD' and not r['removed']]
+    rows = [r for r in drains if r['include']]
+    warnings = sheet.get('import_warnings', {})
+    if not data and 'v' not in warnings and 'u' not in warnings:
+        # No V block. Label an order as such, without claiming a drain is open.
+        setting = ordered_evd_setting(sheet)
+        if setting:
+            inventory = [r for r in (sheet.get('devices') or {}).get('rows', []) if r['kind'] == 'EVD']
+            if not inventory or (len(inventory) == 1 and inventory[0]['include']
+                                 and EVD_STATUS.fullmatch(_clean(inventory[0]['status'] or 'UNK'))):
+                return 'EVD order: ' + setting
     if len(rows) == 1:
-        return 'EVD: ' + (rows[0]['status'] or 'UNK')
+        status = rows[0]['status'] or 'UNK'
+        line = 'EVD: ' + status
+        # Hiding a second drain does not identify the order's intended side.
+        # Preserve manually entered levels and do not imply a clamped EVD is open.
+        conflict = any(w.get('code') == 'device_conflict' and w.get('field') == 'device_status'
+                       for w in warnings.get('v', []))
+        if len(drains) == 1 and not conflict and EVD_STATUS.fullmatch(_clean(status)):
+            setting = ordered_evd_setting(sheet)
+            if setting:
+                line += ' | Ordered setting: ' + setting
+        return line
     return '\n'.join('EVD ' + str(i) + ': ' + (r['status'] or 'UNK') + ' | ' + r['label'] for i, r in enumerate(rows, 1))
 
 

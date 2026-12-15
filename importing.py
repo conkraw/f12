@@ -9,6 +9,7 @@ from parser import parse_smartphrase, SECTION_NAMES, MAX_PASTE
 from medications import parse_medications
 from infusions import apply_infusion_rules
 from noninvasive import parse_respiratory
+from nitric_oxide import parse_nitric_oxide
 from labs import parse_labs, is_lactate, is_numeric_lactate
 from vitals import parse_vitals
 from observations import parse_neuro, parse_nutrition
@@ -19,13 +20,13 @@ from circumferences import parse_circumferences
 from head_circumference import record_age_as_of
 from viral import parse_viral_panel
 from blood_gases import parse_gases
-from cbc import parse_cbc
+from cbc import parse_cbc, cbc_component
 from recurring_orders import parse_orders, selected_orders
 from io_sources import select_balance_source
 from current_shift import parse_current_shift
 from bowel_movements import parse_bowel_movement
 from feeds import parse_feeds
-from devices import parse_devices
+from devices import evd_order_unlinked, parse_devices
 from pacemaker import parse_pacemaker
 from diet import parse_diet
 from ecg import parse_ecg
@@ -103,6 +104,12 @@ def import_sections(sheet: dict, text: str, settings: dict, *, respiratory_first
         active = candidate.get("active_orders")
         if isinstance(active, dict) and active.pop("pca_settings", None):
             out.notices.append("PCA settings were cleared because this medication update has no Active Orders section.")
+    # An order belongs to the EVD in the same device snapshot.
+    if ("v" in parsed.blocks or "v" in parsed.invalid) and not (
+            "ah" in parsed.blocks or "ah" in parsed.invalid):
+        active = candidate.get("active_orders")
+        if isinstance(active, dict):
+            active.pop("evd_setting", None)
     # A new I/O snapshot without AC cannot refresh a previous 24-hour BM claim.
     # A limited non-I/O update retains the original snapshot, as other sections do.
     if ({"h", "s"} & (set(parsed.blocks) | parsed.invalid)) and not (
@@ -116,6 +123,8 @@ def import_sections(sheet: dict, text: str, settings: dict, *, respiratory_first
             # A failed new A snapshot must not keep the previous service or care level.
             candidate.pop('hospital_service', None)
             candidate.pop('level_of_care', None)
+        if group == 'cd':
+            candidate.pop('nitric_oxide_ppm', None)
         if group == 'h':
             # Never restore an old shift after a failed new H import, including
             # after acknowledgment of the import warning.
@@ -213,11 +222,16 @@ def import_sections(sheet: dict, text: str, settings: dict, *, respiratory_first
                     out.errors.append(vent.error)
                     continue
                 candidate = apply_respiratory(candidate, vent.invasive, vent.devices)
+                no_set = parse_nitric_oxide(parsed.blocks.get("c"))
+                if no_set is not None:
+                    candidate["nitric_oxide_ppm"] = no_set
+                    if not no_set:
+                        out.notices.append("Nitric oxide is listed but its setpoint is missing or conflicting. Check the current setting in Epic.")
                 source_fields = vent.source_fields
                 candidate['sbs_vent_mode'] = ('' if source_fields.get('on', '').casefold() in ('no', 'off', 'false')
                                               else source_fields.get('mode', ''))
                 out.notices.extend(vent.issues)
-                out.imported.append("respiratory support" if vent.invasive or vent.devices else "respiratory display cleared")
+                out.imported.append("respiratory support" if vent.invasive or vent.devices or no_set is not None else "respiratory display cleared")
             elif letter == "e":
                 vitals = parse_vitals(parsed.blocks[letter])
                 if vitals.error:
@@ -315,7 +329,10 @@ def import_sections(sheet: dict, text: str, settings: dict, *, respiratory_first
                 candidate["cbc"] = cbc.data
                 recoveries = cbc.diagnostics[:100]
                 out.notices.extend(cbc.issues)
-                out.imported.append("CBC and latest ANC / ALC" if cbc.data["rows"] else "CBC display cleared")
+                if any(cbc_component(row["component"]) == "RETICNUM" for row in cbc.data["rows"]):
+                    out.imported.append("Q labs including absolute reticulocyte count")
+                else:
+                    out.imported.append("CBC and latest ANC / ALC" if cbc.data["rows"] else "CBC display cleared")
             elif letter == "r":
                 orders = parse_orders(parsed.blocks[letter])
                 if orders.error:
@@ -428,6 +445,8 @@ def import_sections(sheet: dict, text: str, settings: dict, *, respiratory_first
                 if active.error:
                     out.errors.append(active.error)
                     continue
+                if "evd_setting" in active.data and evd_order_unlinked(parsed.blocks, parsed.invalid, candidate):
+                    active.data.pop("evd_setting")
                 candidate["active_orders"] = active.data
                 out.notices.extend(active.issues)
                 count = len(active.data["rows"])

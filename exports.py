@@ -11,7 +11,7 @@ from datetime import datetime
 import time
 import re
 from import_review import review_summary
-from models import SYSTEMS, SCHEDULE_TITLE, fields_with_medications, validate_sheet, automatic_vitals, section_label, respiratory_text
+from models import SYSTEMS, SCHEDULE_TITLE, fields_with_medications, validate_sheet, automatic_vitals, section_label, respiratory_text, hematology_labs_summary
 from infusions import (neuro_body, cardiovascular_body, hematology_body, is_infusion, infusion_entry,
                        system_body_blocks, render_body_blocks, INFUSION_SECTIONS)
 from lab_windows import cardiac_labs_summary, theophylline_summary, laboratory_data, stable_window_clock, clock as window_clock
@@ -24,7 +24,6 @@ from devices import devices_text, devices_markup
 from pacemaker import pacemaker_text
 from ecls import ecls_text
 from aed_levels import aed_summary
-from lysis_labs import lysis_summary
 from airway_clearance_devices import airway_clearance_devices_text
 from lab_layout import laboratory_flowables, laboratory_html, LabRow
 from cultures import cultures_text
@@ -105,7 +104,7 @@ def infusion_section_prefix(sheet: dict, section: str, has_body: bool) -> str:
     elif section == "Neurologic":
         parts.append(aed_summary(sheet))
     elif section == "Hematology":
-        parts.append(lysis_summary(sheet))
+        parts.append(hematology_labs_summary(sheet))
     elif section == "Respiratory":
         support = respiratory_text(sheet)
         clearance = airway_clearance_devices_text(sheet)
@@ -228,8 +227,8 @@ table{border-collapse:collapse;width:100%;table-layout:fixed}th{font:bold 8pt Ar
 
 
 def _pdf_text(text: str) -> str:
-    """Helvetica covers Latin-1. Normalize common clinical symbols explicitly."""
-    for a, b in {'\u00a0':' ', '₂':'2', '₃':'3', '₄':'4', '⁺':'+', '⁻':'-', '−':'-', '–':'-', '—':'-', 'μ':'µ', '→':' -> ', '≤':'<=', '≥':'>=', '•':''}.items():
+    """Keep the trend arrow supported by ReportLab via Symbol. Normalize other clinical symbols."""
+    for a, b in {'\u00a0':' ', '₂':'2', '₃':'3', '₄':'4', '⁺':'+', '⁻':'-', '−':'-', '–':'-', '—':'-', 'μ':'µ', '≤':'<=', '≥':'>=', '•':''}.items():
         text = text.replace(a, b)
     return text
 
@@ -357,6 +356,12 @@ def _make_pdf_plan(sheet: dict, page_width: float, font_size: float, *, tight: b
         prefix_text = infusion_section_prefix(sheet, section, bool(blocks)).rstrip("\n")
         if prefix_text:
             prefix_markup = observation_markup(prefix_text, _clinical_markup)
+            if section == "Hematology":
+                # The narrow Heme column otherwise wraps between the arrow
+                # and the current value, or between a result and its flag.
+                prefix_markup = prefix_markup.replace(
+                    "<b>Absolute Reticulocyte Count:</b> ",
+                    "<b>Absolute Reticulocyte&#160;Count:</b><br/>")
             if section == "Respiratory":
                 prefix_markup = re.sub(r"(?m)^Vent Settings$", "<b>Vent Settings</b>", prefix_markup)
             pacing = pacemaker_text(sheet) if section == "Cardiovascular" else ""

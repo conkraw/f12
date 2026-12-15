@@ -19,7 +19,7 @@ LOW = re.compile(r"\((?:L|LL|LOW)\)", re.I)
 # Restrict emphasis to generated clinical labels. Arbitrary notes are not
 # interpreted as a vital sign, and a colon in a collection time is untouched.
 LABEL = re.compile(
-    r"^(?:Room|Age|Sex|Hospital Service|Level of Care|Admission|Code Status|Diagnoses|Weight|Z-score|Dosing weight|Height|BSA|BMI|MRSA Screen|EVD|"
+    r"^(?:Room|Age|Sex|Hospital Service|Level of Care|Admission|Code Status|Diagnoses|Weight|Z-score|Dosing weight|Height|BSA|BMI|MRSA Screen|EVD|EVD order|"
     r"BMI Age|Weight-for-length z score|BMI-for-age z score|Head circumference|Abdominal girth|"
     r"ECLS settings|AED Drug Levels|Phenobarbital|Phenytoin|Lysis Labs|HGBFREE|LDH|Uric acid|SBS(?: target)?|RASS|Target Arousal Level(?: \(SBS\))?|"
     r"WAT(?:-1)?(?: total score)?(?: \(0-12\))?|CAPD|Neuro Care|Imaging|"
@@ -32,7 +32,7 @@ LABEL = re.compile(
     r"Respirations|SaO2|Oxygen saturation|O2 saturation|T min|"
     r"CVP(?:[ \t]*\(mean\))?|Temp(?:erature)?|"
     r"In|Out|Net|Intake|Output|Intake/Output|"
-    r"MCV|ALC|ANC|Ca|Calcium|Phos|Phosphorus|Mg|Magnesium|"
+    r"Absolute Reticulocyte Count|Nitric Oxide Therapy|MCV|ALC|ANC|Ca|Calcium|Phos|Phosphorus|Mg|Magnesium|"
     r"CRP|Procalcitonin|PROCAL|Theophylline|Vancomycin trough|"
     r"Anti-Xa(?: \(HEPLMW\))?|NT-proBNP|Lactate|Methemoglobin|SvO2|"
     r"Inflammatory markers(?:[ \t]+\[[^]\n]+\])?)$", re.I)

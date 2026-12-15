@@ -3,6 +3,7 @@
 A dated column stays a column. Standard hemoglobin has priority over explicitly
 labelled ISTAT hemoglobin across the snapshot. ANC and ALC are independent
 latest absolute counts, never calculated from percentages or borrowed dates.
+The optional reticulocyte results table has its own collection dates.
 """
 from __future__ import annotations
 from collections import defaultdict
@@ -11,10 +12,16 @@ from dataclasses import dataclass, field
 from datetime import datetime
 import re
 import uuid
-from labs import date_parts, short_date
+from labs import DATE_TAIL, date_parts, short_date
 from import_review import diagnostic, diagnostic_text
 
 CORE = ('WBC', 'HGB', 'HCT', 'PLT', 'MCV')
+SINGLE_RESULT = CORE + ('HGB_ISTAT', 'HCT_ISTAT', 'RETICNUM')
+ABSOLUTE_COUNTS = ('ANC', 'ALC', 'RETICNUM')
+RETIC_LABEL = 'Absolute Reticulocyte Count'
+RETIC_HEADER = re.compile(r'absolute\s+reticulocyte\s+count\s*[:：]?', re.I)
+RETIC_RESULT = re.compile(r'^(RETICNUM|absolute\s+reticulocyte\s+count)(?:\s*[:：]\s*|\s+)(.*)$', re.I)
+RETIC_UNIT = re.compile(r'\s+((?:k|(?:[x×]\s*)?10[\^*][369])\s*/\s*[uµμm]?L)$', re.I)
 ALIASES = {
     'WBC': 'WBC', 'WBC AUTO': 'WBC', 'WBC AUTOMATED': 'WBC',
     'HEMOGLOBIN': 'HGB', 'HGB': 'HGB', 'HB': 'HGB',
@@ -31,6 +38,7 @@ ALIASES = {
     'MANUAL ABSOLUTE LYMPHOCYTE CV': 'ALC',
     'MANUAL ABSOLUTE LYMPHOCYTE COUNT': 'ALC',
     'MANUAL ABSOLUTE LYMPHOCYTE': 'ALC',
+    'RETICNUM': 'RETICNUM', RETIC_LABEL.upper(): 'RETICNUM',
 }
 DATE_PATTERN = r'\d{1,2}/\d{1,2}/(?:\d{4}|\d{2})'
 TOKEN = re.compile(r'(?P<date>' + DATE_PATTERN + r')|(?P<time>\b(?:\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?|\d{4})\b)')
@@ -74,7 +82,10 @@ def validate_cbc(data: dict | None) -> None:
             raise ValueError('A CBC source label is not supported.')
         if not isinstance(row['include'], bool):
             raise ValueError('A CBC inclusion setting is invalid.')
-        if type(row['column']) is not int or not 0 <= row['column'] < 100:
+        # A result from the separate reticulocyte table has an independent
+        # date editor, even when all 100 matrix columns have been used.
+        column_limit = 100 + MAX_ROWS if cbc_component(row['component']) == 'RETICNUM' else 100
+        if type(row['column']) is not int or not 0 <= row['column'] < column_limit:
             raise ValueError('A CBC source column is invalid.')
         for key, limit in (('date', 80), ('unit', 50), ('value', 100)):
             if not isinstance(row[key], str) or len(row[key]) > limit or any(x in row[key] for x in '\r\n\t'):
@@ -90,7 +101,7 @@ def validate_cbc(data: dict | None) -> None:
             raise ValueError('A CBC source label repeats in the same dated column.')
         cells[key] = True
         component = cbc_component(row['component'])
-        if row['include'] and component in CORE + ('HGB_ISTAT', 'HCT_ISTAT'):
+        if row['include'] and component in SINGLE_RESULT:
             alias_key = (row['column'], component)
             result = (row['value'], row['unit'])
             if alias_key in components and components[alias_key] != result:
@@ -141,9 +152,73 @@ class CBCResult:
     diagnostics: list[dict] = field(default_factory=list)
 
 
+def _separate_retics(lines: list[str]) -> tuple[list[dict], list[dict]]:
+    """Remove the dated retic table from the matrix, preserving line numbers."""
+    rows, warnings = [], []
+    in_table = False
+    for index, raw in enumerate(lines):
+        text = raw.strip()
+        if RETIC_HEADER.fullmatch(text):
+            in_table = True
+            lines[index] = ''
+            continue
+        if re.match(r'^lab\s+units\b', text, re.I):
+            in_table = False
+        if in_table and re.fullmatch(r'lab\s+results:?|component\s+value\s+date(?:/time)?|no results?.*', text, re.I):
+            lines[index] = ''
+            continue
+        if in_table and re.match(r'^(?:RETICPCT|RETIC(?:ULOCYTE)?\s*(?:%|percent)|RETICULOCYTE PANEL)(?=\s|$|:)', text, re.I):
+            lines[index] = ''
+            continue
+        match = RETIC_RESULT.match(text)
+        if not match:
+            continue
+        body = match.group(2).strip()
+        tail = DATE_TAIL.search(body)
+        if not in_table and not tail:
+            # A matrix row uses the usual dated column headers instead.
+            continue
+        lines[index] = ''
+        value = body[:tail.start()].strip() if tail else ''
+        unit = RETIC_UNIT.search(value)
+        if unit:
+            value = value[:unit.start()].strip()
+        try:
+            if not tail or not body[:tail.start()].endswith((' ', '\t')) or not VALUE.fullmatch(value):
+                raise ValueError
+            date = ' '.join(tail.group('date').split())
+            date_parts(date)
+        except ValueError:
+            code = 'cbc_percentage' if '%' in body else 'cbc_invalid_cell'
+            warnings.append(diagnostic('q', code, line=index+1, field='RETICNUM', action='row_omitted'))
+            continue
+        rows.append(dict(id=uuid.uuid4().hex, component=match.group(1), value=value,
+                         unit=unit.group(1) if unit else '', date=date, include=True))
+    return rows, warnings
+
+
 def parse_cbc(block: str) -> CBCResult:
-    out = CBCResult()
     lines = block.replace('\r\n', '\n').replace('\r', '\n').replace('\u00a0', ' ').splitlines()
+    retics, warnings = _separate_retics(lines)
+    out = _parse_matrix(lines)
+    if out.error:
+        return out
+    start = max((r['column'] for r in out.data['rows']), default=-1) + 1
+    out.data['rows'].extend(dict(row, column=i) for i, row in enumerate(retics, start))
+    out.diagnostics.extend(warnings)
+    out.issues.extend(diagnostic_text(item) for item in warnings)
+    try:
+        validate_cbc(out.data)
+    except ValueError as exc:
+        out.error = str(exc)
+        return out
+    out.issues.extend(cbc_selection_issues(out.data))
+    out.data['notes'] = list(dict.fromkeys(out.issues))[:100]
+    return out
+
+
+def _parse_matrix(lines: list[str]) -> CBCResult:
+    out = CBCResult()
     meaningful = [line.strip() for line in lines if line.strip()]
     empty_line = re.compile(r'^(?:cbc:?|complete blood count:?|results? from (?:the )?last .*|none|no results?.*|no lab exists for component:.*)$', re.I)
     if not meaningful or all(empty_line.fullmatch(line) for line in meaningful):
@@ -188,7 +263,7 @@ def parse_cbc(block: str) -> CBCResult:
         if len(cells) != n+2:
             warn('cbc_row_columns', number, component=component, action='row_omitted')
             continue
-        if component in ('ANC', 'ALC') and cells[1].casefold() in ('%', 'percent', 'percentage'):
+        if component in ABSOLUTE_COUNTS and cells[1].casefold() in ('%', 'percent', 'percentage'):
             warn('cbc_percentage', number, component=component, action='row_omitted')
             continue
         for column, value in enumerate(cells[2:]):
@@ -226,20 +301,13 @@ def parse_cbc(block: str) -> CBCResult:
     aliases = defaultdict(list)
     for row in out.data['rows']:
         key = cbc_component(row['component'])
-        if row['include'] and key in CORE + ('HGB_ISTAT', 'HCT_ISTAT'):
+        if row['include'] and key in SINGLE_RESULT:
             aliases[(row['column'], key)].append(row)
     for (column, component), values in aliases.items():
         if len({(r['value'], r['unit']) for r in values}) > 1:
             for row in values:
                 row['include'] = False
             warn('cbc_conflict', 0, column + 1, component)
-    try:
-        validate_cbc(out.data)
-    except ValueError as exc:
-        out.error = str(exc)
-        return out
-    out.issues.extend(cbc_selection_issues(out.data))
-    out.data['notes'] = list(dict.fromkeys(out.issues))[:100]
     return out
 
 
@@ -259,7 +327,23 @@ def _ordered(rows: list[dict]) -> list[dict]:
 
 
 def _eligible(data: dict) -> list[dict]:
-    return [r for r in data['rows'] if r['include'] and not (cbc_component(r['component']) in ('ANC', 'ALC') and r.get('unit', '').casefold() in ('%', 'percent', 'percentage'))]
+    return [r for r in data['rows'] if r['include'] and not (cbc_component(r['component']) in ABSOLUTE_COUNTS and r.get('unit', '').casefold() in ('%', 'percent', 'percentage'))]
+
+
+def retic_summary(sheet: dict) -> str:
+    """Show the latest two included Q absolute counts, earlier to later."""
+    snapshot = sheet.get('cbc')
+    warnings = sheet.get('import_warnings', {}).get('q', [])
+    if not snapshot or any(w['action'] in ('not_updated', 'not_imported') for w in warnings):
+        return ''
+    # Synonyms in the same matrix column describe a single source result.
+    counts = {r['column']: r for r in _eligible(snapshot) if cbc_component(r['component']) == 'RETICNUM'}
+    rows = _ordered(list(counts.values()))[:2]
+    if not rows:
+        return ''
+    latest, _ = date_parts(rows[0]['date'])
+    values = ' → '.join((r['value'] + ' ' + r['unit']).strip() for r in reversed(rows))
+    return f'{RETIC_LABEL}: {values} [{latest.month}/{latest.day}/{latest.year}]'
 
 
 def cbc_selection_issues(data: dict) -> list[str]:
@@ -270,7 +354,7 @@ def cbc_selection_issues(data: dict) -> list[str]:
             issues.append('ISTAT hemoglobin is retained for review but excluded from the handoff because a standard hemoglobin is available in this snapshot.')
         else:
             issues.append('No standard hemoglobin is available in this snapshot. ISTAT hemoglobin may be displayed and is labelled ISTAT.')
-    for name in ('ANC', 'ALC'):
+    for name in ABSOLUTE_COUNTS:
         counts = _ordered([r for r in rows if cbc_component(r['component']) == name])
         if len(counts) > 1 and date_parts(counts[0]['date']) == date_parts(counts[1]['date']) and counts[0]['value'] != counts[1]['value']:
             issues.append(name + ' has differing results at the same supplied timestamp. Source order is used. Review the retained rows.')
@@ -361,6 +445,9 @@ def cbc_cards(labs: dict, snapshot: dict | None = None) -> list[dict]:
 def cbc_summary(data: dict) -> str:
     cards = cbc_cards({'rows': [], 'notes': []}, data)
     lines = []
+    retics = retic_summary({'cbc': data})
+    if retics:
+        lines.append(retics)
     for card in cards:
         lines.append(card['title'])
         for key, row in card['rows'].items():

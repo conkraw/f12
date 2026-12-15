@@ -176,6 +176,19 @@ def theophylline_summary(sheet: dict, as_of: datetime | None = None) -> str:
     return ('Theophylline level: ' + values[0]['value'] + ' ' + stamp(values[0], now, True)) if values else ''
 
 
+def nitric_oxide_summary(sheet: dict, as_of: datetime | None = None) -> str:
+    """Pair NO only with a current, included METHB from section G."""
+    ppm = sheet.get("nitric_oxide_ppm")
+    if ppm is None:
+        return ""
+    setting = f"NO @ {ppm} ppm" if ppm else "NO setpoint unavailable"
+    now = clock(as_of)
+    values = ordered(rows_for(sheet, "METHB", now))
+    result = (values[0]["value"] + " " + stamp(values[0], now, True)
+              if values else "No result within 24 h")
+    return f"Nitric Oxide Therapy:\n{setting}\nMethemoglobin: {result}"
+
+
 def cardiac_labs_summary(sheet: dict, as_of: datetime | None = None) -> str:
     now = clock(as_of)
     parts = [lactate_summary(sheet, now)]
@@ -183,6 +196,8 @@ def cardiac_labs_summary(sheet: dict, as_of: datetime | None = None) -> str:
     if values:
         parts.append('NT-proBNP: ' + values[0]['value'] + ' ' + stamp(values[0], now))
     for component, label in (('METHB', 'Methemoglobin'), ('O2SATV', 'SvO2')):
+        if component == 'METHB' and sheet.get('nitric_oxide_ppm') is not None:
+            continue
         values = ordered(rows_for(sheet, component, now))
         if values:
             parts.append(label + ': ' + values[0]['value'] + ' ' + stamp(values[0], now, True))

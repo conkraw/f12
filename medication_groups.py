@@ -16,7 +16,8 @@ FIXED_NEURO_GROUPS = ("eye_care_lubricants", "neurorecovery_neurostimulant",
 FIXED_HEME_GROUPS = ("iron_deficiency_anemia", "sickle_cell_anemia")
 FIXED_HANDOFF_GROUPS = FIXED_NEURO_GROUPS + FIXED_HEME_GROUPS
 HEME_GROUPS = ("dvt", "antiplatelet", "gcsf", "chemotherapy") + FIXED_HEME_GROUPS
-CV_GROUPS = ("antiarrhythmic", "antihypertensive", "inotrope", "vasopressor", "adrenocortical", "vasodilator")
+CV_GROUPS = ("antiarrhythmic", "antihypertensive", "inotrope", "vasopressor", "adrenocortical", "vasodilator",
+             "prostaglandin")
 RESP_GROUPS = ("airway_clearance", "airway_cerebral_steroid", "airway_tone", "antisialorrhea", "beta_agonist",
                "anticholinergic", "methylxanthine", "corticosteroid", "inhaled_corticosteroid",
                "pulmonary_hypertension", "allergy_immunology", "airway_vasoconstrictor",
@@ -57,7 +58,7 @@ MODE_LABELS = {
     "antisialorrhea": "Antisialorrhea Agents", "antiarrhythmic": "Antiarrhythmics",
     "antihypertensive": "Antihypertensives", "inotrope": "Inotrope Infusions",
     "vasopressor": "Vasopressors", "adrenocortical": "Adrenocortical Support",
-    "vasodilator": "Vasodilators", "other": "No special grouping",
+    "vasodilator": "Vasodilators", "prostaglandin": "Prostaglandin Therapy", "other": "No special grouping",
 }
 GROUP_NAMES = {key: value for key, value in MODE_LABELS.items() if key not in ("auto", "other")}
 GROUP_SECTIONS = {
@@ -85,10 +86,19 @@ INOTROPES = ("milrinone", "dobutamine", "epinephrine", "dopamine")
 VASOPRESSORS = ("norepinephrine", "vasopressin", "phenylephrine")
 VASODILATORS = ("nitroglycerin", "nitroglycerine", "nicardipine", "nicadipine", "hydralazine", "enalaprilat", "enalapriatat")
 IV_ROUTES = {"intravenous", "iv", "intra arterial", "intraarterial", "ia"}
+OSELTAMIVIR = ("oseltamivir", "tamiflu")
+PERAMIVIR = ("peramivir", "rapivab")
+VECURONIUM = ("vecuronium", "norcuron")
+ALPROSTADIL = ("alprostadil", "prostin vr")
 
 
 def _starts(name: str, names: tuple[str, ...]) -> bool:
     return bool(re.match(r"^(?:" + "|".join(re.escape(n) for n in names) + r")(?=$|[\s(,])", name))
+
+
+def is_influenza_antiviral(row: dict) -> bool:
+    """The handoff ID category is separate from the sepsis review prompt."""
+    return _starts(match_name(row.get("name", "")), OSELTAMIVIR + PERAMIVIR)
 
 
 def _route(row: dict) -> str:
@@ -179,7 +189,7 @@ def automatic_system_group(row: dict) -> str:
     # Erythromycin retains the user's Prokinetic Agents default.
     if _starts(name, ("micafungin", "fluconazole", "voriconazole", "amphotericin")):
         return "antifungal"
-    if _starts(name, ("acyclovir", "valacyclovir", "aciclovir", "valaciclovir")):
+    if _starts(name, ("acyclovir", "valacyclovir", "aciclovir", "valaciclovir") + OSELTAMIVIR + PERAMIVIR):
         return "antiviral"
     antibiotics = ("cefepime", "ceftriaxone", "cefazolin", "cefotaxime", "ceftazidime",
         "cefuroxime", "cefdinir", "cephalexin", "ceftaroline", "ampicillin",
@@ -246,6 +256,8 @@ def automatic_system_group(row: dict) -> str:
         return "antiarrhythmic" if _continuous_iv(row) and not local else ""
     if _starts(name, INOTROPES):
         return "inotrope" if _continuous_iv(row) else ""
+    if _starts(name, ALPROSTADIL):
+        return "prostaglandin"
     if _starts(name, VASOPRESSORS):
         return "vasopressor" if _route(row) in IV_ROUTES else ""
     if _starts(name, ANTIARRHYTHMICS):
@@ -283,12 +295,12 @@ def automatic_group(row: dict) -> str:
         return "fever"
     if re.match(r"^(?:phenytoin|fosphenytoin|phenobarbital|clobazam|clobozam|levetiracetam|valproic acid|pentobarbital)\b", name):
         return "antiepileptic"
-    if _starts(name, ("rocuronium", "cisatracurium", "vecuronium")) and _continuous_iv(row):
+    if _starts(name, ("rocuronium", "cisatracurium") + VECURONIUM) and _continuous_iv(row):
         return "paralytic_infusion"
     if is_prn(row):
         if re.match(r"^(?:fentanyl|midazolam|ketamine|morphine|hydromorphone)\b", name):
             return "sedative_prn"
-        if re.match(r"^(?:rocuronium|cisatracurium|vecuronium)\b", name):
+        if re.match(r"^(?:rocuronium|cisatracurium|vecuronium|norcuron)\b", name):
             return "paralytic_prn"
     return ""
 
@@ -306,7 +318,9 @@ def group_for(row: dict) -> str:
     mode = row.get("group_mode", "auto")
     # An explicit GI override wins over automatic defaults, not over an explicit
     # special-group choice. UI callbacks clear the competing explicit choice.
-    if mode == "auto" and row.get("gi_mode", "auto") in ("prophylaxis", "bowel", "diuretic", "antiemetic", "endocrine", "prokinetic", "tpn", "hypoglycemia", "hypocalcemia", "hyponatremia", "zinc_deficiency"):
+    if mode == "auto" and row.get("gi_mode", "auto") in (
+            "prophylaxis", "bowel", "diuretic", "antiemetic", "endocrine", "prokinetic", "tpn", "hypoglycemia",
+            "hypocalcemia", "hyponatremia", "zinc_deficiency", "vitamin_d", "hypokalemia"):
         return ""
     return automatic_group(row) if mode == "auto" else mode if mode in GROUP_NAMES else ""
 

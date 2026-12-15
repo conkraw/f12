@@ -28,7 +28,8 @@ from viral import empty_viral_panel, validate_viral_panel, viral_text
 from infusions import validate_infusion_rules, neuro_body, cardiovascular_body, hematology_body, respiratory_body
 from medication_groups import validate_group_rules
 from blood_gases import validate_gases
-from cbc import validate_cbc
+from cbc import validate_cbc, retic_summary
+from nitric_oxide import validate_nitric_oxide
 from output_text import medication_output
 from recurring_orders import validate_orders, orders_text
 from active_orders import validate_active_orders, lab_schedule_text
@@ -53,7 +54,7 @@ from import_review import validate_import_warnings, orders_for_output
 SCHEMA_VERSION = 34
 from problem_review import validate_review, empty_review
 from difficult_airway import validate_airway
-from lab_windows import cardiac_labs_summary, theophylline_summary, id_summary, laboratory_data
+from lab_windows import cardiac_labs_summary, nitric_oxide_summary, theophylline_summary, id_summary, laboratory_data
 from mrsa import mrsa_screen_text
 from anthropometrics import empty_anthropometrics, validate_anthropometrics, measurements_text
 
@@ -97,7 +98,7 @@ def new_vault() -> dict:
 
 
 def validate_sheet(sheet: dict) -> None:
-    if not isinstance(sheet, dict) or set(sheet) - {"anthropometrics", "age_as_of", "hospital_service", "level_of_care", "problem_review", "difficult_airway", "empty_group_layout", "sbs_observations", "sbs_vent_mode", "ecg", "current_shift", "bowel_movement", "ecls", "code_status", "prn", "airway_clearance_devices", "circumferences", "active_orders"} != {"id", "room", "created_at", "updated_at", "fields", "medications", "ventilation", "noninvasive", "vitals", "labs", "neuro_vitals", "nutrition", "cultures", "dosing_weight", "admission_date", "viral_panel", "blood_gas", "cbc", "recurring_orders", "intake_output", "feeds", "devices", "neuro_devices", "pacemaker", "diet", "import_warnings"}:
+    if not isinstance(sheet, dict) or set(sheet) - {"anthropometrics", "age_as_of", "hospital_service", "level_of_care", "problem_review", "difficult_airway", "empty_group_layout", "sbs_observations", "sbs_vent_mode", "ecg", "current_shift", "bowel_movement", "ecls", "code_status", "prn", "airway_clearance_devices", "circumferences", "active_orders", "nitric_oxide_ppm"} != {"id", "room", "created_at", "updated_at", "fields", "medications", "ventilation", "noninvasive", "vitals", "labs", "neuro_vitals", "nutrition", "cultures", "dosing_weight", "admission_date", "viral_panel", "blood_gas", "cbc", "recurring_orders", "intake_output", "feeds", "devices", "neuro_devices", "pacemaker", "diet", "import_warnings"}:
         raise ValidationError("The handoff structure is invalid.")
     if not isinstance(sheet["id"], str) or not re.fullmatch(r"[0-9a-f]{32}", sheet["id"]):
         raise ValidationError("The handoff identifier is invalid.")
@@ -115,6 +116,8 @@ def validate_sheet(sheet: dict) -> None:
         raise ValidationError("The medication list is invalid or too large.")
     try:
         validate_ventilation(sheet["ventilation"])
+        if "nitric_oxide_ppm" in sheet:
+            validate_nitric_oxide(sheet["nitric_oxide_ppm"])
         validate_noninvasive(sheet["noninvasive"])
         validate_vitals(sheet["vitals"])
         validate_labs(sheet["labs"])
@@ -516,6 +519,10 @@ def apply_medications(sheet: dict, rows: list[dict]) -> dict:
     return candidate
 
 
+def hematology_labs_summary(sheet: dict) -> str:
+    return "\n-----\n".join(part for part in (retic_summary(sheet), lysis_summary(sheet)) if part)
+
+
 def fields_with_medications(sheet: dict, include_lab_text: bool = True) -> dict[str, str]:
     validate_sheet(sheet)
     result = dict(sheet["fields"])
@@ -547,9 +554,9 @@ def fields_with_medications(sheet: dict, include_lab_text: bool = True) -> dict[
     aed = aed_summary(sheet)
     if aed:
         result["Neurologic"] = aed + ("\n-----\n" + result["Neurologic"] if result["Neurologic"].strip() else "")
-    lysis = lysis_summary(sheet)
-    if lysis:
-        result["Hematology"] = lysis + ("\n-----\n" + result["Hematology"] if result["Hematology"].strip() else "")
+    heme = hematology_labs_summary(sheet)
+    if heme:
+        result["Hematology"] = heme + ("\n-----\n" + result["Hematology"] if result["Hematology"].strip() else "")
     from categories import theophylline_anchor, medication_blocks
     from infusions import render_body_blocks
     for section in ("Infectious Disease", "Skin / Wounds", "Other Medications"):
@@ -633,7 +640,8 @@ def respiratory_text(sheet: dict) -> str:
     )
     has_trial_title = invasive.startswith("CPAP Trial Data\n")
     parts = (["Vent Settings"] if has_vent and not has_trial_title else []) + [invasive, noninvasive]
-    return "\n".join(part for part in parts if part)
+    support = "\n".join(part for part in parts if part)
+    return "\n-----\n".join(part for part in (support, nitric_oxide_summary(sheet)) if part)
 
 
 def apply_respiratory(sheet: dict, invasive: dict | None, devices: list[dict]) -> dict:
@@ -641,6 +649,7 @@ def apply_respiratory(sheet: dict, invasive: dict | None, devices: list[dict]) -
     result = deepcopy(sheet)
     result["ventilation"] = deepcopy(invasive)
     result["noninvasive"] = deepcopy(devices)
+    result.pop("nitric_oxide_ppm", None)
     result["sbs_vent_mode"] = invasive["mode"] if invasive else ""
     validate_sheet(result)
     return result

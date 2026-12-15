@@ -244,8 +244,11 @@ def parse_smartphrase(text: str) -> ParseResult:
                 result.invalid.add(key)
                 result.issues.append("The Active IP Orders divider pair must begin with Active Orders or Active IP Orders.")
             continue
-        p_start = key in ("p", "q") and (not nonempty or
+        lab_start = key in ("p", "q") and (not nonempty or
             re.match(r"^(?:results? from (?:the )?last |blood gases?:?$|latest blood gas:?$|complete blood count:?$|cbc:?$|lab\s+units\b|no results?\b|no lab exists for component:|none$)", nonempty[0], re.I))
+        if key == "q" and nonempty and re.fullmatch(r"Absolute\s+Reticulocyte\s+Count\s*[:：]?", nonempty[0], re.I):
+            lab_start = True
+        gas_start = key == "c" and nonempty and re.match(r"^Supplemental\s+Gases(?:\s*[:：]|\t|$)", nonempty[0], re.I)
         r_start = key == "r" and (not nonempty or _heading(nonempty[0]) == "r" or re.match(r"^no orders?\b", nonempty[0], re.I))
         s_start = key == "s" and (not nonempty or _heading(nonempty[0]) in ("h", "s") or re.match(r"^(?:Intake\s*/\s*Output\s+Summary|Fluid balance:?$|Intake\s|Output\s|Net\s|none$|no data$|not documented$|no results?\b)", nonempty[0], re.I))
         # M may now start with a user-added Range or Last wrapper rather than ICP Trends.
@@ -270,7 +273,7 @@ def parse_smartphrase(text: str) -> ParseResult:
             result.invalid.add(key)
             result.issues.append("Another section heading appears inside ECLS settings. Check the dividers.")
         dietary_start = key == "ab" and (not nonempty or _heading(nonempty[0]) in ("ab", "x"))
-        if not p_start and not r_start and not s_start and not t_start and not m_start and not k_start and not dietary_start and (not nonempty or _heading(nonempty[0]) != key):
+        if not lab_start and not gas_start and not r_start and not s_start and not t_start and not m_start and not k_start and not dietary_start and (not nonempty or _heading(nonempty[0]) != key):
             result.invalid.add(key)
             result.issues.append(f"The {SECTION_NAMES[key]} divider pair must begin with its matching heading.")
         elif any(_heading(ln) not in (None, key) and not (key == "g" and _heading(ln) in ("p", "q")) and not (key == "s" and _heading(ln) == "h") and not (key in ("x", "ab") and _heading(ln) in ("x", "ab")) for ln in nonempty[1:]):

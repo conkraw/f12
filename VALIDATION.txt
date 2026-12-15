@@ -1,31 +1,54 @@
-PICU Handoff v6.155 validation
-2026-12-14, America/New_York
+PICU Handoff v6.156
+Local verification on December 15, 2026
 
-Passed all 19 existing note-batch regression tests. All 178 available Python
-files passed syntax checking.
+The starting point was conkraw/f11 main at commit
+fe9c39d615172820439c569d02863734823b25a6, version 6.155.
+The original app.py, error_store.py, note_utility.py and note_word.py matched
+the previous v6.155 release. The update leaves Word layout code unchanged.
 
-Passed 12 real Word export checks across progress notes and attestations. These
-used the provided landscape templates and temporary portrait, mixed-section,
-missing-orientation, missing-page-size and partial-dimension templates. Every
-section was read as landscape by python-docx. Different paper sizes were
-preserved and rotated as needed. Non-page-size document XML and every other
-Word package part remained unchanged. Already-landscape exports were identical
-to their previous output.
+Installation and output checks
 
-Independent callback verification checked the actual single-note and two-room
-ZIP paths for both progress notes and attestations. All six exported Word files
-were read as landscape, 11 by 8.5 inches. All 25 provided template documents were
-unchanged by normalization. Old format-version signatures were rejected by both
-single-note and ZIP download factories before shared storage was read. Newly
-generated downloads passed their existing storage guards.
+The update was unpacked over a fresh copy of the original runtime files.
+The resulting Python files matched the working version byte for byte and
+passed syntax checks. The runtime file list and SHA-256 checksums are in
+MANIFEST.json.
 
-These checks used synthetic handoffs, real Word generation, in-memory storage
-and test-only UI adapters. No desktop Word session, live Streamlit session or
-GitHub write was used. No new tests or application dependencies were added.
+All six supplied pastes imported without a skipped section. Two additional
+local checks added the described nitric oxide fields and a synthetic current
+METHB result to copies of different respiratory examples. The original
+pastes contained no active nitric oxide setting. These checks verified that
+the measured NO and FiO2 values could not become the NO setpoint.
 
-The recovered source was verified against the pinned Git tree before edits.
-All 204 locally available baseline files matched, with no missing runtime files.
-Only the four runtime files listed in the manifest were changed.
+The eight cases were saved and reopened using temporary, local encrypted
+storage. Each generated one handoff page. The combined PDF contained the
+face page and eight handoff pages. Text, HTML and PDF checks included
+medication location, EVD order, reticulocyte trend, and NO with METHB.
+The source pastes, screenshots and clinical exports are excluded from the ZIP.
 
-Regression command from the full app directory:
-PYTHONPATH=.:tests python -m unittest test_note_batch
+A Streamlit AppTest with synthetic input checked the combined preview, save,
+medication and lab tabs, removal of nitric oxide, return of methemoglobin to
+Cardiovascular, and clearing the old fields when replacing a room.
+
+Focused tests on the unpacked update
+
+All 462 tests passed, including the new tests for this release. The runner
+also reported 67 passing subtests. The following command uses the existing
+app's development dependencies and original tests. Run it from the app folder
+after adding the optional test files.
+
+python -m pytest -q tests/test_evd_setting_6156.py tests/test_handoff_med_groups_6156.py tests/test_nitric_oxide_6156.py tests/test_retic_6156.py tests/test_cv_24h_labs.py tests/test_lysis_labs.py tests/test_note_batch.py tests/test_active_orders.py tests/test_active_orders_import.py tests/test_vent_mode_flow_table.py tests/test_enteral_supplement_categories_6113.py tests/test_parser.py
+
+Broader test comparison
+
+The original v6.155 run passed 11,875 tests and failed 419. A comparison
+run during development passed 11,892 tests and failed the same 419 tests by
+name. No additional failures appeared in that comparison. Examples of older
+failures include score displays, page counts and medication formatting.
+These pre-existing failures remain unresolved. Both runs excluded the older
+test_dated_capd_wat_681.py module. It cannot load on either version because
+it imports canonical_capd_value, which is absent from capd.py.
+
+The final ZIP was checked with the focused suite above, including all 34
+new tests. The broader comparison preceded the final formatting and parser
+refinements. Testing used local app code and temporary storage. Live Epic
+and live shared storage were not used.

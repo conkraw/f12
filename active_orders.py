@@ -1,7 +1,7 @@
 """Compact schedules from an explicitly active inpatient order report.
 
-Diagnostic schedules, selected nursing/therapy-order flags, and explicitly
-labelled PCA settings linked to a current medication title are retained.
+Diagnostic schedules, selected nursing/therapy-order flags, an explicit EVD
+drain setting, and PCA settings linked to a current medication title are retained.
 Other medication details, free-text comments, and patient source text are not saved.
 The CAPD order flag is independent of a documented CAPD score.
 """
@@ -26,6 +26,13 @@ MECHANICAL_NON_ORDER = re.compile(
     r"\b(?:education|teaching|documentation|assessment|review|refusal|refused|contraindicated)\b"
     r"|\b(?:do\s+not|don't|not\s+(?:ordered|needed|indicated|applied))\b", re.I)
 INACTIVE_TITLE = re.compile(r"\b(?:discontinued|cancelled|canceled|completed|held|on\s+hold)\b", re.I)
+EVD_ORDER = re.compile(
+    r"^drain\s*/\s*tube care\s*[-:\u2013\u2014]\s*neuro\s*;\s*"
+    r"(?:external ventricular drain(?:age)?|evd)\s*(?=;|$)", re.I)
+EVD_DRAIN_MODE = re.compile(
+    r"(?:cont(?:\.|inuous)?|intermittent) drain(?:age)?"
+    r"(?: with (?:cont(?:\.|inuous)?|intermittent) monitor(?:ing)?)?|open(?: to drain)?", re.I)
+EVD_SETTING = re.compile(r"[+-]?[0-9]{1,3}(?:\.[0-9]{1,2})?(?: ?(?:cm ?H[2₂]O|mm ?Hg))?", re.I)
 THERAPY_CATEGORIES = {"pt": "PT", "physical therapy": "PT", "ot": "OT", "occupational therapy": "OT"}
 THERAPY_ORDER = {
     kind: re.compile(
@@ -105,11 +112,31 @@ def _therapy_order_kind(name: str, category: str) -> str:
     return kind if THERAPY_ORDER[kind].match(_clean(name)) else ""
 
 
+def _evd_order_setting(name: str, values: dict) -> str | None:
+    """Ignore unrelated or inactive orders. Return an empty value for an unclear EVD order."""
+    if not EVD_ORDER.match(name) or INACTIVE_TITLE.search(name):
+        return None
+    if any(_key(values[key]) != "active" for key in STATUS_FIELDS if key in values):
+        return None
+    if any(_key(values[key]) != "until discontinued" and INACTIVE_TITLE.search(values[key])
+           for key in SCHEDULE_FIELDS if key in values):
+        return None
+    # Only use the final structured field. Order comments can contain unrelated
+    # ICP limits and volumes. Preserve a unit only if it was actually supplied.
+    fields = [field.strip() for field in name.split(";")]
+    if (all(values.get(key) for key in SCHEDULE_FIELDS)
+            and len(fields) == 4 and EVD_DRAIN_MODE.fullmatch(fields[2])
+            and EVD_SETTING.fullmatch(fields[3])):
+        return fields[3]
+    return ""
+
+
 def validate_active_orders(data: dict | None) -> None:
     """Validate the small saved snapshot without accepting arbitrary source fields."""
     if data is None:
         return
-    if not isinstance(data, dict) or set(data) - {"mechanical_prophylaxis", "therapy_orders", "pca_settings"} != {"schema", "rows", "capd_ordered"}:
+    optional = {"mechanical_prophylaxis", "therapy_orders", "pca_settings", "evd_setting"}
+    if not isinstance(data, dict) or set(data) - optional != {"schema", "rows", "capd_ordered"}:
         raise ValueError("The active orders record has an invalid structure.")
     if type(data["schema"]) is not int or data["schema"] != 1 or type(data["capd_ordered"]) is not bool:
         raise ValueError("The active orders record has an invalid version or CAPD order flag.")
@@ -126,6 +153,9 @@ def validate_active_orders(data: dict | None) -> None:
             raise ValueError("The therapy order flags are invalid.")
     if "pca_settings" in data:
         validate_pca_settings(data["pca_settings"])
+    if "evd_setting" in data and not (isinstance(data["evd_setting"], str)
+                                      and EVD_SETTING.fullmatch(data["evd_setting"])):
+        raise ValueError("The ordered EVD setting is invalid.")
     for row in data["rows"]:
         if not isinstance(row, dict) or set(row) != {"category", "name", "frequency", "duration"}:
             raise ValueError("An active order row has an invalid structure.")
@@ -161,6 +191,7 @@ def parse_active_orders(block: str) -> ActiveOrdersResult:
     saw_empty = False
     pca_orders = {}
     pca_settings = {}
+    evd_settings = set()
 
     def finish() -> None:
         nonlocal pending
@@ -169,6 +200,10 @@ def parse_active_orders(block: str) -> ActiveOrdersResult:
         is_capd = category == "nursing" and _key(pending["name"]) == CAPD_TITLE
         mechanical = _mechanical_order_kind(pending["name"]) if category == "nursing" else ""
         therapy = _therapy_order_kind(pending["name"], category)
+        if category == "nursing":
+            setting = _evd_order_setting(pending["name"], pending["fields"])
+            if setting is not None:
+                evd_settings.add(setting)
         pca = pca_drug(pending["name"]) if category == "medications" else ""
         if pca:
             values = pending["fields"]
@@ -284,6 +319,10 @@ def parse_active_orders(block: str) -> ActiveOrdersResult:
             saw_entry = True
             in_comments = False
         finish()
+        if len(evd_settings) == 1 and "" not in evd_settings:
+            data["evd_setting"] = evd_settings.pop()
+        elif len(evd_settings) > 1:
+            out.issues.append("EVD orders differ. Check the setting in Epic.")
         pca_records = bind_pca_settings(pca_settings, pca_orders)
         if pca_records:
             data["pca_settings"] = pca_records
@@ -497,6 +536,14 @@ def neuro_care_text(sheet: dict | None) -> str:
     if data["capd_ordered"]:
         items.append("CAPD screening")
     return ", ".join(items)
+
+
+def ordered_evd_setting(sheet: dict) -> str:
+    """Use only a validated, visible active-order snapshot."""
+    data = sheet.get("active_orders")
+    if not isinstance(data, dict) or "evd_setting" not in data:
+        return ""
+    return (_visible_active_orders(sheet) or {}).get("evd_setting", "")
 
 
 def respiratory_imaging_text(sheet: dict | None) -> str:

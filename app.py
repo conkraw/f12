@@ -1,4 +1,4 @@
-"""PICU Handoff v6.155: landscape Word notes and attestations."""
+"""PICU Handoff v6.156: therapy groups, ordered EVD setting and reticulocyte trends."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -21,7 +21,7 @@ from github_store import GitHubConfig, GitHubVault, StorageError
 from error_store import APP_VERSION, ErrorJournal, new_error_event
 from import_review import review_summary, diagnostic_text, SECTIONS as REVIEW_SECTIONS
 from models import (MAX_FIELD, SYSTEMS, ValidationError, new_sheet, new_vault,
-                    normalize_room, save_sheet_in, validate_vault, validate_sheet,
+                    normalize_room, save_sheet_in, validate_vault, validate_sheet, hematology_labs_summary,
                     upgrade_vault, fields_with_medications, respiratory_text, automatic_vitals, SCHEMA_VERSION, DEFAULT_ROOMS, section_label)
 from infusion_rates import ADMIN_FIELDS, ADMIN_STATUSES, ADMIN_STATUS_LABELS, continuous_order, merge_admin_edits
 from medication_admin import DOSE_ADMIN_KEY, DOSE_ORDER_FIELDS, dose_admin_summary
@@ -60,11 +60,11 @@ from difficult_airway import (empty_airway, validate_airway, collect_airway, air
                               FIELDS as AIRWAY_FIELDS, TEXT_LIMITS as AIRWAY_LIMITS,
                               MASK_OPTIONS, PASSAGE_OPTIONS)
 from labs import validate_labs
-from lab_windows import (cardiac_labs_summary, theophylline_summary, id_summary, laboratory_data, window_help,
+from lab_windows import (cardiac_labs_summary, nitric_oxide_summary, theophylline_summary, id_summary, laboratory_data, window_help,
                          display_clock, clock as display_time)
 from problem_review import (suggestions, empty_review, validate_review, set_decision, limitation_notes,
                             LOW_RULES, LABELS as PROBLEM_LAB_LABELS, STATUSES as PROBLEM_STATUSES)
-from cbc import validate_cbc, cbc_summary, cbc_selection_issues
+from cbc import validate_cbc, cbc_summary, cbc_selection_issues, retic_summary
 from recurring_orders import validate_orders, selected_orders, orders_text, order_line, recurring_frequency
 from blood_gases import FIELDS as GAS_FIELDS, validate_gases, latest_sample, gas_summary, legacy_gases
 from vitals import validate_vitals, text_by_system
@@ -1181,6 +1181,7 @@ def cbc_editor(sheet: dict) -> None:
     st.subheader("CBC / absolute counts")
     data = sheet["cbc"]
     st.caption("Q keeps each CBC column together. Standard hemoglobin is preferred over ISTAT across the supplied snapshot. ANC and ALC are the latest absolute counts across automatic/manual rows, with their own dates. No percentages are converted.")
+    st.caption("Hematology shows the latest two absolute reticulocyte counts from Q, earlier to later. A single result appears on its own.")
     if data is None:
         st.caption("No Q snapshot yet. Earlier G-block CBC rows remain available until a Q block replaces their display.")
         return
@@ -1298,10 +1299,14 @@ def labs_vitals_editor(sheet: dict) -> None:
     if lysis:
         st.markdown('<div style="white-space:pre-wrap">Hematology:\n' + clinical_markup(lysis) + '</div>', unsafe_allow_html=True)
         st.caption("Lysis Labs shows the two latest available results for each test within the lactate 24-hour window, older to newer. A single result appears without an arrow. Recorded dates, values, units and flags stay in the editor.")
+    if retic_summary(sheet):
+        st.markdown('<div style="white-space:pre-wrap">' + clinical_markup(retic_summary(sheet)) + '</div>', unsafe_allow_html=True)
+    if nitric_oxide_summary(sheet):
+        st.text(nitric_oxide_summary(sheet))
     if cardiac_labs_summary(sheet):
         st.text("Cardiovascular: " + cardiac_labs_summary(sheet))
         st.caption("Lactate shows the earliest and latest usable results in the rolling 24-hour display window. The printed result omits the source code. All original codes, dates, flags and units remain in the editor. NT-proBNP shows the latest from all supplied dates. The original dates remain visible.")
-    st.caption("Cardiovascular shows the latest METHB as Methemoglobin and O2SATV as SvO2 within 24 hours. Include collection times to use results from yesterday. A date-only result is included only when the start of that Eastern date is within 24 hours.")
+    st.caption("Methemoglobin (METHB) appears under Nitric Oxide Therapy when C lists nitric oxide. Otherwise it appears in Cardiovascular with SvO2. Both use the latest result within 24 hours. Include collection times for results from yesterday.")
     if id_summary(sheet):
         st.text("Infectious Disease:\n" + id_summary(sheet))
     st.caption("Glucose is in the BMP tree. Mg and phosphorus are below it. Albumin stays in Hepatic. Coagulation, including Anti-Xa (HEPLMW), is immediately below Hepatic in the lab results. CRP and procalcitonin (PROCAL) remain in ID below temperature. The latest eligible THEOPH result prints directly below a visible aminophylline order, once. Without a visible aminophylline order it remains in Respiratory.")
@@ -2300,7 +2305,7 @@ def main() -> None:
         st.button("Home", key="home_screen", on_click=return_home, args=(store,),
                   help="Save all open handoffs and return to the starting screen.", use_container_width=True)
         st.header("PICU Handoff")
-        st.caption(f"Version {APP_VERSION} | Word notes and attestations")
+        st.caption(f"Version {APP_VERSION} | PICU Handoff")
         if history_ready:
             st.caption("Respiratory mode-history parser: ready")
         else:
@@ -2494,10 +2499,22 @@ def remove_support_device(room: str, device: str) -> None:
             ss.pop(key, None)
 
 
+def remove_nitric_oxide(room: str, sheet_id: str) -> None:
+    if require_session():
+        sheet = st.session_state["drafts"].get(room)
+        if sheet and sheet["id"] == sheet_id:
+            sheet.pop("nitric_oxide_ppm", None)
+
+
 def ventilation_editor(sheet: dict) -> None:
     if sheet["ventilation"] is not None:
         invasive_editor(sheet)
-    if not sheet["ventilation"] and not sheet["noninvasive"]:
+    if "nitric_oxide_ppm" in sheet:
+        st.text(nitric_oxide_summary(sheet))
+        st.caption("C supplies the nitric oxide setpoint. Review METHB in Labs / Vitals.")
+        st.button("Remove nitric oxide from handoff", key="remove_no_" + sheet["id"],
+                  on_click=remove_nitric_oxide, args=(sheet["room"], sheet["id"]))
+    elif not sheet["ventilation"] and not sheet["noninvasive"]:
         st.caption("No automatic respiratory-support entries are currently included.")
     for device in sheet["noninvasive"]:
         st.text(format_noninvasive([device]))
@@ -2645,9 +2662,9 @@ def handoff_notes(sheet: dict) -> None:
             if section == "Neurologic" and aed_summary(sheet):
                 st.markdown('<div style="white-space:pre-wrap">' + clinical_markup(aed_summary(sheet) + "\n-----") + '</div>', unsafe_allow_html=True)
             if section == "Hematology":
-                lysis = lysis_summary(sheet)
-                if lysis:
-                    st.markdown('<div style="white-space:pre-wrap">' + clinical_markup(lysis + "\n-----") + '</div>', unsafe_allow_html=True)
+                heme_labs = hematology_labs_summary(sheet)
+                if heme_labs:
+                    st.markdown('<div style="white-space:pre-wrap">' + clinical_markup(heme_labs + "\n-----") + '</div>', unsafe_allow_html=True)
             if section == "Cardiovascular" and cardiac_labs_summary(sheet):
                 st.text(cardiac_labs_summary(sheet) + "\n-----")
             if section == "Cardiovascular" and ecls_text(sheet):
@@ -2655,7 +2672,7 @@ def handoff_notes(sheet: dict) -> None:
                 for issue in ecls_issues(sheet):
                     st.caption(issue)
             if section == "Respiratory" and respiratory_text(sheet):
-                st.text(respiratory_text(sheet) + "\n-----")
+                st.markdown('<div style="white-space:pre-wrap">' + clinical_markup(respiratory_text(sheet) + "\n-----") + '</div>', unsafe_allow_html=True)
                 st.caption("Vital signs print first, then support settings. Edit support in Respiratory support above.")
             if section == "Respiratory" and airway_clearance_devices_text(sheet):
                 st.markdown('<div style="white-space:pre-wrap">' + clinical_markup(airway_clearance_devices_text(sheet) + "\n-----") + '</div>', unsafe_allow_html=True)
@@ -4105,7 +4122,7 @@ def pacemaker_editor(sheet: dict) -> None:
 
 def devices_editor(sheet: dict) -> None:
     with st.expander("Devices / airway and neuro drains", expanded=False):
-        st.caption("U adds the bottom device inventory. V adds EVD status to Neurologic. Lumbar drain status appears below WAT-1 in Neurologic. Removed ETTs are airway history, not a current airway. Other removed devices are excluded.")
+        st.caption("U adds the bottom device inventory. V adds EVD status to Neurologic. AH supplies the ordered setting from the Drain/Tube Care order when it is clear which EVD it applies to. Lumbar drain status appears below WAT-1 in Neurologic. Removed ETTs are airway history, not a current airway. Other removed devices are excluded.")
         st.caption("Vascular line days use today's Eastern date, with the insertion date counted as Day 1.")
         if devices_markup(sheet):
             st.markdown('<div style="white-space:pre-wrap">' + devices_markup(sheet) + '</div>', unsafe_allow_html=True)
@@ -4205,7 +4222,7 @@ def update_gi_admin(rule_key: tuple, key: str, store: GitHubVault | None) -> Non
 
 def gi_admin(store: GitHubVault | None) -> None:
     with st.expander("FEN/GI display choices", expanded=False):
-        st.caption("Automatic GI prophylaxis: famotidine, omeprazole, pantoprazole. Automatic Bowel Regimen: docusate, lactulose, polyethylene glycol, glycerin suppositories, sennosides. Diuretics: bumetanide, chlorothiazide, furosemide. Antiemetics: ondansetron (Zofran). Endocrine Medications: levothyroxine, insulin including Lantus, and metformin. These are display groups, not inferred indications.")
+        st.caption("Automatic GI prophylaxis: famotidine, omeprazole, pantoprazole. Automatic Bowel Regimen: docusate, lactulose, polyethylene glycol, glycerin suppositories, sennosides. Diuretics: bumetanide, chlorothiazide, furosemide. Antiemetics: ondansetron (Zofran). Endocrine Medications: levothyroxine, insulin including Lantus, and metformin. FEN / GI also groups cholecalciferol under Vitamin D Supplementation and potassium supplements under Hypokalemia. These headings organize medications and do not establish a diagnosis.")
         st.caption("To override a default, use a medication's FEN/GI display control. Choosing another system turns off its automatic GI grouping. The original order and hidden-medication choice stay intact.")
         rules = st.session_state["vault"]["settings"]["medication_gi_groups"]
         for index, rule in enumerate(rules):
@@ -4297,6 +4314,7 @@ def group_admin(store: GitHubVault | None) -> None:
         st.file_uploader("Or upload CDC bmi-age-2022.csv (public reference only)", type=["csv"], key="bmi_public_reference_upload", on_change=upload_bmi_reference)
     with st.expander("Medication subgroup choices", expanded=False):
         st.caption("DVT Prophylaxis: enoxaparin and heparin with an explicit Units/kg/hr Dose. Fever Control: acetaminophen. NSAIDS: systemic ibuprofen, naproxen and related medications. Aspirin and cangrelor remain under Antiplatelet Therapy. PRN: the requested sedative PRNs. Paralytic PRN: rocuronium, cisatracurium and vecuronium PRNs.")
+        st.caption("Vecuronium infusions appear under Paralytic Infusions in Neurologic. Alprostadil appears under Prostaglandin Therapy in Cardiovascular. Peramivir and oseltamivir appear together in Infectious Disease.")
         st.caption("Neurologic: melatonin/trazodone under Insomnia, baclofen under Antispasmodic, and gabapentin/pregabalin under Neuromodulation. Infusions, PRN and paralytic groups come first after observations; other category headings are alphabetical.")
         st.caption("Neurologic also includes ocular lubricants under Eye Care/Lubricants, amantadine under Neurorecovery/Neurostimulant, enteral fish oil under Neurorecovery Supplement, and pyridoxine under Antiepileptic Adjunct. Hematology includes ferrous sulfate under Iron Deficiency Anemia and hydroxyurea under Sickle Cell Anemia.")
         st.caption("Respiratory: Airway/Cerebral Steroids, Beta-Agonist, Anticholinergic, Methylxanthine, Corticosteroid, Airway Tone Modulator, Inhaled Corticosteroids, Pulmonary Hypertension, and Antisialorrhea Agents. Cardiovascular: Antiarrhythmics, Antihypertensives, Inotrope Infusions, Vasopressors, Adrenocortical Support, and Vasodilators. Lidocaine is automatic only for an IV infusion. Endocrine Medications is in FEN/GI display choices.")

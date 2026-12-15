@@ -288,7 +288,12 @@ def result_cards(data: dict, include_id_panels: bool = True, blood_gas: dict | N
     groups = ordered_components(candidates)
     from cbc import cbc_cards, cbc_component
     cards = cbc_cards(data, cbc)
-    consumed = {key for key in groups if cbc_component(key)}
+    # A G-only RETICNUM result still belongs in the lower labs. Only Q
+    # supplies the separate absolute reticulocyte trend in Hematology.
+    has_q_retics = any(cbc_component(row['component']) == 'RETICNUM'
+                       for row in (cbc or {}).get('rows', []))
+    consumed = {key for key in groups if cbc_component(key)
+                and (has_q_retics or cbc_component(key) != 'RETICNUM')}
     # Theophylline is displayed once in RESP, not again in the bottom lab area.
     consumed.add('THEOPH')
     consumed.add('VANCOTROUGH')

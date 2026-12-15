@@ -21,14 +21,57 @@ from iv_fluids import is_iv_fluid
 from feeds import feeding_method
 
 FIXED_GI_GROUPS = ("hypocalcemia", "hyponatremia", "zinc_deficiency")
-MODES = ("auto", "prophylaxis", "bowel", "diuretic", "antiemetic", "endocrine", "prokinetic", "tpn", "hypoglycemia", "probiotic", "iv_fluids") + FIXED_GI_GROUPS + ("other",)
-MODE_LABELS = {"auto": "Automatic", "prophylaxis": "GI prophylaxis", "bowel": "Bowel Regimen", "diuretic": "Diuretics", "antiemetic": "Antiemetics", "endocrine": "Endocrine Medications", "prokinetic": "Prokinetic Agents", "tpn": "TPN", "hypoglycemia": "Hypoglycemia:", "probiotic": "Probiotic", "iv_fluids": "Intravenous Fluids", "hypocalcemia": "Hypocalcemia", "hyponatremia": "Hyponatremia", "zinc_deficiency": "Zinc Deficiency", "other": "No GI grouping"}
-GROUP_NAMES = {"prophylaxis": "GI prophylaxis", "bowel": "Bowel Regimen", "diuretic": "Diuretics", "antiemetic": "Antiemetics", "endocrine": "Endocrine Medications", "prokinetic": "Prokinetic Agents", "tpn": "TPN", "hypoglycemia": "Hypoglycemia:", "probiotic": "Probiotic", "iv_fluids": "Intravenous Fluids", "hypocalcemia": "Hypocalcemia", "hyponatremia": "Hyponatremia", "zinc_deficiency": "Zinc Deficiency"}
+GROUP_NAMES = {
+    "prophylaxis": "GI prophylaxis", "bowel": "Bowel Regimen", "diuretic": "Diuretics",
+    "antiemetic": "Antiemetics", "endocrine": "Endocrine Medications", "prokinetic": "Prokinetic Agents",
+    "tpn": "TPN", "hypoglycemia": "Hypoglycemia:", "probiotic": "Probiotic", "iv_fluids": "Intravenous Fluids",
+    "hypocalcemia": "Hypocalcemia", "hyponatremia": "Hyponatremia", "zinc_deficiency": "Zinc Deficiency",
+    "vitamin_d": "Vitamin D Supplementation", "hypokalemia": "Hypokalemia",
+}
+MODE_LABELS = {"auto": "Automatic", **GROUP_NAMES, "other": "No GI grouping"}
+MODES = tuple(MODE_LABELS)
 
 _FIXED_SUPPLEMENT = re.compile(r"^(calcium\s+carbonate|sodium\s+chloride|nacl|zinc\s+acetate)(?=$|[\s(])")
 _NONENTERAL_ROUTE = re.compile(r"\biv\b|intraven|intraosse|intraarter|intracath|intramus|subcut|topical|dermal|cutaneous|extern|ophthalm|otic|eye|ear|nasal|nostril|nebul|inhal|respir|tracheal|irrig|rectal", re.I)
 _NONENTERAL_FORM = re.compile(r"\b(?:injection|injectable|infusion|iv|ivpb|intravenous|intramuscular|subcutaneous|flush|lock|nebulizer|nebuliser|nebulization|nebulisation|nebulized|nebulised|inhalation|inhaled|nasal|spray|ophthalmic|otic|topical|cream|ointment|gel|irrigation|enema|suppository)\b")
 _ENTERAL_FORM = re.compile(r"\b(?:enteral|oral|tablet|tablets|capsule|capsules|chewable)\b")
+_VITAMIN_D = re.compile(r"^(?:cholecalciferol|vitamin d[ -]?3)(?=$|[\s(,])")
+_POTASSIUM = re.compile(r"^(?:potassium (?:chloride|supplements?|supplementation|repletion|replacement)"
+                        r"|kcl|klor-con|k-dur)(?=$|[\s(,])")
+
+
+def _enteral_route(route: str) -> bool:
+    return (route in {"oral", "po", "enteral", "by mouth", "per os", "gastric", "intragastric",
+                      "feeding tube", "per feeding tube", "via feeding tube"}
+            or feeding_method(route) != "UNK")
+
+
+def supplement_group(row: dict, name: str) -> str:
+    """Group standalone supplements, never a potassium-containing maintenance fluid."""
+    potassium = _POTASSIUM.match(name)
+    if not (potassium or _VITAMIN_D.match(name)):
+        return ""
+    if re.search(r"\b(?:with|plus|and|maintenance|additive|tpn|ppn|parenteral nutrition|flush|lock)\b|"
+                 r"(?:chloride|kcl|cholecalciferol|d[ -]?3)\s*[-+/]\s*[a-z]", name):
+        return ""
+    route = normalized(row.get("route", ""))
+    if potassium and route in {"iv", "intravenous"}:
+        # A separate intermittent electrolyte order can be a piggyback.
+        # A concentration, carrier, or mL/hr rate alone cannot establish one.
+        frequency = normalized(row.get("frequency", ""))
+        if (not frequency or re.search(r"\b(?:continuous|titrat\w*)\b", frequency)
+                or row.get("infusion_mode") == "infusion" or _ENTERAL_FORM.search(name)):
+            return ""
+        if re.search(r"\b(?:ivpb|replacement|repletion)\b", name) or re.fullmatch(
+                r"(?:\d+(?:\.\d+)?|\.\d+)\s*meq(?:/kg)?(?:\s*\(dosing weight\))?",
+                normalized(row.get("dose", ""))):
+            return "hypokalemia"
+        return ""
+    if _NONENTERAL_ROUTE.search(route) or _NONENTERAL_FORM.search(name):
+        return ""
+    if (route and not _enteral_route(route)) or (not route and not _ENTERAL_FORM.search(name)):
+        return ""
+    return "hypokalemia" if potassium else "vitamin_d"
 
 
 def fixed_gi_group(row: dict) -> str:
@@ -47,9 +90,7 @@ def fixed_gi_group(row: dict) -> str:
     route = normalized(row.get("route", ""))
     if _NONENTERAL_ROUTE.search(route):
         return ""
-    enteral = (route in {"oral", "po", "enteral", "by mouth", "per os", "gastric", "intragastric",
-                         "feeding tube", "per feeding tube", "via feeding tube"}
-               or feeding_method(route) != "UNK")
+    enteral = _enteral_route(route)
     if route and not enteral:
         return ""
     ingredient = re.sub(r"\s+", " ", matched[1])
@@ -65,6 +106,9 @@ def automatic_group(row: dict) -> str:
     if requested:
         return requested
     name = match_name(row.get("name", ""))
+    supplement = supplement_group(row, name)
+    if supplement:
+        return supplement
     # Match the generic genus at the start of the product name.
     # No probiotic indication or dose is inferred.
     if re.match(r"^lactobacillus(?=$|[\s(,./])", name):

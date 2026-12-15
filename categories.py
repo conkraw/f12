@@ -12,14 +12,16 @@ import uuid
 from medications import DESTINATIONS, OR_PREFIX, _apply_override_default, ignored, is_override_pull, is_bupivacaine, match_name, normalized, visible
 from airway_clearance import (broad_sodium_chloride_rule_applies,
                              is_sodium_chloride_3_percent_nebulizer)
-from medication_groups import FIXED_HANDOFF_GROUPS, fixed_handoff_group
+from medication_groups import (ALPROSTADIL, FIXED_HANDOFF_GROUPS, OSELTAMIVIR, PERAMIVIR, VECURONIUM,
+                               _starts, automatic_group, fixed_handoff_group)
 
 SETTINGS_KEYS = {"medication_categories", "medication_category_rules"}
 CATEGORY_SYSTEMS = tuple(x for x in DESTINATIONS if x not in ("Labs", "Ignore"))
 # These built-ins were introduced without changing the saved archive schema.
 BACKFILLED_BUILTIN_IDS = ("group:epidural", "group:chemotherapy", "group:leukotriene_receptor_antagonist",
                           "gi:probiotic", "group:adh_analog", "group:airway_clearance", "gi:iv_fluids",
-                          "gi:hypocalcemia", "gi:hyponatremia", "gi:zinc_deficiency") + tuple(
+                          "gi:hypocalcemia", "gi:hyponatremia", "gi:zinc_deficiency",
+                          "group:prostaglandin", "gi:vitamin_d", "gi:hypokalemia") + tuple(
                               "group:" + group for group in FIXED_HANDOFF_GROUPS)
 
 
@@ -247,8 +249,25 @@ def matching_target(row: dict, settings: dict) -> str:
         if rule["route"] and rule["route"] != route or rule["frequency"] and rule["frequency"] != frequency:
             continue
         if name == term or (rule["match"] == "prefix" and name.startswith(term) and len(name) > len(term) and not name[len(term)].isalnum()):
+            # A single generic vecuronium rule cannot distinguish the drip
+            # from the PRN injection. Keep exact and frequency-specific choices.
+            if (rule["match"] == "prefix" and not rule["frequency"] and term in VECURONIUM
+                    and rule["target"] in {"system:Neurologic", "infusion:Neurologic", "group:sedative_prn",
+                                           "group:paralytic_prn", "group:paralytic_infusion"}
+                    and automatic_group(row) in {"paralytic_prn", "paralytic_infusion"}):
+                continue
             matches.append(((rule["match"] == "exact", len(term), bool(rule["route"]), bool(rule["frequency"])), rule["target"]))
     return max(matches)[1] if matches else ""
+
+
+def _tamiflu_category(settings: dict, definitions: dict) -> str:
+    """Use an unambiguous existing ID heading without inheriting a hide/ignore rule."""
+    targets = {rule["target"] for rule in settings.get("medication_category_rules", [])
+               if _starts(match_name(rule["name"]), OSELTAMIVIR)
+               and not is_override_pull(rule["name"])
+               and (rule["target"].startswith("custom:") or rule["target"] == "group:antiviral")
+               and definitions.get(rule["target"], {}).get("section") == "Infectious Disease"}
+    return targets.pop() if len(targets) == 1 else ""
 
 
 def legacy_target(row: dict) -> str:
@@ -271,7 +290,7 @@ def legacy_target(row: dict) -> str:
 
 
 def apply_category_rules(rows: list[dict], settings: dict) -> list[dict]:
-    from fen_gi import fixed_gi_group
+    from fen_gi import fixed_gi_group, supplement_group
     validate_settings(settings)
     items = catalog(settings)
     defaults = {c["id"]: c for c in default_categories()}
@@ -305,8 +324,15 @@ def apply_category_rules(rows: list[dict], settings: dict) -> list[dict]:
             and (not rule["route"] or rule["route"] == normalized(row.get("route", "")))
             and (not rule["frequency"] or rule["frequency"] == normalized(row.get("frequency", "")))
             for rule in settings.get("medication_category_rules", [])))
+        # Do not let an automatic heading or a generic rule restore an
+        # explicitly ignored order when refreshing an older handoff.
+        name = match_name(row["name"])
+        retain_ignore = (was_ignored and not override and not exact_restore
+                         and (saline_nebulizer or requested_group or requested_gi
+                              or _starts(name, ALPROSTADIL + VECURONIUM + PERAMIVIR + OSELTAMIVIR)
+                              or supplement_group(row, name)))
         if (target == "system:Ignore" or (not target and (ignored(row) or (rejected_broad_rule and was_ignored)))
-                or ((saline_nebulizer or requested_group or requested_gi) and was_ignored and not override and not exact_restore)):
+                or retain_ignore):
             row["section"] = "Ignore"
             row["category_path"] = target_snapshot("system:Ignore", items)
             continue
@@ -343,6 +369,9 @@ def apply_category_rules(rows: list[dict], settings: dict) -> list[dict]:
             # left intact. Without settings evidence, old sections are retained.
             from medications import destination_for
             row["section"] = destination_for(row["name"], settings.get("medication_mappings", []), row.get("route", ""))
+        if (not target and _starts(name, PERAMIVIR)
+                and row.get("group_mode", "auto") == row.get("gi_mode", "auto") == "auto"):
+            target = _tamiflu_category(settings, definitions)
         if target:
             row["category_path"] = target_snapshot(target, items)
         else:
