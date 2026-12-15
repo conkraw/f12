@@ -1,4 +1,4 @@
-"""PICU Handoff v6.156: therapy groups, ordered EVD setting and reticulocyte trends."""
+"""PICU Handoff v6.157: support numeric nitric oxide setpoints in Epic exports."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -2511,7 +2511,7 @@ def ventilation_editor(sheet: dict) -> None:
         invasive_editor(sheet)
     if "nitric_oxide_ppm" in sheet:
         st.text(nitric_oxide_summary(sheet))
-        st.caption("C supplies the nitric oxide setpoint. Review METHB in Labs / Vitals.")
+        st.caption("Section C supplies the nitric oxide Set value in ppm. Review METHB in Labs / Vitals.")
         st.button("Remove nitric oxide from handoff", key="remove_no_" + sheet["id"],
                   on_click=remove_nitric_oxide, args=(sheet["room"], sheet["id"]))
     elif not sheet["ventilation"] and not sheet["noninvasive"]:

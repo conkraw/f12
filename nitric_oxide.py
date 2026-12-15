@@ -12,7 +12,9 @@ _NITRIC = re.compile(r"Nitric\s+Oxide", re.I)
 _SET = re.compile(r"Parts\s+per\s+Million\s+Nitric\s+Oxide\s+Set(?:\s*:\s*|\t+|$)(.*)", re.I)
 _END = re.compile(r"(?:.*\bSettings|All Vent Modes|(?:Non[- ]?)?Invasive Ventilation)\s*:?", re.I)
 _NUMBER = r"(?:[0-9]{1,9}(?:\.[0-9]{1,9})?|\.[0-9]{1,9})"
-_PPM = re.compile(r"(" + _NUMBER + r")\s*ppm", re.I)
+# The exact Set label already specifies parts per million. Some Epic exports
+# repeat the unit in the value, while others contain only the number.
+_PPM = re.compile(r"(" + _NUMBER + r")(?:\s*ppm)?", re.I)
 
 
 def validate_nitric_oxide(ppm: str) -> None:
