@@ -78,6 +78,7 @@ def utc_now() -> str:
 
 
 def normalize_room(value: str) -> str:
+    """Validate a room key, including keys in previously saved handoffs."""
     value = value.strip().upper()
     if not re.fullmatch(r"[A-Z0-9][A-Z0-9 -]{0,15}", value):
         raise ValidationError("Use a room label of 1 to 16 letters, digits, spaces or hyphens. Do not enter a patient name.")
@@ -86,6 +87,44 @@ def normalize_room(value: str) -> str:
     if digits in PRESET_NUMBERS:
         return "P" + digits
     return value
+
+
+def normalize_room_entry(value: str) -> str:
+    """Format a typed room without changing labels such as OR, ER or 4401-A."""
+    label = normalize_room(value)
+    match = re.fullmatch(r"P*(4[0-9]{3})", label)
+    return "P" + match[1] if match else label
+
+
+def room_renames(rooms) -> tuple[dict[str, str], set[str]]:
+    """Only rename a handoff when it has a unique destination."""
+    groups = {}
+    for room in set(rooms):
+        groups.setdefault(normalize_room_entry(room), []).append(room)
+    changes = {keys[0]: label for label, keys in groups.items()
+               if len(keys) == 1 and keys[0] != label}
+    conflicts = {label for label, keys in groups.items() if len(keys) > 1}
+    return changes, conflicts
+
+
+def relabel_sheets(sheets: dict, changes: dict) -> dict:
+    """Keep the sheet ID, contents and timestamps, including empty draft bases."""
+    return {changes.get(key, key): (dict(sheet, room=changes[key])
+            if key in changes and sheet is not None else sheet)
+            for key, sheet in sheets.items()}
+
+
+def format_vault_rooms(vault: dict, changes: dict, conflicts: set) -> dict:
+    settings = vault["settings"]
+    labels = []
+    for room in settings["rooms"]:
+        target = normalize_room_entry(room)
+        labels.append(room if target in conflicts else target)
+    labels = list(dict.fromkeys(labels))
+    if labels == settings["rooms"] and not changes:
+        return vault
+    return dict(vault, settings=dict(settings, rooms=labels),
+                rooms=relabel_sheets(vault["rooms"], changes))
 
 
 def new_sheet(room: str) -> dict:
@@ -240,6 +279,11 @@ def apply_diagnoses(sheet: dict, diagnosis_text: str, destination: str, append: 
 
 
 def upgrade_vault(vault: dict) -> dict:
+    vault = upgrade_vault_schema(vault)
+    return format_vault_rooms(vault, *room_renames(vault["rooms"]))
+
+
+def upgrade_vault_schema(vault: dict) -> dict:
     """Migrate schemas 1-25 without replacing keys, notes or saved mappings."""
     if not isinstance(vault, dict):
         raise ValidationError("The encrypted archive has an invalid structure.")

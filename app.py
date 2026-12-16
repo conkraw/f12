@@ -1,4 +1,4 @@
-"""PICU Handoff v6.157: support numeric nitric oxide setpoints in Epic exports."""
+"""PICU Handoff v6.158 automatically prefixes four-digit rooms starting with 4."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -22,7 +22,8 @@ from error_store import APP_VERSION, ErrorJournal, new_error_event
 from import_review import review_summary, diagnostic_text, SECTIONS as REVIEW_SECTIONS
 from models import (MAX_FIELD, SYSTEMS, ValidationError, new_sheet, new_vault,
                     normalize_room, save_sheet_in, validate_vault, validate_sheet, hematology_labs_summary,
-                    upgrade_vault, fields_with_medications, respiratory_text, automatic_vitals, SCHEMA_VERSION, DEFAULT_ROOMS, section_label)
+                    normalize_room_entry, room_renames, relabel_sheets, format_vault_rooms,
+                    upgrade_vault_schema, fields_with_medications, respiratory_text, automatic_vitals, SCHEMA_VERSION, DEFAULT_ROOMS, section_label)
 from infusion_rates import ADMIN_FIELDS, ADMIN_STATUSES, ADMIN_STATUS_LABELS, continuous_order, merge_admin_edits
 from medication_admin import DOSE_ADMIN_KEY, DOSE_ORDER_FIELDS, dose_admin_summary
 from medications import (DESTINATIONS, format_medication, suggested_key, upsert_rule,
@@ -533,9 +534,19 @@ def open_room(store: GitHubVault | None = None) -> None:
     choice = ss.get("room_choice", "")
     if choice == "Choose a room":
         return
-    value = ss.get("other_room", "") if choice == "Other room" else choice
     try:
-        room = normalize_room(value)
+        if choice == "Other room":
+            room = normalize_room_entry(ss.get("other_room", ""))
+            changes, conflicts = room_renames(ss["vault"]["rooms"].keys() | ss.get("drafts", {}).keys())
+            if room in conflicts:
+                raise ValidationError("Multiple handoffs match this room. Select the exact label from the room list to review them.")
+            if room in changes.values():
+                # A callback can run before the first rerender after an update.
+                upgrade_existing_session()
+        else:
+            # An existing selection identifies a specific saved record, even
+            # if two older handoffs differ only by their P prefix.
+            room = normalize_room(choice)
     except ValidationError as exc:
         note(str(exc), "error")
         return
@@ -1953,12 +1964,52 @@ def clear_ventilation() -> None:
 
 
 def upgrade_existing_session() -> None:
+    _upgrade_session_schema()
+    ss = st.session_state
+    vault = ss.get("vault")
+    if not vault:
+        return
+    # Keep open drafts and their original saved versions under the same key.
+    keys = vault["rooms"].keys() | ss.get("drafts", {}).keys() | ss.get("base_sheets", {}).keys()
+    changes, conflicts = room_renames(keys)
+    formatted = format_vault_rooms(vault, changes, conflicts)
+    if formatted is vault:
+        return
+    # Removing the prefixed half of an older pair frees its label for the
+    # survivor. Keep the original key so Undo can restore both records.
+    removed = ss.get("removed_room")
+    if removed:
+        for source, target in changes.items():
+            survivor = vault["rooms"].get(source) or ss.get("drafts", {}).get(source)
+            if target == removed["room"] and survivor:
+                removed["renamed_survivor"] = (source, survivor["id"])
+    if ss.get("admin_rooms") == "\n".join(vault["settings"]["rooms"]):
+        ss["admin_rooms"] = "\n".join(formatted["settings"]["rooms"])
+    retire_changed_downloads(vault, formatted)
+    ss["vault"] = formatted
+    _relabel_open_rooms(changes)
+
+
+def _relabel_open_rooms(changes: dict) -> None:
+    ss = st.session_state
+    for key in ("drafts", "base_sheets"):
+        if key in ss:
+            ss[key] = relabel_sheets(ss[key], changes)
+    for key in ("current_room", "room_choice", "custom_room_remove_choice"):
+        if ss.get(key) in changes:
+            ss[key] = changes[ss[key]]
+    for key in ("print_rooms", "print_room_options"):
+        if key in ss:
+            ss[key] = [changes.get(room, room) for room in ss[key]]
+
+
+def _upgrade_session_schema() -> None:
     ss = st.session_state
     vault = ss.get("vault")
     if not vault or vault.get("schema") == SCHEMA_VERSION:
         return
     old_schema, old_settings = vault["schema"], deepcopy(vault["settings"])
-    converted = upgrade_vault(vault)
+    converted = upgrade_vault_schema(vault)
     changes = {}
     for key in ("drafts", "base_sheets"):
         changes[key] = {}
@@ -1969,7 +2020,7 @@ def upgrade_existing_session() -> None:
             previous = {"schema": old_schema, "settings": old_settings, "rooms": {room: sheet}}
             if old_schema >= 18:
                 previous["reset_generation"] = vault.get("reset_generation", "")
-            changes[key][canonical] = None if sheet is None else upgrade_vault(previous)["rooms"][canonical]
+            changes[key][canonical] = None if sheet is None else upgrade_vault_schema(previous)["rooms"][canonical]
     ss.update(vault=converted, **changes)
     for key in ("current_room", "room_choice"):
         if ss.get(key) and ss[key] not in ("Choose a room", "Other room"):
@@ -2722,6 +2773,10 @@ def handoff_page(store: GitHubVault | None) -> None:
     st.caption(compact_help(guide))
     settings = ss["vault"]["settings"]
     choices = list(dict.fromkeys(settings["rooms"] + list(ss["vault"]["rooms"]) + list(ss.get("drafts", {}))))
+    _, conflicts = room_renames(ss["vault"]["rooms"].keys() | ss.get("drafts", {}).keys())
+    if conflicts:
+        st.warning("Multiple handoffs match " + ", ".join(sorted(conflicts)) +
+                   ". Review each original label in the room list before making changes.")
     if "room_choice" not in ss:
         ss["room_choice"] = ss.get("current_room", "Choose a room")
     select, save, print_action, tools = st.columns([3, 1.3, 1.8, 1.3], vertical_alignment="bottom")
@@ -2740,7 +2795,8 @@ def handoff_page(store: GitHubVault | None) -> None:
     with tools:
         handoff_tools(store, choices)
     if ss.get("room_choice") == "Other room":
-        st.text_input("Other room number", key="other_room", max_chars=16)
+        st.text_input("Other room number", key="other_room", max_chars=16,
+                      help="Four digits starting with 4 get a single P automatically. OR and ER stay unchanged.")
         st.button("Open room", on_click=open_room, args=(store,))
         attention = workspace_attention(None, ss)
         if attention:
@@ -3287,7 +3343,7 @@ def save_admin_settings(store: GitHubVault | None) -> None:
         return
     ss = st.session_state
     try:
-        rooms = list(dict.fromkeys(normalize_room(line) for line in ss.get("admin_rooms", "").splitlines() if line.strip()))
+        rooms = list(dict.fromkeys(normalize_room_entry(line) for line in ss.get("admin_rooms", "").splitlines() if line.strip()))
         candidate = deepcopy(ss["vault"])
         candidate["settings"].update(diagnoses_destination=ss["admin_diagnosis_dest"], rooms=rooms)
         commit(candidate, store)
@@ -3435,10 +3491,18 @@ def undo_room_removal(store: GitHubVault | None) -> None:
     if not removed:
         return
     room = removed["room"]
+    reverse = {}
     if room in custom_room_names():
-        note("That room has been added again. Undo will not overwrite it.", "error")
-        return
+        source, expected_id = removed.get("renamed_survivor", (None, None))
+        survivor = ss["vault"]["rooms"].get(room) or ss.get("drafts", {}).get(room)
+        if not source or source in custom_room_names() or not survivor or survivor["id"] != expected_id:
+            note("That room has been added again. Undo will not overwrite it.", "error")
+            return
+        reverse = {room: source}
     candidate = deepcopy(ss["vault"])
+    if reverse:
+        candidate["rooms"] = relabel_sheets(candidate["rooms"], reverse)
+        candidate["settings"]["rooms"] = [reverse.get(r, r) for r in candidate["settings"]["rooms"]]
     if removed["listed"] or removed["saved"] is None:
         candidate["settings"]["rooms"].append(room)
     if removed["saved"] is not None:
@@ -3448,6 +3512,8 @@ def undo_room_removal(store: GitHubVault | None) -> None:
     except (ValueError, StorageError) as exc:
         note("Undo was not saved. " + str(exc), "error")
         return
+    if reverse:
+        _relabel_open_rooms(reverse)
     if removed["draft"] is not None:
         ss.setdefault("drafts", {})[room] = deepcopy(removed["draft"])
         ss.setdefault("base_sheets", {})[room] = deepcopy(removed["base"])
