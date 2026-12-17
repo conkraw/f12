@@ -62,15 +62,17 @@ def test_print_all_consistent_and_no_cross_room_reuse():
     first = sheet(dose="11 kg")
     second = sheet(dose="", room="P4104")
     pdf = PdfReader(BytesIO(handoffs_pdf([first, second])))
-    assert len(pdf.pages) == 2
-    for p in pdf.pages:
-        text = p.extract_text()
+    assert len(pdf.pages) == 3
+    cover, room_one, room_two = [p.extract_text() for p in pdf.pages]
+    assert "PICU Face Page" in cover and "Med Dosing" in cover
+    assert cover.count("11 kg") == 1 and "12 kg" not in cover
+    for text in (room_one, room_two):
         assert text.index("Weight: 12 kg") < text.index("Dosing weight:")
         assert 'Z-score:' not in text
-    assert "Dosing weight: 11 kg" in pdf.pages[0].extract_text()
-    assert "Dosing weight: none" not in pdf.pages[0].extract_text()
-    assert "Dosing weight: none" in pdf.pages[1].extract_text()
-    assert "Dosing weight: 11 kg" not in pdf.pages[1].extract_text()
+    assert "Dosing weight: 11 kg" in room_one
+    assert "Dosing weight: none" not in room_one
+    assert "Dosing weight: none" in room_two
+    assert "Dosing weight: 11 kg" not in room_two
     html = without_style_tags(handoffs_html([first, second]))
     assert html.count("Dosing weight: none") == html.count("Dosing weight: 11 kg") == 1
 

@@ -12,16 +12,16 @@ from print_time import eastern_print_time
 from safety_cover import COVER_COLUMNS, COVER_LEGEND, safety_cover_rows
 
 
-COVER_RENDERER_VERSION = "6.149-face-page-v8"
+COVER_RENDERER_VERSION = "6.159-face-page-v9"
 COVER_TITLE = "PICU Face Page"
 _WIDTH = 792
 _HEIGHT = 612
 _MARGIN = 18
-_COL_WIDTHS = (48, 40, 100, 42, 76, 82, 62, 82, 46, 86, 42, 50)
+_COL_WIDTHS = (42, 39, 54, 90, 34, 60, 64, 48, 61, 40, 80, 36, 28, 32, 48)
 _TABLE_TOP = _HEIGHT - 47
 _TABLE_HEIGHT = _TABLE_TOP - 45
-_PLANS = ((9.5, 10.8, 1.5), (9, 10.2, 1.2), (8.5, 9.7, .8),
-          (8, 9.2, .8), (7.5, 8.7, .6), (7, 8.2, .6))
+_PLANS = ((8.5, 9.8, 1.5), (8.5, 9.7, .8), (8, 9.2, .8),
+          (7.5, 8.7, .6), (7, 8.2, .6))
 _RED = "#B42318"
 _DARK = "#243B53"
 
@@ -91,13 +91,14 @@ def _make_table(rows: list[dict], plan: tuple):
     header = ParagraphStyle("FaceHeader", parent=body, fontName="Helvetica-Bold",
                             fontSize=min(font_size, 9), leading=leading, alignment=TA_CENTER,
                             splitLongWords=False)
-    data = [[Paragraph(escape(label).replace("CAPD Order/Score", "CAPD<br/>Order/Score"), header)
+    data = [[Paragraph(escape(label).replace("CAPD Order/Score", "CAPD<br/>Order/Score")
+                       .replace("Med Dosing Weight", "Med Dosing<br/>Weight"), header)
              for _, label in COVER_COLUMNS]]
     for row in rows:
         cells = []
         for key, _ in COVER_COLUMNS:
             cell = Paragraph(_cell_markup(row, key), body if key == "room" else centered)
-            if key in {"room", "age"}:
+            if key in {"room", "age", "dosing_weight"}:
                 cell._face_identifier = True
             cells.append(cell)
         data.append(cells)
@@ -248,6 +249,7 @@ def safety_cover_html(sheets: list[dict], printed_at: datetime | None = None) ->
                           for width in _COL_WIDTHS)
         heading = "".join("<th scope=\"col\">"
                           + escape(label).replace("CAPD Order/Score", 'CAPD<br><span class="face-header-nowrap">Order/Score</span>')
+                                         .replace("Med Dosing Weight", "Med Dosing<br>Weight")
                           + "</th>" for _, label in COVER_COLUMNS)
         body = "".join("<tr>" + "".join('<td class="face-' + key + '">' + _html_cell(row, key) + "</td>"
                                           for key, _ in COVER_COLUMNS) + "</tr>" for row in rows)

@@ -1,18 +1,19 @@
-PICU Handoff v6.158
-Room entry update for v6.157
+PICU Handoff v6.159
+Face page update for v6.158
 
 Installation
-Unzip the update and upload app.py, models.py and error_store.py together to the root of conkraw/f11. Replace the existing copies in one commit. Leave other app files, settings and encrypted data in place. The tests folder is optional for deployment. Once the app restarts, check that the sidebar displays Version 6.158.
+Extract the ZIP. Upload app.py, error_store.py, safety_cover.py and safety_cover_render.py together to the root of conkraw/f11 in one commit. Leave all other app files, settings and encrypted data in place. Confirm the sidebar shows Version 6.159 after the app restarts. The tests folder is optional for deployment.
 
-Room behavior
-Choose Other room and enter a four-digit number starting with 4. Opening 4401, P4401 or p4401 selects P4401. An accidental PP4401 also becomes P4401. The same rule applies when editing the room list in Admin. No room numbers were added to the preset list.
+Face page
+Med Dosing Weight follows Age and uses the recorded medication dosing weight, including its unit. A dash means the value is missing or could not be read. Measured weight is never substituted.
 
-OR and ER remain as entered. Other numbers, lengths and custom labels such as OR 2 and 4401-A keep the previous behavior.
+PPI and Labs appear just before Daily CXR. PPI checks active, visible medication orders by drug name, including GI prophylaxis and recognized brands that have no assigned group. Famotidine by itself does not count. Labs checks current lab orders from the Active IP Orders section used for Lab Schedule. It includes one-time and recurring lab orders. Imaging, past results and free-text references do not count.
 
-Existing handoffs
-A single matching record keeps its handoff ID, fields and timestamps when its room label is updated. If two existing handoffs share a number, the app keeps both original labels. Select the exact room from the dropdown to review them. Typing an ambiguous number cannot open either record.
+No means the handoff contains no matching active order that the app could verify. Missing or failed imports can also show No. Check the original orders if an import is incomplete. Neither column confirms administration or specimen collection.
+
+The Utilities preview, standalone PDF and print packets share the same 15-column layout. The table starts at 8.5 pt and adjusts to the selected census. Very long lists continue on additional pages with repeated headings.
 
 Verification
-The synthetic tests cover every number from 1000 to 9999, alternate prefixes, saved handoffs, open drafts, encrypted archive loading, conflicting labels, removal and undo, and exported room labels. To rerun the room-specific tests in the repository with development dependencies installed, run the following command.
+After installing the development requirements, run the following command in the repository.
 
-python -m pytest -q tests/test_room_prefix.py
+python -m pytest -q tests/test_face_page_6159.py tests/test_safety_cover.py tests/test_safety_cover_print.py tests/test_dosing_weight_display.py

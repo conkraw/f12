@@ -430,8 +430,8 @@ def test_typical_twenty_five_plus_patient_face_page_fits_without_losing_rows(cou
     for diagnosis in set(diagnoses):
         assert compact(diagnosis) not in text
     cells = html_cover_cells(safety_cover_html(sheets, NOW))
-    assert len(cells) == count and all(len(row) == 12 for row in cells)
-    assert [row[2] for row in cells] == [("PRVC", "HFNC 12L", "BIPAP 12/6", "-")[index % 4]
+    assert len(cells) == count and all(len(row) == 15 for row in cells)
+    assert [row[3] for row in cells] == [("PRVC", "HFNC 12L", "BIPAP 12/6", "-")[index % 4]
                                        for index in range(count)]
     expected_cxr = ["Yes" if index % 4 < 2 else "No" for index in range(count)]
     assert [row[-1] for row in cells] == expected_cxr
@@ -513,12 +513,12 @@ def test_pdf_and_html_print_exact_face_page_columns_and_keep_diagnoses_in_patien
                       airway_text="ETT 12/06/26 4.5 mm-Secured at (cm): 15 cm")]
     before = deepcopy(sheets)
     assert [key for key, _ in COVER_COLUMNS] == [
-        "room", "age", "respiratory_support", "fio2", "airway_size",
-        "central_line", "foley_days", "capd", "mrsa_screen", "rvp", "pt_ot", "daily_cxr",
+        "room", "age", "dosing_weight", "respiratory_support", "fio2", "airway_size",
+        "central_line", "foley_days", "capd", "mrsa_screen", "rvp", "pt_ot", "ppi", "labs", "daily_cxr",
     ]
     assert [label for _, label in COVER_COLUMNS] == [
-        "Room", "Age", "Resp support", "FiO2", "Airway", "CVL / Day",
-        "Foley Day", "CAPD Order/Score", "MRSA", "RVP", "PT/OT", "Daily CXR",
+        "Room", "Age", "Med Dosing Weight", "Resp support", "FiO2", "Airway", "CVL / Day",
+        "Foley Day", "CAPD Order/Score", "MRSA", "RVP", "PT/OT", "PPI", "Labs", "Daily CXR",
     ]
     html = safety_cover_html(sheets, NOW)
     cells = html_cover_records(html)
@@ -529,7 +529,7 @@ def test_pdf_and_html_print_exact_face_page_columns_and_keep_diagnoses_in_patien
     assert cells[0]["fio2"] == "35%"
     payload = safety_cover_pdf(sheets, NOW)
     text = compact(page_texts(payload)[0])
-    assert compact("P4102" + "2y 4mo" + "BIPAP 12/6 HFNC 12L" + "35%" + "ETT 4.5 mm") in text
+    assert compact("P4102" + "2y 4mo" + "-" + "BIPAP 12/6 HFNC 12L" + "35%" + "ETT 4.5 mm") in text
     assert "Diagnosis" not in text and "Diagnosis" not in html_text(html)
     assert compact(diagnosis) not in text and diagnosis not in html_text(html)
     assert "Airway" in text and "Respsupport" in text and "FoleyDay" in text
@@ -558,7 +558,7 @@ def test_pdf_and_html_daily_cxr_reflect_saved_order_frequency_and_missing_source
     sheets = [patient(age="8 months", diagnosis="Bronchiolitis", cxr_frequency=frequency)]
     before = deepcopy(sheets)
     cells = html_cover_cells(safety_cover_html(sheets, NOW))
-    assert len(cells[0]) == 12 and cells[0][-1] == expected
+    assert len(cells[0]) == 15 and cells[0][-1] == expected
     payload = safety_cover_pdf(sheets, NOW)
     assert "DailyCXR" in compact(page_texts(payload)[0])
     assert pdf_face_last_cells(payload) == [("P4102", expected)]
@@ -630,21 +630,23 @@ def test_removed_ett_reports_last_size_without_implying_current_ventilation():
     ]
     assert cells[0]["respiratory_support"] == "HFNC 12L"
     text = compact(page_texts(safety_cover_pdf(sheets, NOW))[0])
-    assert "P41028moHFNC12L30%ETT4.5mm" in text
+    assert "P41028mo-HFNC12L30%ETT4.5mm" in text
     assert sheets == before
 
 
-def test_twelve_columns_keep_values_in_order_without_overlap():
+def test_fifteen_columns_keep_values_in_order_without_overlap():
     sheets = [patient(central=True, foley=True, capd=9, ordered=True, age="3 years", diagnosis="Bronchiolitis",
                       airway_text="ETT 12/06/26 4.5 mm-Secured at (cm): 15 cm", cxr_frequency="Weekly",
                       support="HFNC", mrsa="Not Detected", therapy=("PT",),
                       rvp="RESPSYNVRNA\tDetected\t12/07/2026 0700")]
+    sheets[0]["dosing_weight"] = "12.45 kg"
     with fitz.open(stream=safety_cover_pdf(sheets, NOW), filetype="pdf") as document:
         words = document[0].get_text("words")
         room_y = next(word[1] for word in words if word[4] == "P4102")
         row_words = [word for word in words if abs(word[1] - room_y) < 2]
-        tokens = ["P4102", "3y", "HFNC", "30%", "ETT", "CVL", "3", "Yes/9", "Neg", "RSV", "PT", "No"]
-        anchors = [next(word for word in row_words if word[4] == token) for token in tokens]
+        tokens = ["P4102", "3y", "12.45", "HFNC", "30%", "ETT", "CVL", "3", "Yes/9", "Neg", "RSV", "PT", "No", "No", "No"]
+        ordered = iter(sorted(row_words, key=lambda word: word[0]))
+        anchors = [next(word for word in ordered if word[4] == token) for token in tokens]
         assert all(left[2] < right[0] for left, right in zip(anchors, anchors[1:]))
         assert all(0 <= word[0] < word[2] <= document[0].rect.width for word in row_words)
 

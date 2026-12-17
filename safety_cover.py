@@ -12,13 +12,16 @@ from datetime import datetime
 from decimal import Decimal
 import re
 
-from active_orders import capd_order_status, INACTIVE_TITLE, validate_active_orders
+from active_orders import capd_order_status, INACTIVE_TITLE, validate_active_orders, _visible_active_orders
 from anthropometrics import _age_for_math, clean_field
 from capd import has_current_capd, score_text
+from demographics import validate_dosing_weight
 from devices import devices_for_output, _output_kind, insertion_date, line_day_number
 from face_page_respiratory import face_respiratory
 from face_page_screening import face_screening
 from lab_windows import clock
+from medications import visible
+from note_medications import _contexts, _status
 from patient_safety import _foley, _line_identity
 from recurring_orders import classify_order, normalized, recurring_frequency, selected_orders
 from noninvasive import validate_noninvasive
@@ -30,6 +33,7 @@ CAPD_ALERT_SCORE = 9
 COVER_COLUMNS = (
     ("room", "Room"),
     ("age", "Age"),
+    ("dosing_weight", "Med Dosing Weight"),
     ("respiratory_support", "Resp support"),
     ("fio2", "FiO2"),
     ("airway_size", "Airway"),
@@ -39,11 +43,17 @@ COVER_COLUMNS = (
     ("mrsa_screen", "MRSA"),
     ("rvp", "RVP"),
     ("pt_ot", "PT/OT"),
+    ("ppi", "PPI"),
+    ("labs", "Labs"),
     ("daily_cxr", "Daily CXR"),
 )
 COVER_LEGEND = (
     "! = CVL day >=10 or CAPD >=9. Day of insertion = Day 1. - = not recorded. ? = unknown. PT/OT = orders.",
-    "HFNC = L/min. NAVA: level, P = PEEP, E = EPAP. Airway/FiO2/MRSA/RVP = last reported.",
+    "HFNC = L/min. NAVA: level, P = PEEP, E = EPAP. Airway/FiO2/MRSA/RVP = last reported. PPI and Labs show active orders found in the handoff. No includes missing order data.",
+)
+_PPI_NAME = re.compile(
+    r"^(?:omeprazole|esomeprazole|lansoprazole|dexlansoprazole|pantoprazole|rabeprazole"
+    r"|Prilosec|Nexium|Prevacid|Dexilant|Protonix|AcipHex|Zegerid)\b", re.I,
 )
 _AGE_COMPONENT = re.compile(r"(\d+(?:\.\d+)?)\s*(years?|yrs?|y|months?|mos?|m|weeks?|wks?|w|days?|d)(?![a-z])", re.I)
 _DIAGNOSIS_ITEM = re.compile(r"^\s*(?:\d+[.)]\s+|[\u2022\-]\s+)")
@@ -65,6 +75,42 @@ _TRACH_NOMINAL_SIZE = re.compile(
     r"^(?:(?:Bivona|Shiley)\s+)?(?:(?:Cuffed|Uncuffed|TTS|Flextend)\s+)*"
     + _AIRWAY_SIZE + r"(?:\s+(?:Cuffed|Uncuffed))?$", re.I,
 )
+
+
+def _med_dosing_weight(sheet: dict) -> str:
+    """Use only the recorded medication dosing weight with its original unit."""
+    value = sheet.get("dosing_weight", "")
+    if not value or "i" in (sheet.get("import_warnings") or {}):
+        return "-"
+    try:
+        validate_dosing_weight(value)
+    except ValueError:
+        return "-"
+    return value.strip()
+
+
+def _has_ppi(sheet: dict, instant: datetime) -> bool:
+    # GI prophylaxis also contains non-PPIs. Check the actual medication,
+    # including recognized brands that have not yet been assigned a group.
+    if "b" in (sheet.get("import_warnings") or {}):
+        return False
+    for row in sheet.get("medications", []):
+        if not visible(row):
+            continue
+        name, qualifiers = _contexts(row["name"])
+        if (_PPI_NAME.match(name) and not INACTIVE_TITLE.search(name)
+                and _status(row, qualifiers, instant)[0] == "active"):
+            return True
+    return False
+
+
+def _has_lab_orders(sheet: dict) -> bool:
+    """Use the current Lab Schedule source, independently of historical results."""
+    data = _visible_active_orders(sheet)
+    return data is not None and any(
+        row["category"] == "lab" and not INACTIVE_TITLE.search(row["name"])
+        for row in data["rows"]
+    )
 
 
 def _recorded_age(sheet: dict) -> str:
@@ -383,7 +429,7 @@ def _cell(lines: list[str], unavailable: bool) -> str:
 def safety_cover_rows(sheets: list[dict], printed_at: datetime | None = None) -> list[dict]:
     """Return one room row per selected handoff, in exactly the supplied order.
 
-    Twelve display cells use COVER_COLUMNS. Typed central_lines and foleys retain
+    Display cells use COVER_COLUMNS. Typed central_lines and foleys retain
     paired day counts and insertion dates for print styling or clock refresh.
     Explicitly failed device sources append Unknown after other known entries.
     No source record is modified and no patient identifier is inferred.
@@ -410,6 +456,7 @@ def safety_cover_rows(sheets: list[dict], printed_at: datetime | None = None) ->
         result.append({
             "room": sheet["room"],
             "age": _recorded_age(sheet),
+            "dosing_weight": _med_dosing_weight(sheet),
             "primary_diagnosis": _primary_diagnosis(sheet),
             **respiratory,
             **screening,
@@ -423,6 +470,8 @@ def safety_cover_rows(sheets: list[dict], printed_at: datetime | None = None) ->
             "capd_order": capd_order_text,
             "capd_score": capd_score_text,
             "capd": capd_order_text + "/" + capd_score_text,
+            "ppi": "Yes" if _has_ppi(sheet, instant) else "No",
+            "labs": "Yes" if _has_lab_orders(sheet) else "No",
             "daily_cxr": "Unknown" if daily_cxr is None else "Yes" if daily_cxr else "No",
             "daily_cxr_value": daily_cxr,
             "central_lines": central,
