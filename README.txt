@@ -1,22 +1,17 @@
-PICU Handoff v6.160
-Update for v6.159 in conkraw/f11
+PICU Handoff v6.161
+Word table width update for v6.160
 
 Installation
-Extract the ZIP. Upload all 10 Python files in its top level to the root of the existing repository in one commit. Keep the other app files, templates, settings and stored data in place. No new packages are needed. The tests folder and manifest are optional for deployment.
+Extract the ZIP. Upload app.py, error_store.py, note_utility.py and note_word.py together to the root of conkraw/f11. Leave the existing templates, settings and all other app files in place. The tests folder and manifest are optional for deployment. No new dependencies are required.
 
-Confirm the sidebar shows Version 6.160 after the app restarts. Generate fresh Word files. Existing downloads retain their original layout.
+After the sidebar shows Version 6.161, generate a fresh note or batch. The update applies to new Word downloads. Your Epic phrases need no changes.
 
-Handoff
-Magnesium sulfate appears under Hypomagnesemia in FEN / GI, including orders with a frequency of Once. Phytonadione appears under Coagulopathy in Hematology. The app honors explicit category and visibility choices. These headings organize medication orders and do not by themselves establish a diagnosis or confirm administration.
+What changed
+The expanded Epic phrases in the reference document all used a 13,405-twip table grid. The previous note tables were 450 twips narrower after the paste. Generated progress notes and attending attestations now use the same physical widths and left edge as those phrases. Merged rows keep their full width. The ventilator pressure control and arterial line sections also use the same row alignment as the rest of the note. Text alignment, shading, SmartLinks, source templates and page margins stay intact.
 
-Cardiovascular shows included proBNP and NT-proBNP results from oldest to newest, with an arrow between them. Values keep their dates, available times, units and flags. Identical displayed results appear once. If same-day results lack collection times, the app assumes the source lists the newest first. Plain BNP stays separate.
+Checks
+The sample and generated Word files were checked in a document renderer, HTML and RTF. Direct paste into the live Epic editor still needs confirmation. Other Epic phrases with different built-in widths may display differently.
 
-Word downloads
-Individual and batch notes use left-aligned tables with no indent and a width of 100 percent. The app scales column boundaries to the space between the margins and accounts for merged cells. It now fits a borrowed two-cell CAPD row into the basic neurologic template and keeps the Plan heading with the first plan item. Source templates and Epic phrases are preserved.
+To repeat the focused checks in the updated repository, install the development requirements and run the following command.
 
-Verification
-Run the 48 dedicated tests and the new Coagulopathy case in the existing group tests with development dependencies installed.
-
-python -m pytest -q tests/test_medication_headings_6160.py tests/test_probnp_trends.py tests/test_note_alignment_6160.py "tests/test_expanded_medication_groups.py::test_group_override_roundtrip_and_original_fields_kept[coagulopathy]"
-
-All 49 passed. A wider comparison yielded 4,438 passing checks and the same 37 failures seen in v6.159. No new failures appeared. The layout checks covered all 25 Word templates, including the two base documents, and single and batch generation. Rendered page edges and the widths of exported RTF and HTML tables were checked separately. Pasting into a live Epic editor was not tested.
+python -m pytest -q tests/test_note_alignment_6160.py tests/test_note_word.py tests/test_note_word_neuro.py tests/test_note_word_fengi.py tests/test_note_word_cardiorespiratory.py tests/test_neurobehavioral_monitoring.py tests/test_note_batch.py

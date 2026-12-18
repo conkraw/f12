@@ -4,7 +4,7 @@ The uploaded DOCX files are preserved as package assets. The builder inserts
 medication and Plan paragraphs and clears medication-cell placeholders.
 Other visible template content and package parts stay unchanged. SmartLink runs,
 colors, borders, shading and page margins retain their original format.
-The landscape exports align all tables to the section's usable width.
+Landscape exports match the fixed width of the expanded Epic phrase tables.
 """
 from __future__ import annotations
 
@@ -725,20 +725,10 @@ def _child(node: _Node, tag: str) -> _Node | None:
     return next((item for item in node.children if item.name == _W + tag), None)
 
 
-def _text_width(section: _Node) -> int:
-    """Usable landscape width in twips, with Letter defaults for missing attributes."""
-    size = _child(section, "pgSz")
-    margins = _child(section, "pgMar")
-    attrs = margins.attributes if margins is not None else {}
-    try:
-        width = int(size.attributes.get(_W + "w", 15840)) if size is not None else 15840
-        width -= int(attrs.get(_W + "left", 1440)) + int(attrs.get(_W + "right", 1440))
-        width -= int(attrs.get(_W + "gutter", 0))
-        if width <= 0:
-            raise ValueError
-    except ValueError:
-        raise NoteWordError("The Word template has invalid page margins.") from None
-    return width
+# The expanded plan and critical-care phrases in the reference document
+# all use this grid width (twentieths of a point). A percentage of Word's
+# text area gives a different right edge after the phrases expand.
+EPIC_TABLE_WIDTH_TWIPS = 13405
 
 
 def _table_layout_edits(table: _Node, width: int) -> list[tuple[int, int, bytes]]:
@@ -750,12 +740,11 @@ def _table_layout_edits(table: _Node, width: int) -> list[tuple[int, int, bytes]
     preferred = _child(props, "tblW")
     if preferred is None:
         raise NoteWordError("The Word template is missing a table width.")
-    # The source DOCX files mix auto widths, negative indents and centering.
-    # Use percentages for rich-text paste and an equivalent physical grid
-    # for readers that rely on Word's fixed layout. 5000 means 100 percent.
+    # Mirror the phrase tables' native Word geometry. In fixed layout the
+    # physical grid and cell widths determine the width. The default left
+    # alignment and small border offset match the rows inserted by Epic.
     edits = [(preferred.start, preferred.end,
-              b'<w:tblW w:w="5000" w:type="pct"/><w:jc w:val="left"/>'
-              b'<w:tblInd w:w="0" w:type="dxa"/>')]
+              b'<w:tblW w:w="0" w:type="auto"/><w:tblInd w:w="-5" w:type="dxa"/>')]
     for item in props.children:
         if item.name in (_W + "jc", _W + "tblInd", _W + "tblpPr", _W + "tblOverlap"):
             edits.append((item.start, item.end, b""))
@@ -775,8 +764,13 @@ def _table_layout_edits(table: _Node, width: int) -> list[tuple[int, int, bytes]
             edges.append(round(position * width / total))
             scaled = edges[-1] - edges[-2]
             edits.append((col.start, col.end, f'<w:gridCol w:w="{scaled}"/>'.encode()))
-        percentages = [round(edge * 5000 / width) for edge in edges]
         for row in (node for node in table.children if node.name == _W + "tr"):
+            # Some respiratory and cardiac templates also center individual
+            # rows. Clear only row positioning, never the text alignment.
+            row_props = _child(row, "trPr")
+            if row_props is not None:
+                edits.extend((item.start, item.end, b"") for item in row_props.children
+                             if item.name == _W + "jc")
             index = 0
             for cell in (node for node in row.children if node.name == _W + "tc"):
                 properties = _child(cell, "tcPr")
@@ -787,9 +781,9 @@ def _table_layout_edits(table: _Node, width: int) -> list[tuple[int, int, bytes]
                 count = int(span.attributes[_W + "val"]) if span is not None else 1
                 if cell_width is None or count <= 0 or index + count > len(columns):
                     raise ValueError
-                pct = percentages[index + count] - percentages[index]
+                cell_twips = edges[index + count] - edges[index]
                 edits.append((cell_width.start, cell_width.end,
-                              f'<w:tcW w:w="{pct}" w:type="pct"/>'.encode()))
+                              f'<w:tcW w:w="{cell_twips}" w:type="dxa"/>'.encode()))
                 index += count
             if index != len(columns):
                 raise ValueError
@@ -799,20 +793,14 @@ def _table_layout_edits(table: _Node, width: int) -> list[tuple[int, int, bytes]
 
 
 def _align_note_tables(source: bytes) -> bytes:
-    """Apply the destination section's layout after inserting all system tables."""
+    """Set a common physical width after assembling the note and system tables."""
     body = next(_nodes(_parse_xml(source), "body"), None)
     if body is None:
         raise NoteWordError("The Word template is missing its document body.")
-    # A section ends with sectPr, either in a paragraph or at the body end.
-    width = 12960
     edits = []
-    for block in reversed(body.children):
+    for block in body.children:
         if block.name == _W + "tbl":
-            edits.extend(_table_layout_edits(block, width))
-        elif block.name in (_W + "p", _W + "sectPr"):
-            section = next(_nodes(block, "sectPr"), None)
-            if section is not None:
-                width = _text_width(section)
+            edits.extend(_table_layout_edits(block, EPIC_TABLE_WIDTH_TWIPS))
     return _apply_edits(source, edits)
 
 

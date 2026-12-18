@@ -48,7 +48,7 @@ def without_export_layout(document):
     removals = set()
     for table in note_word._nodes(root, "tbl"):
         for parent, allowed in (("tblPr", ("tblW", "tblInd", "jc")),
-                                ("tblGrid", ("gridCol",)), ("tcPr", ("tcW",))):
+                                ("trPr", ("jc",)), ("tblGrid", ("gridCol",)), ("tcPr", ("tcW",))):
             for props in note_word._nodes(table, parent):
                 removals.update((node.start, node.end) for node in props.children
                                 if node.name in {note_word._W + key for key in allowed})

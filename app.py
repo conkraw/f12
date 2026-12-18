@@ -1,4 +1,4 @@
-"""PICU Handoff v6.160 updates medication groups, proBNP trends and Word table alignment."""
+"""PICU Handoff v6.161 matches Word note tables to expanded Epic phrases."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
