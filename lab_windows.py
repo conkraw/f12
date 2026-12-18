@@ -19,7 +19,7 @@ from inspect import signature
 _WINDOW_TIME = ContextVar("lab_window_time", default=None)
 
 from labs import (canonical, date_parts, ordered_components, lactate_endpoints,
-                  is_lactate, ENDOCRINE, is_numeric_endocrine)
+                  is_lactate, ENDOCRINE, LEVEL_ASSAYS, is_numeric_level)
 
 EASTERN = ZoneInfo('America/New_York')
 CARDIAC_RECENT = {'METHB', 'O2SATV'}
@@ -38,9 +38,7 @@ def analyte(component: str) -> str:
     key = canonical(component)
     if is_lactate(key):
         return 'LACTATE'
-    return {'CPK': 'CK', 'CREATINE KINASE': 'CK', 'CREATINE KINASE TOTAL': 'CK',
-            'NT-PROBNP': 'NTPROBNP', 'NT PRO BNP': 'NTPROBNP',
-            'NT PROBNP': 'NTPROBNP'}.get(key, key)
+    return {'CPK': 'CK', 'CREATINE KINASE': 'CK', 'CREATINE KINASE TOTAL': 'CK'}.get(key, key)
 
 
 def measured(value: str) -> bool:
@@ -132,7 +130,7 @@ def rows_for(sheet: dict, component: str, as_of: datetime | None = None) -> list
     for row in sheet['labs']['rows']:
         if not row['include'] or analyte(row['component']) != component:
             continue
-        usable = is_numeric_endocrine(row['value']) if component in ENDOCRINE else measured(row['value'])
+        usable = is_numeric_level(row['value']) if component in LEVEL_ASSAYS else measured(row['value'])
         if not usable:
             continue
         if component in CARDIAC_RECENT | {'HEPLMW'} and re.search(r'\b(?:pending|cancelled|canceled|hemolyzed|haemolysed|rejected|invalid)\b', row['value'], re.I):
@@ -194,7 +192,10 @@ def cardiac_labs_summary(sheet: dict, as_of: datetime | None = None) -> str:
     parts = [lactate_summary(sheet, now)]
     values = ordered(rows_for(sheet, 'NTPROBNP', now))
     if values:
-        parts.append('NT-proBNP: ' + values[0]['value'] + ' ' + stamp(values[0], now))
+        # Epic lists the newest first. Collapse only identical displays so that
+        # repeated values from different dates or times stay visible.
+        series = dict.fromkeys(row['value'] + ' ' + stamp(row, now) for row in values)
+        parts.append('NT-proBNP: ' + ' → '.join(reversed(series)))
     for component, label in (('METHB', 'Methemoglobin'), ('O2SATV', 'SvO2')):
         if component == 'METHB' and sheet.get('nitric_oxide_ppm') is not None:
             continue
@@ -319,7 +320,7 @@ def window_help(sheet: dict, as_of: datetime | None = None) -> str:
             'Methemoglobin (METHB) and SvO2 (O2SATV): latest within 24 hours. '
             'A date-only result for these two tests qualifies only when the start of its '
             'Eastern date is within 24 hours. Include collection times for prior-day results. '
-            'CRP/procalcitonin: admission onward. NT-proBNP: latest from all supplied dates. '
+            'CRP/procalcitonin: admission onward. NT-proBNP: all included measurements, oldest to newest. '
             'TSH, free T4 and cortisol: latest included actual level from all supplied dates in Other labs. '
             'Pending or unusable endocrine entries do not replace a prior measured level. '
             'HEPLMW: today in HEME, older results in the lower coagulation area. '

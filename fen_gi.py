@@ -27,6 +27,7 @@ GROUP_NAMES = {
     "tpn": "TPN", "hypoglycemia": "Hypoglycemia:", "probiotic": "Probiotic", "iv_fluids": "Intravenous Fluids",
     "hypocalcemia": "Hypocalcemia", "hyponatremia": "Hyponatremia", "zinc_deficiency": "Zinc Deficiency",
     "vitamin_d": "Vitamin D Supplementation", "hypokalemia": "Hypokalemia",
+    "hypomagnesemia": "Hypomagnesemia",
 }
 MODE_LABELS = {"auto": "Automatic", **GROUP_NAMES, "other": "No GI grouping"}
 MODES = tuple(MODE_LABELS)
@@ -36,6 +37,7 @@ _NONENTERAL_ROUTE = re.compile(r"\biv\b|intraven|intraosse|intraarter|intracath|
 _NONENTERAL_FORM = re.compile(r"\b(?:injection|injectable|infusion|iv|ivpb|intravenous|intramuscular|subcutaneous|flush|lock|nebulizer|nebuliser|nebulization|nebulisation|nebulized|nebulised|inhalation|inhaled|nasal|spray|ophthalmic|otic|topical|cream|ointment|gel|irrigation|enema|suppository)\b")
 _ENTERAL_FORM = re.compile(r"\b(?:enteral|oral|tablet|tablets|capsule|capsules|chewable)\b")
 _VITAMIN_D = re.compile(r"^(?:cholecalciferol|vitamin d[ -]?3)(?=$|[\s(,])")
+_MAGNESIUM_SULFATE = re.compile(r"^(?:(?:magnesium|mag)[ -]sul(?:f|ph)ate|mgso4)(?=$|[\s(,])")
 _POTASSIUM = re.compile(r"^(?:potassium (?:chloride|supplements?|supplementation|repletion|replacement)"
                         r"|kcl|klor-con|k-dur)(?=$|[\s(,])")
 
@@ -48,6 +50,10 @@ def _enteral_route(route: str) -> bool:
 
 def supplement_group(row: dict, name: str) -> str:
     """Group standalone supplements, never a potassium-containing maintenance fluid."""
+    # A single dose qualifies. Match the named drug, not an additive listed
+    # later in a fluid or parenteral nutrition order.
+    if _MAGNESIUM_SULFATE.match(name):
+        return "hypomagnesemia"
     potassium = _POTASSIUM.match(name)
     if not (potassium or _VITAMIN_D.match(name)):
         return ""

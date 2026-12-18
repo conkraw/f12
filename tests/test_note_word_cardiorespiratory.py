@@ -11,7 +11,7 @@ from note_cardiovascular import CV_TEMPLATE_FILES
 from note_respiratory import RESP_TEMPLATE_FILES
 from note_word import NoteWordError, TEMPLATE_FILES, render_note_docx
 from test_note_word import (NS, W, CLINICAL_TABLES, SOURCE_HEADING_LABELS, medication_cell, package,
-                           sample_result, section_table, text, tree, without_heading_keep_next,
+                           sample_result, section_table, text, tree, without_export_layout,
                            write_with_document)
 
 
@@ -55,10 +55,10 @@ def section_result(family, variant):
     return result
 
 
-def raw_table(data, heading, *, normalize_pagination=False):
+def raw_table(data, heading, *, normalize_export_layout=False):
     document = package(data)["word/document.xml"]
-    if normalize_pagination:
-        document = without_heading_keep_next(document)
+    if normalize_export_layout:
+        document = without_export_layout(document)
     return document, note_word._table(note_word._parse_xml(document), heading)
 
 
@@ -93,18 +93,18 @@ def test_every_selected_table_replaces_its_anchor_and_contains_each_medication_o
 
 
 @pytest.mark.parametrize("family,variant", SOURCE_HASHES)
-def test_each_source_table_is_byte_identical_except_medications_and_heading_pagination(family, variant):
+def test_each_source_table_is_byte_identical_except_medications_and_export_layout(family, variant):
     paths, _, _, heading, _ = FAMILIES[family]
     original_data = paths[variant].read_bytes()
-    source, source_table = raw_table(original_data, heading, normalize_pagination=True)
+    source, source_table = raw_table(original_data, heading, normalize_export_layout=True)
     placeholder = note_word._medication_placeholder(source_table)
     output = render_note_docx(section_result(family, variant))
-    generated, generated_table = raw_table(output, heading, normalize_pagination=True)
+    generated, generated_table = raw_table(output, heading, normalize_export_layout=True)
     inserted = generated[generated_table.start:generated_table.end]
     assert inserted.startswith(source[source_table.start:placeholder.start])
     assert inserted.endswith(source[placeholder.end:source_table.end])
-    original_xml = section_table(tree(original_data), heading)
-    inserted_xml = section_table(tree(output), heading)
+    original_xml = section_table(tree(original_data, normalize_export_layout=True), heading)
+    inserted_xml = section_table(tree(output, normalize_export_layout=True), heading)
     for tag in ("tblPr", "tblGrid", "trPr", "tcPr"):
         assert [ET.tostring(node) for node in original_xml.iter(W + tag)] == [
             ET.tostring(node) for node in inserted_xml.iter(W + tag)]
@@ -116,10 +116,10 @@ def test_each_source_table_is_byte_identical_except_medications_and_heading_pagi
 @pytest.mark.parametrize("family,variant", SOURCE_HASHES)
 def test_empty_medications_mark_only_the_selected_medication_cell_none(family, variant):
     paths, key, _, heading, _ = FAMILIES[family]
-    source, source_table = raw_table(paths[variant].read_bytes(), heading, normalize_pagination=True)
+    source, source_table = raw_table(paths[variant].read_bytes(), heading, normalize_export_layout=True)
     placeholder = note_word._medication_placeholder(source_table)
     output = render_note_docx({key: variant, "selected_plan_tokens": []})
-    generated, generated_table = raw_table(output, heading, normalize_pagination=True)
+    generated, generated_table = raw_table(output, heading, normalize_export_layout=True)
     inserted = generated[generated_table.start:generated_table.end]
     assert inserted.startswith(source[source_table.start:placeholder.start])
     assert inserted.endswith(source[placeholder.end:source_table.end])
@@ -178,11 +178,11 @@ def test_ecls_and_pacemaker_share_one_cv_table_and_copy_the_two_pacemaker_rows_e
     assert labels[pacer_index + 2] == "MEDICATIONS"
     assert labels.index("EXTRACORPOREAL LIFE SUPPORT") < pacer_index
     assert "@FLOW24(1120100493)@" in text(table)
-    source, source_table = raw_table(CV_TEMPLATE_FILES["art_cvl_pacemaker"].read_bytes(), "CARDIOVASCULAR", normalize_pagination=True)
+    source, source_table = raw_table(CV_TEMPLATE_FILES["art_cvl_pacemaker"].read_bytes(), "CARDIOVASCULAR", normalize_export_layout=True)
     source_rows = [node for node in source_table.children if node.name == note_word._W + "tr"]
     index = next(index for index, row in enumerate(source_rows) if note_word._text(row).strip() == "PACEMAKER")
     exact_rows = source[source_rows[index].start:source_rows[index + 1].end]
-    document = without_heading_keep_next(package(output)["word/document.xml"])
+    document = without_export_layout(package(output)["word/document.xml"])
     assert document.count(exact_rows) == 1
     assert "***" not in text(medication_cell(table))
     if populated:

@@ -10,7 +10,7 @@ import note_word
 from note_fengi import FENGI_TEMPLATE_FILES
 from note_word import NoteWordError, TEMPLATE_FILES, render_note_docx
 from test_note_word import (NS, W, medication_cell, package, sample_result, section_table,
-                           text, tree, without_heading_keep_next, write_with_document)
+                           text, tree, without_export_layout, write_with_document)
 
 
 HEADING = "FLUIDS ELECTROLYTES NUTRITION/GASTROINTESTINAL"
@@ -35,10 +35,10 @@ def age_result(variant):
     return result
 
 
-def raw_table(data, heading=HEADING, *, normalize_pagination=False):
+def raw_table(data, heading=HEADING, *, normalize_export_layout=False):
     document = package(data)["word/document.xml"]
-    if normalize_pagination:
-        document = without_heading_keep_next(document)
+    if normalize_export_layout:
+        document = without_export_layout(document)
     root = note_word._parse_xml(document)
     table = note_word._table(root, heading)
     return document, table
@@ -81,17 +81,17 @@ def test_selected_age_table_replaces_generic_anchor_and_contains_its_medications
 
 
 @pytest.mark.parametrize("variant", SOURCE_HASHES)
-def test_transplanted_table_is_byte_identical_except_medications_and_heading_pagination(variant):
+def test_transplanted_table_is_byte_identical_except_medications_and_export_layout(variant):
     source_data = FENGI_TEMPLATE_FILES[variant].read_bytes()
-    source, original_table = raw_table(source_data, normalize_pagination=True)
+    source, original_table = raw_table(source_data, normalize_export_layout=True)
     original_placeholder = note_word._medication_placeholder(original_table)
     generated_data = render_note_docx(age_result(variant))
-    generated, inserted_table = raw_table(generated_data, normalize_pagination=True)
+    generated, inserted_table = raw_table(generated_data, normalize_export_layout=True)
     inserted = generated[inserted_table.start:inserted_table.end]
     assert inserted.startswith(source[original_table.start:original_placeholder.start])
     assert inserted.endswith(source[original_placeholder.end:original_table.end])
-    original_xml_table = section_table(tree(source_data), HEADING)
-    inserted_xml_table = section_table(tree(generated_data), HEADING)
+    original_xml_table = section_table(tree(source_data, normalize_export_layout=True), HEADING)
+    inserted_xml_table = section_table(tree(generated_data, normalize_export_layout=True), HEADING)
     for tag in ("tblPr", "tblGrid", "trPr", "tcPr"):
         assert [ET.tostring(node) for node in original_xml_table.iter(W + tag)] == [
             ET.tostring(node) for node in inserted_xml_table.iter(W + tag)]
@@ -102,10 +102,10 @@ def test_transplanted_table_is_byte_identical_except_medications_and_heading_pag
 @pytest.mark.parametrize("variant", SOURCE_HASHES)
 def test_empty_age_table_marks_medications_none_and_preserves_other_placeholders(variant):
     original_data = FENGI_TEMPLATE_FILES[variant].read_bytes()
-    original, source_table = raw_table(original_data, normalize_pagination=True)
+    original, source_table = raw_table(original_data, normalize_export_layout=True)
     placeholder = note_word._medication_placeholder(source_table)
     rendered = render_note_docx({"fengi_variant": variant, "selected_plan_tokens": []})
-    generated, inserted_table = raw_table(rendered, normalize_pagination=True)
+    generated, inserted_table = raw_table(rendered, normalize_export_layout=True)
     inserted = generated[inserted_table.start:inserted_table.end]
     assert inserted.startswith(original[source_table.start:placeholder.start])
     assert inserted.endswith(original[placeholder.end:source_table.end])
@@ -126,7 +126,7 @@ def test_progress_resources_and_unrelated_paragraphs_remain_unchanged(variant):
     for name in original_parts:
         if name != "word/document.xml":
             assert original_parts[name] == generated_parts[name], name
-    original, generated = tree(original_data, normalize_heading_pagination=True), tree(generated_data, normalize_heading_pagination=True)
+    original, generated = tree(original_data, normalize_export_layout=True), tree(generated_data, normalize_export_layout=True)
     preserved = Counter(ET.tostring(p) for p in original.iter(W + "p"))
     generic = next(p for p in original.iter(W + "p") if text(p) == "{ACKFENGI:45365}")
     preserved.subtract([ET.tostring(generic)])

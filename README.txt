@@ -1,19 +1,22 @@
-PICU Handoff v6.159
-Face page update for v6.158
+PICU Handoff v6.160
+Update for v6.159 in conkraw/f11
 
 Installation
-Extract the ZIP. Upload app.py, error_store.py, safety_cover.py and safety_cover_render.py together to the root of conkraw/f11 in one commit. Leave all other app files, settings and encrypted data in place. Confirm the sidebar shows Version 6.159 after the app restarts. The tests folder is optional for deployment.
+Extract the ZIP. Upload all 10 Python files in its top level to the root of the existing repository in one commit. Keep the other app files, templates, settings and stored data in place. No new packages are needed. The tests folder and manifest are optional for deployment.
 
-Face page
-Med Dosing Weight follows Age and uses the recorded medication dosing weight, including its unit. A dash means the value is missing or could not be read. Measured weight is never substituted.
+Confirm the sidebar shows Version 6.160 after the app restarts. Generate fresh Word files. Existing downloads retain their original layout.
 
-PPI and Labs appear just before Daily CXR. PPI checks active, visible medication orders by drug name, including GI prophylaxis and recognized brands that have no assigned group. Famotidine by itself does not count. Labs checks current lab orders from the Active IP Orders section used for Lab Schedule. It includes one-time and recurring lab orders. Imaging, past results and free-text references do not count.
+Handoff
+Magnesium sulfate appears under Hypomagnesemia in FEN / GI, including orders with a frequency of Once. Phytonadione appears under Coagulopathy in Hematology. The app honors explicit category and visibility choices. These headings organize medication orders and do not by themselves establish a diagnosis or confirm administration.
 
-No means the handoff contains no matching active order that the app could verify. Missing or failed imports can also show No. Check the original orders if an import is incomplete. Neither column confirms administration or specimen collection.
+Cardiovascular shows included proBNP and NT-proBNP results from oldest to newest, with an arrow between them. Values keep their dates, available times, units and flags. Identical displayed results appear once. If same-day results lack collection times, the app assumes the source lists the newest first. Plain BNP stays separate.
 
-The Utilities preview, standalone PDF and print packets share the same 15-column layout. The table starts at 8.5 pt and adjusts to the selected census. Very long lists continue on additional pages with repeated headings.
+Word downloads
+Individual and batch notes use left-aligned tables with no indent and a width of 100 percent. The app scales column boundaries to the space between the margins and accounts for merged cells. It now fits a borrowed two-cell CAPD row into the basic neurologic template and keeps the Plan heading with the first plan item. Source templates and Epic phrases are preserved.
 
 Verification
-After installing the development requirements, run the following command in the repository.
+Run the 48 dedicated tests and the new Coagulopathy case in the existing group tests with development dependencies installed.
 
-python -m pytest -q tests/test_face_page_6159.py tests/test_safety_cover.py tests/test_safety_cover_print.py tests/test_dosing_weight_display.py
+python -m pytest -q tests/test_medication_headings_6160.py tests/test_probnp_trends.py tests/test_note_alignment_6160.py "tests/test_expanded_medication_groups.py::test_group_override_roundtrip_and_original_fields_kept[coagulopathy]"
+
+All 49 passed. A wider comparison yielded 4,438 passing checks and the same 37 failures seen in v6.159. No new failures appeared. The layout checks covered all 25 Word templates, including the two base documents, and single and batch generation. Rendered page edges and the widths of exported RTF and HTML tables were checked separately. Pasting into a live Epic editor was not tested.

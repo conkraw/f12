@@ -38,17 +38,23 @@ def package(data):
         return {name: archive.read(name) for name in archive.namelist()}
 
 
-def without_heading_keep_next(document):
-    """Normalize only the approved pagination property on named source headings.
+def without_export_layout(document):
+    """Compare all original bytes except table sizing/alignment and heading pagination.
 
-    Byte comparisons still cover every other attribute, run, spacing setting,
-    style and table property. Medication paragraphs and unrelated headings are
-    deliberately outside this allowance.
+    Independent layout tests check the widths, column proportions, and placement.
+    Keep paragraph alignment, shading, borders, margins and all spans in the comparison.
     """
     root = note_word._parse_xml(document)
     removals = set()
     for table in note_word._nodes(root, "tbl"):
+        for parent, allowed in (("tblPr", ("tblW", "tblInd", "jc")),
+                                ("tblGrid", ("gridCol",)), ("tcPr", ("tcW",))):
+            for props in note_word._nodes(table, parent):
+                removals.update((node.start, node.end) for node in props.children
+                                if node.name in {note_word._W + key for key in allowed})
         first = next(note_word._nodes(table, "p"), None)
+        if first is not None and note_word._text(first).strip() == "PLAN":
+            removals.update((node.start, node.end) for node in note_word._nodes(first, "keepNext"))
         if first is None or note_word._text(first).strip() not in CLINICAL_TABLES:
             continue
         rows = [node for node in table.children if node.name == note_word._W + "tr"]
@@ -72,9 +78,9 @@ def without_heading_keep_next(document):
     return document
 
 
-def tree(data, *, normalize_heading_pagination=False):
+def tree(data, *, normalize_export_layout=False):
     document = package(data)["word/document.xml"]
-    return ET.fromstring(without_heading_keep_next(document) if normalize_heading_pagination else document)
+    return ET.fromstring(without_export_layout(document) if normalize_export_layout else document)
 
 
 def text(node):
@@ -147,7 +153,7 @@ def test_empty_progress_marks_standard_medication_sections_none_and_keeps_templa
 
 
 @pytest.mark.parametrize("note_type", ["progress", "attestation"])
-def test_all_original_formatting_parts_paragraphs_and_table_properties_are_preserved(note_type):
+def test_original_formatting_and_properties_are_preserved_except_export_layout(note_type):
     original_data = TEMPLATE_FILES[note_type].read_bytes()
     generated_data = render_note_docx(sample_result(), note_type=note_type)
     original_parts, generated_parts = package(original_data), package(generated_data)
@@ -155,7 +161,7 @@ def test_all_original_formatting_parts_paragraphs_and_table_properties_are_prese
     for name in original_parts:
         if name != "word/document.xml":
             assert original_parts[name] == generated_parts[name], name
-    original, generated = tree(original_data, normalize_heading_pagination=True), tree(generated_data, normalize_heading_pagination=True)
+    original, generated = tree(original_data, normalize_export_layout=True), tree(generated_data, normalize_export_layout=True)
     old_paragraphs = Counter(ET.tostring(p) for p in original.iter(W + "p"))
     if note_type == "progress":
         for label in ("HEMATOLOGY", "INFECTIOUS DISEASES"):

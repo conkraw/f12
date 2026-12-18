@@ -1,4 +1,4 @@
-"""PICU Handoff v6.159 adds medication dosing weight, PPI and Labs to the face page."""
+"""PICU Handoff v6.160 updates medication groups, proBNP trends and Word table alignment."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -1316,7 +1316,7 @@ def labs_vitals_editor(sheet: dict) -> None:
         st.text(nitric_oxide_summary(sheet))
     if cardiac_labs_summary(sheet):
         st.text("Cardiovascular: " + cardiac_labs_summary(sheet))
-        st.caption("Lactate shows the earliest and latest usable results in the rolling 24-hour display window. The printed result omits the source code. All original codes, dates, flags and units remain in the editor. NT-proBNP shows the latest from all supplied dates. The original dates remain visible.")
+        st.caption("Lactate shows the earliest and latest usable results in the rolling 24-hour display window. The printed result omits the source code. All original codes, dates, flags and units remain in the editor. NT-proBNP shows all included results from oldest to newest, with dates and available times.")
     st.caption("Methemoglobin (METHB) appears under Nitric Oxide Therapy when C lists nitric oxide. Otherwise it appears in Cardiovascular with SvO2. Both use the latest result within 24 hours. Include collection times for results from yesterday.")
     if id_summary(sheet):
         st.text("Infectious Disease:\n" + id_summary(sheet))
@@ -4288,7 +4288,7 @@ def update_gi_admin(rule_key: tuple, key: str, store: GitHubVault | None) -> Non
 
 def gi_admin(store: GitHubVault | None) -> None:
     with st.expander("FEN/GI display choices", expanded=False):
-        st.caption("Automatic GI prophylaxis: famotidine, omeprazole, pantoprazole. Automatic Bowel Regimen: docusate, lactulose, polyethylene glycol, glycerin suppositories, sennosides. Diuretics: bumetanide, chlorothiazide, furosemide. Antiemetics: ondansetron (Zofran). Endocrine Medications: levothyroxine, insulin including Lantus, and metformin. FEN / GI also groups cholecalciferol under Vitamin D Supplementation and potassium supplements under Hypokalemia. These headings organize medications and do not establish a diagnosis.")
+        st.caption("Automatic GI prophylaxis: famotidine, omeprazole, pantoprazole. Automatic Bowel Regimen: docusate, lactulose, polyethylene glycol, glycerin suppositories, sennosides. Diuretics: bumetanide, chlorothiazide, furosemide. Antiemetics: ondansetron (Zofran). Endocrine Medications: levothyroxine, insulin including Lantus, and metformin. FEN / GI also groups cholecalciferol under Vitamin D Supplementation, potassium supplements under Hypokalemia, and magnesium sulfate under Hypomagnesemia, including one-time doses. These headings organize medications and do not establish a diagnosis.")
         st.caption("To override a default, use a medication's FEN/GI display control. Choosing another system turns off its automatic GI grouping. The original order and hidden-medication choice stay intact.")
         rules = st.session_state["vault"]["settings"]["medication_gi_groups"]
         for index, rule in enumerate(rules):
@@ -4382,7 +4382,7 @@ def group_admin(store: GitHubVault | None) -> None:
         st.caption("DVT Prophylaxis: enoxaparin and heparin with an explicit Units/kg/hr Dose. Fever Control: acetaminophen. NSAIDS: systemic ibuprofen, naproxen and related medications. Aspirin and cangrelor remain under Antiplatelet Therapy. PRN: the requested sedative PRNs. Paralytic PRN: rocuronium, cisatracurium and vecuronium PRNs.")
         st.caption("Vecuronium infusions appear under Paralytic Infusions in Neurologic. Alprostadil appears under Prostaglandin Therapy in Cardiovascular. Peramivir and oseltamivir appear together in Infectious Disease.")
         st.caption("Neurologic: melatonin/trazodone under Insomnia, baclofen under Antispasmodic, and gabapentin/pregabalin under Neuromodulation. Infusions, PRN and paralytic groups come first after observations; other category headings are alphabetical.")
-        st.caption("Neurologic also includes ocular lubricants under Eye Care/Lubricants, amantadine under Neurorecovery/Neurostimulant, enteral fish oil under Neurorecovery Supplement, and pyridoxine under Antiepileptic Adjunct. Hematology includes ferrous sulfate under Iron Deficiency Anemia and hydroxyurea under Sickle Cell Anemia.")
+        st.caption("Neurologic also includes ocular lubricants under Eye Care/Lubricants, amantadine under Neurorecovery/Neurostimulant, enteral fish oil under Neurorecovery Supplement, and pyridoxine under Antiepileptic Adjunct. Hematology includes ferrous sulfate under Iron Deficiency Anemia, hydroxyurea under Sickle Cell Anemia, and phytonadione under Coagulopathy.")
         st.caption("Respiratory: Airway/Cerebral Steroids, Beta-Agonist, Anticholinergic, Methylxanthine, Corticosteroid, Airway Tone Modulator, Inhaled Corticosteroids, Pulmonary Hypertension, and Antisialorrhea Agents. Cardiovascular: Antiarrhythmics, Antihypertensives, Inotrope Infusions, Vasopressors, Adrenocortical Support, and Vasodilators. Lidocaine is automatic only for an IV infusion. Endocrine Medications is in FEN/GI display choices.")
         st.caption("These are user-defined display labels, not inferred indications or a determination that a dose is prophylactic. Original orders and hidden-medication choices are preserved. Overrides use the formulation, route and frequency.")
         rules = [r for r in st.session_state["vault"]["settings"]["medication_groups"] if r.get("match") != "prefix"]

@@ -98,9 +98,9 @@ def test_missing_admission_is_not_assumed_for_id_results():
     assert 'admission date needed' in text and '2.4' not in text and '3.4' not in text
 
 
-def test_natriuretic_latest_all_supplied_dates_is_only_in_cv():
+def test_natriuretic_trend_across_all_supplied_dates_is_only_in_cv():
     s=sheet('NTPROBNP\t401 (H)\t07/02/2026\nNT-PROBNP\t503 (H)\t08/02/2026\nCK\t206\t11/08/2026')
-    assert 'NT-proBNP: 503 (H)' in cardiac_labs_summary(s,NOW)
+    assert cardiac_labs_summary(s,NOW) == 'NT-proBNP: 401 (H) [07/02/2026] → 503 (H) [08/02/2026]'
     assert all(analyte(r['component']) != 'NTPROBNP' for r in laboratory_data(s,NOW)['rows'])
     with display_clock(NOW):
         from models import fields_with_medications

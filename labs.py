@@ -21,6 +21,7 @@ VENOUS = ('PHV', 'PCO2V', 'PO2VEN', 'HCO3V', 'BEV', 'O2SATV')
 CAPILLARY = ('PHC', 'PCO2C', 'PO2CAP', 'HCO3C', 'BEC')
 INFLAMMATORY = ('CRP', 'PROCAL', 'ESR')
 ENDOCRINE = ('TSH', 'FREET4', 'CORTISOL')
+LEVEL_ASSAYS = ENDOCRINE + ('NTPROBNP',)
 ENDOCRINE_LABELS = {'TSH': 'TSH', 'FREET4': 'Free T4', 'CORTISOL': 'Cortisol'}
 MRSA_COMPONENTS = frozenset(('MRSADNA', 'MRSANPADM'))
 PANELS = {'CBC': CBC, 'BMP': BMP, 'Hepatic': HEPATIC, 'Coagulation': COAG,
@@ -65,14 +66,18 @@ ALIASES = {
     'FREE T4': 'FREET4', 'T4 FREE': 'FREET4', 'FT4': 'FREET4',
     'T4, FREE': 'FREET4', 'T4FREE': 'FREET4',
     'CORT': 'CORTISOL',
+    'NT-PROBNP': 'NTPROBNP', 'NT PROBNP': 'NTPROBNP', 'NT PRO BNP': 'NTPROBNP',
+    'NT-PRO BNP': 'NTPROBNP', 'NT-PRO-BNP': 'NTPROBNP', 'NT PRO-BNP': 'NTPROBNP',
+    'PROBNP': 'NTPROBNP', 'PRO-BNP': 'NTPROBNP', 'PRO BNP': 'NTPROBNP',
+    'N-TERMINAL PROBNP': 'NTPROBNP', 'N-TERMINAL PRO BNP': 'NTPROBNP',
 }
-_ENDOCRINE_NAMES = set(ENDOCRINE) | {name for name, key in ALIASES.items() if key in ENDOCRINE}
-_ENDOCRINE_ROW = re.compile(
+_LEVEL_NAMES = set(LEVEL_ASSAYS) | {name for name, key in ALIASES.items() if key in LEVEL_ASSAYS}
+_LEVEL_ROW = re.compile(
     r'^(' + '|'.join(re.escape(name).replace(r'\ ', r'\s+')
-                     for name in sorted(_ENDOCRINE_NAMES, key=len, reverse=True))
+                     for name in sorted(_LEVEL_NAMES, key=len, reverse=True))
     + r')(?:\s*:\s*|\s+)(.+)$', re.I,
 )
-_ENDOCRINE_STATUS = re.compile(
+_LEVEL_STATUS = re.compile(
     r'^(?:pending|cancelled|canceled|hemolyzed|haemolysed|rejected|invalid|'
     r'unavailable|insufficient|qns|unable|unknown|unk|none|n/a|not\s+\w+|'
     r'no\s+results?|see\s+(?:comment|note))\b|^[-]+$', re.I,
@@ -87,8 +92,8 @@ def canonical(component: str) -> str:
     return ALIASES.get(key, key)
 
 
-def is_numeric_endocrine(value: str) -> bool:
-    """Use the last actual level, retaining status-only records for editing.
+def is_numeric_level(value: str) -> bool:
+    """Recognize a measured level, retaining status-only records for editing.
 
     A single numeric measurement may retain supplied units and flags before
     or after those units. Unusable-result messages are excluded. This does
@@ -105,6 +110,10 @@ def is_numeric_endocrine(value: str) -> bool:
         r'(?:\s*(?:[A-Za-zµμ%]+(?:\s*/\s*[A-Za-zµμ0-9^]+)?))?'
         r'(?:\s*(?:\*|\((?:H|L|HH|LL|A|C|CRIT|HIGH|LOW)\)))*',
         text, re.I))
+
+
+# Existing callers may still use the original endocrine-only helper name.
+is_numeric_endocrine = is_numeric_level
 
 
 def is_lactate(component: str) -> bool:
@@ -213,17 +222,15 @@ def parse_labs(block: str) -> LabResult:
         else:
             # Copy/paste may replace tabs. The date tail and a numeric result
             # boundary allow deterministic parsing without medication-like guessing.
-            # Exact MRSA/endocrine identities also provide a safe boundary
-            # for text results. Pending endocrine rows remain editable but
-            # do not replace the latest actual level in the handoff.
+            # Exact assay names allow pending levels to remain editable
+            # without treating a status as a measurement.
             tail = DATE_TAIL.search(line)
             body = line[:tail.start()].rstrip() if tail else ''
-            endocrine = _ENDOCRINE_ROW.match(body)
-            if endocrine and not (is_numeric_endocrine(endocrine.group(2))
-                                  or _ENDOCRINE_STATUS.match(endocrine.group(2))):
-                endocrine = None  # Do not absorb a different assay such as TSH receptor antibody.
+            level = _LEVEL_ROW.match(body)
+            if level and not (is_numeric_level(level.group(2)) or _LEVEL_STATUS.match(level.group(2))):
+                level = None  # Do not absorb a different assay such as TSH receptor antibody.
             match = (re.match(r'^(MRSADNA|MRSANPADM)(?:\s*:\s*|\s+)(.+)$', body, re.I)
-                     or endocrine
+                     or level
                      or toxicology_row_match(body)
                      or re.match(r'^(.*?)\s+([<>≤≥]?\s*[-+]?\d.*)$', body)) if tail else None
             if not match:

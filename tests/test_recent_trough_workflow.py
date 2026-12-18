@@ -103,7 +103,7 @@ def test_failed_lab_import_does_not_print_retained_trough():
 def test_window_help_describes_vanco_recent_ntprobnp_all_time():
     text = window_help(new_sheet('P4102'), NOW)
     assert 'vancomycin trough: rolling 24 hours' in text
-    assert 'NT-proBNP: latest from all supplied dates' in text
+    assert 'NT-proBNP: all included measurements, oldest to newest' in text
 
 
 @pytest.mark.parametrize('label', ['Bowel Regimen', 'DVT Prophylaxis', 'GI Prophylaxis', 'Diuretics', 'Fever Control'])

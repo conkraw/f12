@@ -10,7 +10,7 @@ import note_word
 from note_neuro import NEURO_TEMPLATE_FILES
 from note_word import NoteWordError, TEMPLATE_FILES, render_note_docx
 from test_note_word import (NS, W, medication_cell, package, sample_result, section_table,
-                           text, tree, without_heading_keep_next, write_with_document)
+                           text, tree, without_export_layout, write_with_document)
 
 
 HEADING = "NEUROLOGY"
@@ -31,10 +31,10 @@ def neuro_result(variant):
     return result
 
 
-def raw_table(data, *, normalize_pagination=False):
+def raw_table(data, *, normalize_export_layout=False):
     document = package(data)["word/document.xml"]
-    if normalize_pagination:
-        document = without_heading_keep_next(document)
+    if normalize_export_layout:
+        document = without_export_layout(document)
     root = note_word._parse_xml(document)
     return document, note_word._table(root, HEADING)
 
@@ -70,17 +70,17 @@ def test_selected_neuro_table_replaces_anchor_and_contains_each_medication_once(
 
 
 @pytest.mark.parametrize("variant", SOURCE_HASHES)
-def test_neuro_table_is_byte_identical_except_medications_and_heading_pagination(variant):
+def test_neuro_table_is_byte_identical_except_medications_and_export_layout(variant):
     original_data = NEURO_TEMPLATE_FILES[variant].read_bytes()
-    source, original_table = raw_table(original_data, normalize_pagination=True)
+    source, original_table = raw_table(original_data, normalize_export_layout=True)
     placeholder = note_word._medication_placeholder(original_table)
     generated_data = render_note_docx(neuro_result(variant))
-    generated, inserted_table = raw_table(generated_data, normalize_pagination=True)
+    generated, inserted_table = raw_table(generated_data, normalize_export_layout=True)
     inserted = generated[inserted_table.start:inserted_table.end]
     assert inserted.startswith(source[original_table.start:placeholder.start])
     assert inserted.endswith(source[placeholder.end:original_table.end])
-    original_xml = section_table(tree(original_data), HEADING)
-    inserted_xml = section_table(tree(generated_data), HEADING)
+    original_xml = section_table(tree(original_data, normalize_export_layout=True), HEADING)
+    inserted_xml = section_table(tree(generated_data, normalize_export_layout=True), HEADING)
     for tag in ("tblPr", "tblGrid", "trPr", "tcPr"):
         assert [ET.tostring(node) for node in original_xml.iter(W + tag)] == [
             ET.tostring(node) for node in inserted_xml.iter(W + tag)]
@@ -95,10 +95,10 @@ def test_neuro_table_is_byte_identical_except_medications_and_heading_pagination
 @pytest.mark.parametrize("variant", SOURCE_HASHES)
 def test_empty_neuro_medications_mark_only_the_designated_cell_none(variant):
     original_data = NEURO_TEMPLATE_FILES[variant].read_bytes()
-    source, original_table = raw_table(original_data, normalize_pagination=True)
+    source, original_table = raw_table(original_data, normalize_export_layout=True)
     placeholder = note_word._medication_placeholder(original_table)
     generated_data = render_note_docx({"neuro_variant": variant, "selected_plan_tokens": []})
-    generated, inserted_table = raw_table(generated_data, normalize_pagination=True)
+    generated, inserted_table = raw_table(generated_data, normalize_export_layout=True)
     inserted = generated[inserted_table.start:inserted_table.end]
     assert inserted.startswith(source[original_table.start:placeholder.start])
     assert inserted.endswith(source[placeholder.end:original_table.end])
@@ -118,7 +118,7 @@ def test_progress_parts_and_unrelated_source_paragraphs_remain_unchanged():
     for name in original_parts:
         if name != "word/document.xml":
             assert original_parts[name] == generated_parts[name], name
-    original, generated = tree(original_data, normalize_heading_pagination=True), tree(generated_data, normalize_heading_pagination=True)
+    original, generated = tree(original_data, normalize_export_layout=True), tree(generated_data, normalize_export_layout=True)
     preserved = Counter(ET.tostring(p) for p in original.iter(W + "p"))
     anchor = next(p for p in original.iter(W + "p") if text(p) == "{CKNEUROSMARTLIST:45213}")
     preserved.subtract([ET.tostring(anchor)])

@@ -15,7 +15,7 @@ FIXED_NEURO_GROUPS = ("eye_care_lubricants", "neurorecovery_neurostimulant",
                       "neurorecovery_supplement", "antiepileptic_adjunct", "nsaids")
 FIXED_HEME_GROUPS = ("iron_deficiency_anemia", "sickle_cell_anemia")
 FIXED_HANDOFF_GROUPS = FIXED_NEURO_GROUPS + FIXED_HEME_GROUPS
-HEME_GROUPS = ("dvt", "antiplatelet", "gcsf", "chemotherapy") + FIXED_HEME_GROUPS
+HEME_GROUPS = ("dvt", "antiplatelet", "gcsf", "chemotherapy", "coagulopathy") + FIXED_HEME_GROUPS
 CV_GROUPS = ("antiarrhythmic", "antihypertensive", "inotrope", "vasopressor", "adrenocortical", "vasodilator",
              "prostaglandin")
 RESP_GROUPS = ("airway_clearance", "airway_cerebral_steroid", "airway_tone", "antisialorrhea", "beta_agonist",
@@ -28,7 +28,7 @@ NEURO_OTHER_GROUPS = ("adh_analog", "antiepileptic", "antispasmodic",
 NEURO_PRIORITY_GROUPS = ("sedative_prn", "paralytic_infusion", "paralytic_prn")
 MODES = (("auto", "dvt", "fever", "sedative_prn", "paralytic_prn", "antiepileptic",
           "insomnia", "antispasmodic", "neuromodulation", "epidural", "adh_analog",
-          "paralytic_infusion") + RESP_GROUPS + CV_GROUPS + ID_GROUPS + FIXED_HANDOFF_GROUPS + ("antiplatelet", "gcsf", "chemotherapy", "other",))
+          "paralytic_infusion") + RESP_GROUPS + CV_GROUPS + ID_GROUPS + FIXED_HANDOFF_GROUPS + ("antiplatelet", "gcsf", "chemotherapy", "coagulopathy", "other",))
 MODE_LABELS = {
     "auto": "Automatic", "dvt": "DVT Prophylaxis",
     "chemotherapy": "Chemotherapy",
@@ -48,6 +48,7 @@ MODE_LABELS = {
     "nsaids": "NSAIDS",
     "iron_deficiency_anemia": "Iron Deficiency Anemia",
     "sickle_cell_anemia": "Sickle Cell Anemia",
+    "coagulopathy": "Coagulopathy",
     "beta_agonist": "Beta-Agonist", "anticholinergic": "Anticholinergic",
     "leukotriene_receptor_antagonist": "Leukotriene receptor antagonist",
     "methylxanthine": "Methylxanthine", "corticosteroid": "Corticosteroid",
@@ -90,6 +91,8 @@ OSELTAMIVIR = ("oseltamivir", "tamiflu")
 PERAMIVIR = ("peramivir", "rapivab")
 VECURONIUM = ("vecuronium", "norcuron")
 ALPROSTADIL = ("alprostadil", "prostin vr")
+PHYTONADIONE = ("phytonadione", "phytomenadione", "mephyton", "aqua-mephyton",
+                "aquamephyton", "vitamin k1", "vitamin k-1", "vitamin k (phytonadione)")
 
 
 def _starts(name: str, names: tuple[str, ...]) -> bool:
@@ -185,6 +188,8 @@ def automatic_system_group(row: dict) -> str:
         return "gcsf"
     if _starts(name, ("aspirin", "cangrelor")):
         return "antiplatelet"
+    if _starts(name, PHYTONADIONE):
+        return "coagulopathy"
     # Organizational defaults only. Existing explicit category assignments win.
     # Erythromycin retains the user's Prokinetic Agents default.
     if _starts(name, ("micafungin", "fluconazole", "voriconazole", "amphotericin")):
@@ -320,7 +325,7 @@ def group_for(row: dict) -> str:
     # special-group choice. UI callbacks clear the competing explicit choice.
     if mode == "auto" and row.get("gi_mode", "auto") in (
             "prophylaxis", "bowel", "diuretic", "antiemetic", "endocrine", "prokinetic", "tpn", "hypoglycemia",
-            "hypocalcemia", "hyponatremia", "zinc_deficiency", "vitamin_d", "hypokalemia"):
+            "hypocalcemia", "hyponatremia", "zinc_deficiency", "vitamin_d", "hypokalemia", "hypomagnesemia"):
         return ""
     return automatic_group(row) if mode == "auto" else mode if mode in GROUP_NAMES else ""
 
