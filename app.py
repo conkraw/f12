@@ -1,4 +1,4 @@
-"""PICU Handoff v6.161 matches Word note tables to expanded Epic phrases."""
+"""PICU Handoff v6.162 adds Troponin T trends to Cardiovascular."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -1316,7 +1316,7 @@ def labs_vitals_editor(sheet: dict) -> None:
         st.text(nitric_oxide_summary(sheet))
     if cardiac_labs_summary(sheet):
         st.text("Cardiovascular: " + cardiac_labs_summary(sheet))
-        st.caption("Lactate shows the earliest and latest usable results in the rolling 24-hour display window. The printed result omits the source code. All original codes, dates, flags and units remain in the editor. NT-proBNP shows all included results from oldest to newest, with dates and available times.")
+        st.caption("Lactate shows the earliest and latest usable results in the rolling 24-hour display window. The printed result omits the source code. All original codes, dates, flags and units remain in the editor. NT-proBNP and Troponin T (TNT5) show included results from oldest to newest, with dates and available times. When same-day results lack collection times, the app assumes Epic lists the newest first.")
     st.caption("Methemoglobin (METHB) appears under Nitric Oxide Therapy when C lists nitric oxide. Otherwise it appears in Cardiovascular with SvO2. Both use the latest result within 24 hours. Include collection times for results from yesterday.")
     if id_summary(sheet):
         st.text("Infectious Disease:\n" + id_summary(sheet))

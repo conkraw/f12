@@ -1,17 +1,31 @@
-PICU Handoff v6.161
-Word table width update for v6.160
+PICU Handoff v6.162
+Troponin T trends in Cardiovascular
 
-Installation
-Extract the ZIP. Upload app.py, error_store.py, note_utility.py and note_word.py together to the root of conkraw/f11. Leave the existing templates, settings and all other app files in place. The tests folder and manifest are optional for deployment. No new dependencies are required.
+Install over v6.161
+Extract this ZIP. Upload the five Python files at its top level to the root of
+conkraw/f11 together in one commit. Keep all other app files and settings.
+The tests folder contains optional regression tests. No new dependencies,
+data migrations, or changes to Epic phrases are needed.
+After Streamlit reloads, check that the sidebar shows Version 6.162.
 
-After the sidebar shows Version 6.161, generate a fresh note or batch. The update applies to new Word downloads. Your Epic phrases need no changes.
+How it works
+The app reads TNT5 results from the Section G lab rows. Cardiovascular shows
+Troponin T after NT-proBNP, with one result or an oldest-to-newest series.
+Example with synthetic values
 
-What changed
-The expanded Epic phrases in the reference document all used a 13,405-twip table grid. The previous note tables were 450 twips narrower after the paste. Generated progress notes and attending attestations now use the same physical widths and left edge as those phrases. Merged rows keep their full width. The ventilator pressure control and arterial line sections also use the same row alignment as the rest of the note. Text alignment, shading, SmartLinks, source templates and page margins stay intact.
+Troponin T: 35 (H) [12/15/26 08:00] → 29 (H) [12/15/26 11:00]
 
-Checks
-The sample and generated Word files were checked in a document renderer, HTML and RTF. Direct paste into the live Epic editor still needs confirmation. Other Epic phrases with different built-in widths may display differently.
+The trend uses all included numeric results through the display time.
+The app sorts by date, then by time when all results on that day have times.
+For same-day results with missing times, it assumes Epic listed the newest
+first and reverses the source order. Check this assumption against your Epic
+display. The original rows and their flags and units stay in the lab editor.
+Repeated results are retained even when their values are equal.
 
-To repeat the focused checks in the updated repository, install the development requirements and run the following command.
+Scheduled draws do not count as results. TNT5 does not appear again in
+Lab Results / Trends. A single measurement appears without an arrow.
+The PDF packet test now checks the face page and both room pages, with
+Troponin T shown only for the room that has a result.
 
-python -m pytest -q tests/test_note_alignment_6160.py tests/test_note_word.py tests/test_note_word_neuro.py tests/test_note_word_fengi.py tests/test_note_word_cardiorespiratory.py tests/test_neurobehavioral_monitoring.py tests/test_note_batch.py
+To run the new tests in a development checkout with test dependencies
+python -m pytest -q tests/test_tnt5_trends_6162.py tests/test_lab_routing_placement.py

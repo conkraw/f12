@@ -146,15 +146,22 @@ def test_pdf_has_horizontal_coag_line_below_hepatic_and_markers_in_id():
 def test_print_all_preserves_routing_for_each_room():
     one, two = sample(), sample()
     two['room'] = 'P4104'
+    levels = parse_labs('TNT5\t37\t01/02/26\nTNT5\t51\t01/01/26')
+    assert not levels.error
+    one['labs']['rows'].extend(levels.data['rows'])
     pdf = PdfReader(BytesIO(handoffs_pdf([one, two])))
-    assert len(pdf.pages) == 2
-    for p in pdf.pages:
+    assert len(pdf.pages) == 3
+    cover = pdf.pages[0].extract_text()
+    assert 'PICU Face Page' in cover and 'Troponin T:' not in cover
+    for index, p in enumerate(pdf.pages[1:]):
         text = p.extract_text()
+        assert text.count('Troponin T:') == (1 if index == 0 else 0)
         assert text.index('Hepatic') < text.index('Coagulation')
         assert text.count('Coagulation') == 1
         assert text.count('CRP:') == 1 and text.count('PROCAL:') == 1
     html = handoffs_html([one, two])
     assert html.count('Coagulation') == 2
+    assert html.count('Troponin T:') == 1
 
 
 def test_existing_saved_snapshot_reformats_without_reimport():

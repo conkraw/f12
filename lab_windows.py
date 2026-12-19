@@ -19,7 +19,7 @@ from inspect import signature
 _WINDOW_TIME = ContextVar("lab_window_time", default=None)
 
 from labs import (canonical, date_parts, ordered_components, lactate_endpoints,
-                  is_lactate, ENDOCRINE, LEVEL_ASSAYS, is_numeric_level)
+                  is_lactate, ENDOCRINE, CARDIAC_TREND_LABELS, LEVEL_ASSAYS, is_numeric_level)
 
 EASTERN = ZoneInfo('America/New_York')
 CARDIAC_RECENT = {'METHB', 'O2SATV'}
@@ -190,12 +190,16 @@ def nitric_oxide_summary(sheet: dict, as_of: datetime | None = None) -> str:
 def cardiac_labs_summary(sheet: dict, as_of: datetime | None = None) -> str:
     now = clock(as_of)
     parts = [lactate_summary(sheet, now)]
-    values = ordered(rows_for(sheet, 'NTPROBNP', now))
-    if values:
-        # Epic lists the newest first. Collapse only identical displays so that
-        # repeated values from different dates or times stay visible.
-        series = dict.fromkeys(row['value'] + ' ' + stamp(row, now) for row in values)
-        parts.append('NT-proBNP: ' + ' → '.join(reversed(series)))
+    for component, label in CARDIAC_TREND_LABELS.items():
+        values = ordered(rows_for(sheet, component, now))
+        if not values:
+            continue
+        series = [row['value'] + ' ' + stamp(row, now) for row in values]
+        if component == 'NTPROBNP':
+            # Keep the existing proBNP alias deduplication. Equal TNT5 values
+            # can represent separate draws even when Epic omits the times.
+            series = list(dict.fromkeys(series))
+        parts.append(label + ': ' + ' → '.join(reversed(series)))
     for component, label in (('METHB', 'Methemoglobin'), ('O2SATV', 'SvO2')):
         if component == 'METHB' and sheet.get('nitric_oxide_ppm') is not None:
             continue
@@ -283,7 +287,7 @@ def laboratory_data(sheet: dict, as_of: datetime | None = None) -> dict:
             if row['id'] not in endocrine_ids:
                 continue
             row['panel'] = 'Other labs'
-        if key in {'NTPROBNP', 'VANCOTROUGH'} | CARDIAC_RECENT:
+        if key in CARDIAC_TREND_LABELS or key == 'VANCOTROUGH' or key in CARDIAC_RECENT:
             continue  # shown only in the appropriate system column
         if key == 'HEPLMW' and (anti_xa_in_heme or row['id'] not in anti_xa_ids):
             continue
@@ -321,6 +325,7 @@ def window_help(sheet: dict, as_of: datetime | None = None) -> str:
             'A date-only result for these two tests qualifies only when the start of its '
             'Eastern date is within 24 hours. Include collection times for prior-day results. '
             'CRP/procalcitonin: admission onward. NT-proBNP: all included measurements, oldest to newest. '
+            'Troponin T (TNT5): all included measurements, oldest to newest. '
             'TSH, free T4 and cortisol: latest included actual level from all supplied dates in Other labs. '
             'Pending or unusable endocrine entries do not replace a prior measured level. '
             'HEPLMW: today in HEME, older results in the lower coagulation area. '
