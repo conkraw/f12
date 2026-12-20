@@ -38,12 +38,69 @@ def package(data):
         return {name: archive.read(name) for name in archive.namelist()}
 
 
+def _aptos_12_nodes(props):
+    """Only these exact settings may be excluded from byte comparisons."""
+    expected = {
+        "rFonts": {note_word._W + key: "Aptos" for key in ("ascii", "hAnsi", "eastAsia", "cs")},
+        "sz": {note_word._W + "val": "24"},
+        "szCs": {note_word._W + "val": "24"},
+    }
+    nodes = []
+    for tag, attrs in expected.items():
+        node, = [n for n in props.children if n.name == note_word._W + tag]
+        assert node.attributes == attrs and not node.children and not node.text
+        nodes.append(node)
+    return nodes
+
+
+def without_export_font(document):
+    """Undo only the direct font settings and wrappers added for those settings."""
+    # The source templates have no direct font or size on runs or paragraph marks.
+    if b"<w:rFonts" not in document:
+        return document
+    root = note_word._parse_xml(document)
+    edits = []
+    for props in note_word._nodes(root, "rPr"):
+        fonts = _aptos_12_nodes(props)
+        if len(props.children) == len(fonts) and not props.attributes and not props.text:
+            edits.append((props.start, props.end, b""))
+        else:
+            edits.extend((n.start, n.end, b"") for n in fonts)
+    return note_word._apply_edits(document, edits)
+
+
+def assert_preserved_resources(original, generated):
+    """Reverse just the two permitted style edits and compare all supporting parts."""
+    assert set(original) == set(generated)
+    for name in original:
+        if name not in {"word/document.xml", "word/styles.xml"}:
+            assert original[name] == generated[name], name
+    before, after = original["word/styles.xml"], generated["word/styles.xml"]
+    source = note_word._parse_xml(before)
+    output = note_word._parse_xml(after)
+    original_defaults, = note_word._nodes(source, "rPrDefault")
+    original_font, = note_word._nodes(original_defaults, "rFonts")
+    defaults, = note_word._nodes(output, "rPrDefault")
+    default_run, = note_word._nodes(defaults, "rPr")
+    font, _, _ = _aptos_12_nodes(default_run)
+    normal, = [style for style in note_word._nodes(output, "style")
+               if style.attributes.get(note_word._W + "styleId") == "Normal"]
+    normal_run, = [node for node in normal.children if node.name == note_word._W + "rPr"]
+    assert normal_run.children == _aptos_12_nodes(normal_run)
+    assert not normal_run.attributes and not normal_run.text
+    assert note_word._apply_edits(after, [
+        (font.start, font.end, before[original_font.start:original_font.end]),
+        (normal_run.start, normal_run.end, b""),
+    ]) == before
+
+
 def without_export_layout(document):
-    """Compare all original bytes except table sizing/alignment and heading pagination.
+    """Compare all original bytes except approved font, table and pagination settings.
 
     Independent layout tests check the widths, column proportions, and placement.
     Keep paragraph alignment, shading, borders, margins and all spans in the comparison.
     """
+    document = without_export_font(document)
     root = note_word._parse_xml(document)
     removals = set()
     for table in note_word._nodes(root, "tbl"):
@@ -123,8 +180,7 @@ def test_empty_attestation_keeps_template_parts_and_adds_required_closing_phrase
     result = {"medications": {"sections": {}}, "selected_plan_tokens": []}
     original = package(TEMPLATE_FILES["attestation"].read_bytes())
     generated = package(render_note_docx(result, note_type="attestation"))
-    assert set(original) == set(generated)
-    assert all(original[name] == generated[name] for name in original if name != "word/document.xml")
+    assert_preserved_resources(original, generated)
     root = ET.fromstring(generated["word/document.xml"])
     assert text(root).count("@ACKZCRITICALCARETIME@") == 1
     assert [text(p) for p in root.iter(W + "p")][-1] == "@ACKZCRITICALCARETIME@"
@@ -139,8 +195,7 @@ def test_empty_progress_marks_standard_medication_sections_none_and_keeps_templa
     result = {"medications": {"sections": {}}, "selected_plan_tokens": []}
     generated_data = render_note_docx(result)
     generated_parts = package(generated_data)
-    assert set(generated_parts) == set(original)
-    assert all(generated_parts[name] == original[name] for name in original if name != "word/document.xml")
+    assert_preserved_resources(original, generated_parts)
     document = tree(generated_data)
     for label in ("HEMATOLOGY", "INFECTIOUS DISEASES"):
         cell = medication_cell(section_table(document, label))
@@ -157,10 +212,7 @@ def test_original_formatting_and_properties_are_preserved_except_export_layout(n
     original_data = TEMPLATE_FILES[note_type].read_bytes()
     generated_data = render_note_docx(sample_result(), note_type=note_type)
     original_parts, generated_parts = package(original_data), package(generated_data)
-    assert set(original_parts) == set(generated_parts)
-    for name in original_parts:
-        if name != "word/document.xml":
-            assert original_parts[name] == generated_parts[name], name
+    assert_preserved_resources(original_parts, generated_parts)
     original, generated = tree(original_data, normalize_export_layout=True), tree(generated_data, normalize_export_layout=True)
     old_paragraphs = Counter(ET.tostring(p) for p in original.iter(W + "p"))
     if note_type == "progress":
@@ -254,7 +306,7 @@ def test_anchor_split_across_word_runs_is_found_without_rewriting_those_runs(tmp
     write_with_document(original, changed, path)
     monkeypatch.setitem(TEMPLATE_FILES, "progress", path)
     output = render_note_docx(sample_result())
-    assert split in package(output)["word/document.xml"]
+    assert split in without_export_font(package(output)["word/document.xml"])
     assert text(tree(output)).count("{CKNEUROSMARTLIST:45213}") == 1
     assert "Fentanyl at 2 mcg/kg/hr" in text(tree(output))
 
@@ -336,7 +388,7 @@ def test_empty_plan_paragraph_with_a_bookmark_is_never_consumed(tmp_path, monkey
     write_with_document(original, changed, path)
     monkeypatch.setitem(TEMPLATE_FILES, "progress", path)
     output = render_note_docx({"selected_plan_tokens": ["@ACKZTBI@"]})
-    assert protected in package(output)["word/document.xml"]
+    assert protected in without_export_font(package(output)["word/document.xml"])
 
 
 @pytest.mark.parametrize("empty_xml", [b"<w:p/>", b"<w:p></w:p>"])

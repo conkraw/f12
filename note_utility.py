@@ -22,7 +22,7 @@ ROOM_KEY = PREFIX + "room"
 TYPE_KEY = PREFIX + "type"
 REVOKE_KEY = PREFIX + "revocation"
 MAX_NOTE_LENGTH = 200_000
-NOTE_FORMAT_VERSION = "6.163"
+NOTE_FORMAT_VERSION = "6.164"
 NOTE_TYPES = {"progress": "Progress note", "attestation": "Attending attestation"}
 WORD_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 DEFAULT_INVASIVE_PHRASE = "ACKZACUTEHYPOXEMICRESPIRATORYFAILUREINVASIVE"
@@ -321,7 +321,12 @@ def render_note_utility(st, *, authorize, get_sources, stored_settings,
         for item in result["suggestions"]:
             st.text(item["label"] + ": " + " | ".join(item.get("reasons", [])))
             st.caption(item.get("phrase") or "Enter the exact phrase name in Epic phrase settings.")
-    st.caption("Preview text is shown below. Open the Word download to see your formatting and make edits.")
+    st.caption("Word notes use 12-point Aptos. Open the Word download to see the tables and make edits.")
+    st.markdown(
+        "<style>.st-key-" + EDITOR_KEY + " textarea {"
+        "font-family: Aptos, sans-serif !important; font-size: 12pt !important;"
+        "}</style>", unsafe_allow_html=True,
+    )
     st.text_area("Generated note preview", height=540, key=EDITOR_KEY,
                  max_chars=MAX_NOTE_LENGTH, disabled=True)
     text = result["text"]

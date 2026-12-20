@@ -9,8 +9,8 @@ import pytest
 import note_word
 from note_fengi import FENGI_TEMPLATE_FILES
 from note_word import NoteWordError, TEMPLATE_FILES, render_note_docx
-from test_note_word import (NS, W, medication_cell, package, sample_result, section_table,
-                           text, tree, without_export_layout, write_with_document)
+from test_note_word import (NS, W, assert_preserved_resources, medication_cell, package, sample_result,
+                           section_table, text, tree, without_export_layout, write_with_document)
 
 
 HEADING = "FLUIDS ELECTROLYTES NUTRITION/GASTROINTESTINAL"
@@ -122,10 +122,7 @@ def test_progress_resources_and_unrelated_paragraphs_remain_unchanged(variant):
     original_data = TEMPLATE_FILES["progress"].read_bytes()
     generated_data = render_note_docx(age_result(variant))
     original_parts, generated_parts = package(original_data), package(generated_data)
-    assert set(original_parts) == set(generated_parts)
-    for name in original_parts:
-        if name != "word/document.xml":
-            assert original_parts[name] == generated_parts[name], name
+    assert_preserved_resources(original_parts, generated_parts)
     original, generated = tree(original_data, normalize_export_layout=True), tree(generated_data, normalize_export_layout=True)
     preserved = Counter(ET.tostring(p) for p in original.iter(W + "p"))
     generic = next(p for p in original.iter(W + "p") if text(p) == "{ACKFENGI:45365}")

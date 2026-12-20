@@ -9,8 +9,9 @@ import pytest
 import note_word
 from note_neuro import NEURO_TEMPLATE_FILES
 from note_word import NoteWordError, TEMPLATE_FILES, render_note_docx
-from test_note_word import (NS, W, medication_cell, package, sample_result, section_table,
-                           text, tree, without_export_layout, write_with_document)
+from test_note_word import (NS, W, assert_preserved_resources, medication_cell, package, sample_result,
+                           section_table, text, tree, without_export_font, without_export_layout,
+                           write_with_document)
 
 
 HEADING = "NEUROLOGY"
@@ -114,10 +115,7 @@ def test_progress_parts_and_unrelated_source_paragraphs_remain_unchanged():
     original_data = TEMPLATE_FILES["progress"].read_bytes()
     generated_data = render_note_docx(neuro_result("tbi"))
     original_parts, generated_parts = package(original_data), package(generated_data)
-    assert set(original_parts) == set(generated_parts)
-    for name in original_parts:
-        if name != "word/document.xml":
-            assert original_parts[name] == generated_parts[name], name
+    assert_preserved_resources(original_parts, generated_parts)
     original, generated = tree(original_data, normalize_export_layout=True), tree(generated_data, normalize_export_layout=True)
     preserved = Counter(ET.tostring(p) for p in original.iter(W + "p"))
     anchor = next(p for p in original.iter(W + "p") if text(p) == "{CKNEUROSMARTLIST:45213}")
@@ -149,12 +147,13 @@ def test_selected_neuro_template_keeps_plan_heading_with_first_item_without_chan
     original_root = note_word._parse_xml(original)
     original_header = note_word._paragraph(note_word._table(original_root, "PLAN"), "PLAN")
     original_paragraph = original[original_header.start:original_header.end]
-    generated = package(render_note_docx(neuro_result("none")))["word/document.xml"]
+    generated = without_export_font(package(render_note_docx(neuro_result("none")))["word/document.xml"])
     generated_root = note_word._parse_xml(generated)
     generated_header = note_word._paragraph(note_word._table(generated_root, "PLAN"), "PLAN")
     assert generated[generated_header.start:generated_header.end] == original_paragraph.replace(
         b"<w:pPr>", b"<w:pPr><w:keepNext/>", 1)
-    empty = package(render_note_docx({"neuro_variant": "none", "selected_plan_tokens": []}))["word/document.xml"]
+    empty_data = render_note_docx({"neuro_variant": "none", "selected_plan_tokens": []})
+    empty = without_export_font(package(empty_data)["word/document.xml"])
     empty_root = note_word._parse_xml(empty)
     empty_header = note_word._paragraph(note_word._table(empty_root, "PLAN"), "PLAN")
     assert empty[empty_header.start:empty_header.end] == original_paragraph.replace(

@@ -319,9 +319,11 @@ class NoteUi:
         self.warnings = []
         self.errors = []
         self.downloads = []
+        self.markup = []
 
     def subheader(self, *args, **kwargs): pass
     def caption(self, *args, **kwargs): pass
+    def markdown(self, value, **kwargs): self.markup.append(value)
     def info(self, *args, **kwargs): pass
     def success(self, *args, **kwargs): pass
     def code(self, *args, **kwargs): pass
@@ -406,6 +408,9 @@ class BatchUiTests(unittest.TestCase):
         self.assertEqual(ui.warnings, [])
         self.assertIn(DRAFT_KEY, ui.session_state)
         self.assertIn(BATCH_KEY, ui.session_state)
+        self.assertTrue(any(".st-key-utility_note_editor textarea" in item and
+                            "font-family: Aptos" in item and "font-size: 12pt" in item
+                            for item in ui.markup))
         self.assertEqual(ui.session_state[DRAFT_KEY]["result"]["warnings"], ["Synthetic nonblocking review message"])
 
     def test_adding_a_handoff_revokes_prepared_all_notes_archive(self):

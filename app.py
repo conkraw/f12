@@ -1,4 +1,4 @@
-"""PICU Handoff v6.163 updates ID, respiratory and cardiovascular medication groups."""
+"""PICU Handoff v6.164 uses 12-point Aptos in progress notes and attestations."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,

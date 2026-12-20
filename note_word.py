@@ -2,8 +2,8 @@
 
 The uploaded DOCX files are preserved as package assets. The builder inserts
 medication and Plan paragraphs and clears medication-cell placeholders.
-Other visible template content and package parts stay unchanged. SmartLink runs,
-colors, borders, shading and page margins retain their original format.
+Generated text and Word defaults use explicit 12-point Aptos. SmartLink text,
+emphasis, colors, borders, shading and page margins retain their original format.
 Landscape exports match the fixed width of the expanded Epic phrase tables.
 """
 from __future__ import annotations
@@ -725,6 +725,73 @@ def _child(node: _Node, tag: str) -> _Node | None:
     return next((item for item in node.children if item.name == _W + tag), None)
 
 
+# Word stores point sizes in half-points. Set every script explicitly so
+# pasted text does not depend on the receiving document's theme.
+_FONT_FACE = b'<w:rFonts w:ascii="Aptos" w:hAnsi="Aptos" w:eastAsia="Aptos" w:cs="Aptos"/>'
+_FONT_SIZE = b'<w:sz w:val="24"/><w:szCs w:val="24"/>'
+_FONT_PROPERTIES = b"<w:rPr>" + _FONT_FACE + _FONT_SIZE + b"</w:rPr>"
+_AFTER_SIZE = {_W + name for name in (
+    "highlight", "u", "effect", "bdr", "shd", "fitText", "vertAlign", "rtl", "cs",
+    "em", "lang", "eastAsianLayout", "specVanish", "oMath", "rPrChange",
+)}
+
+
+def _insert_property(source: bytes, parent: _Node, position: int, content: bytes):
+    """Expand an empty element if necessary, preserving its attributes."""
+    if source[parent.open_end - 2:parent.open_end] == b"/>":
+        tag = parent.name.removeprefix(_W).encode("ascii")
+        return parent.open_end - 2, parent.open_end, b">" + content + b"</w:" + tag + b">"
+    return position, position, content
+
+
+def _font_edits(source: bytes, owner: _Node) -> list[tuple[int, int, bytes]]:
+    """Replace only face and size, keeping run properties in Word schema order."""
+    props = _child(owner, "rPr")
+    if props is None:
+        # Run properties lead a text run, but follow paragraph formatting.
+        if owner.name == _W + "r":
+            position = owner.open_end
+        else:
+            position = next((n.start for n in owner.children
+                             if n.name in {_W + "sectPr", _W + "pPrChange"}), owner.close_start)
+        return [_insert_property(source, owner, position, _FONT_PROPERTIES)]
+    if not props.children:
+        return [_insert_property(source, props, props.open_end, _FONT_FACE + _FONT_SIZE)]
+    style = _child(props, "rStyle")
+    face_at = style.end if style else props.open_end
+    size_at = next((n.start for n in props.children if n.name in _AFTER_SIZE), props.close_start)
+    edits = [(n.start, n.end, b"") for n in props.children
+             if n.name in {_W + "rFonts", _W + "sz", _W + "szCs"}]
+    return edits + [(face_at, face_at, _FONT_FACE), (size_at, size_at, _FONT_SIZE)]
+
+
+def _note_font(source: bytes) -> bytes:
+    """Format the assembled runs and paragraph marks, including empty table cells."""
+    root = _parse_xml(source)
+    edits = []
+    for run in _nodes(root, "r"):
+        edits.extend(_font_edits(source, run))
+    for paragraph in _nodes(root, "p"):
+        props = _child(paragraph, "pPr")
+        if props is None:
+            edits.append(_insert_property(source, paragraph, paragraph.open_end,
+                                          b"<w:pPr>" + _FONT_PROPERTIES + b"</w:pPr>"))
+        else:
+            edits.extend(_font_edits(source, props))
+    return _apply_edits(source, edits)
+
+
+def _note_style_defaults(source: bytes) -> bytes:
+    """Use the same font for new text entered in Word after generation."""
+    root = _parse_xml(source)
+    edits = []
+    for node in _walk(root):
+        if (node.name == _W + "rPrDefault" or
+                (node.name == _W + "style" and node.attributes.get(_W + "styleId") == "Normal")):
+            edits.extend(_font_edits(source, node))
+    return _apply_edits(source, edits)
+
+
 # The expanded plan and critical-care phrases in the reference document
 # all use this grid width (twentieths of a point). A percentage of Word's
 # text area gives a different right edge after the phrases expand.
@@ -840,14 +907,18 @@ def render_note_docx(result: dict, *, note_type: str = "progress") -> bytes:
                     include_pacemaker=result.get("cardiovascular_include_pacemaker", False))
             modified = _insert_content(source, result, note_type, fengi_source, neuro_source,
                                        respiratory_source, cardiovascular_source)
-            modified = _align_note_tables(_landscape_sections(modified))
-            if modified == source:
-                return template
+            modified = _note_font(_align_note_tables(_landscape_sections(modified)))
+            styles = _note_style_defaults(original.read("word/styles.xml"))
             output = BytesIO()
             with ZipFile(output, "w") as updated:
                 updated.comment = original.comment
                 for info in original.infolist():
-                    payload = modified if info.filename == "word/document.xml" else original.read(info.filename)
+                    if info.filename == "word/document.xml":
+                        payload = modified
+                    elif info.filename == "word/styles.xml":
+                        payload = styles
+                    else:
+                        payload = original.read(info.filename)
                     updated.writestr(info, payload)
             return output.getvalue()
     except (BadZipFile, KeyError):

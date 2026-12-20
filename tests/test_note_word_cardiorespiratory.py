@@ -10,9 +10,9 @@ import note_word
 from note_cardiovascular import CV_TEMPLATE_FILES
 from note_respiratory import RESP_TEMPLATE_FILES
 from note_word import NoteWordError, TEMPLATE_FILES, render_note_docx
-from test_note_word import (NS, W, CLINICAL_TABLES, SOURCE_HEADING_LABELS, medication_cell, package,
-                           sample_result, section_table, text, tree, without_export_layout,
-                           write_with_document)
+from test_note_word import (NS, W, CLINICAL_TABLES, SOURCE_HEADING_LABELS, assert_preserved_resources,
+                           medication_cell, package, sample_result, section_table, text, tree,
+                           without_export_layout, write_with_document)
 
 
 FAMILIES = {
@@ -156,10 +156,7 @@ def test_all_four_selected_systems_keep_their_order_separate_tables_and_own_medi
         assert anchor not in text(root)
     assert "Urine Output:***" in text(root) and "with ***." in text(root)
     original_parts, generated_parts = package(TEMPLATE_FILES["progress"].read_bytes()), package(output)
-    assert set(original_parts) == set(generated_parts)
-    for name in original_parts:
-        if name != "word/document.xml":
-            assert generated_parts[name] == original_parts[name], name
+    assert_preserved_resources(original_parts, generated_parts)
 
 
 @pytest.mark.parametrize("populated", [False, True])

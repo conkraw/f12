@@ -201,7 +201,8 @@ def test_low_co2_uses_confirmed_general_acidosis_phrase_without_configuration(ph
     sheet = make_sheet(labs=[("CO2", "14 (L)")])
     result = generate_note(sheet, phrase_style=phrase_style, note_type=note_type)
     assert result["selected_plan_tokens"] == [expected]
-    assert result["text"].endswith("PLAN\n" + expected + "\n")
+    footer = "@ACKZCRITICALCARETIME@" if phrase_style == "at" else ".ACKZCRITICALCARETIME"
+    assert result["text"].endswith("PLAN\n" + expected + "\n" + footer + "\n")
     assert not any("require a documented cause" in warning for warning in result["warnings"])
     assert not any("Enter the exact general metabolic acidosis" in warning for warning in result["warnings"])
     entry = next(row for row in get_phrase_catalog() if row["id"] == "metabolic_acidosis")
