@@ -1,4 +1,4 @@
-"""PICU Handoff v6.162 adds Troponin T trends to Cardiovascular."""
+"""PICU Handoff v6.163 updates ID, respiratory and cardiovascular medication groups."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -4380,7 +4380,8 @@ def group_admin(store: GitHubVault | None) -> None:
         st.file_uploader("Or upload CDC bmi-age-2022.csv (public reference only)", type=["csv"], key="bmi_public_reference_upload", on_change=upload_bmi_reference)
     with st.expander("Medication subgroup choices", expanded=False):
         st.caption("DVT Prophylaxis: enoxaparin and heparin with an explicit Units/kg/hr Dose. Fever Control: acetaminophen. NSAIDS: systemic ibuprofen, naproxen and related medications. Aspirin and cangrelor remain under Antiplatelet Therapy. PRN: the requested sedative PRNs. Paralytic PRN: rocuronium, cisatracurium and vecuronium PRNs.")
-        st.caption("Vecuronium infusions appear under Paralytic Infusions in Neurologic. Alprostadil appears under Prostaglandin Therapy in Cardiovascular. Peramivir and oseltamivir appear together in Infectious Disease.")
+        st.caption("Vecuronium infusions appear under Paralytic Infusions in Neurologic. Cardiovascular lists alprostadil under Prostaglandin Therapy and spironolactone under Diuretics.")
+        st.caption("Infectious Disease groups remdesivir and standalone vitamin A with peramivir and oseltamivir under Antivirals for handoff display. Respiratory lists levalbuterol under Bronchodilators and cetirizine under Antihistamine.")
         st.caption("Neurologic: melatonin/trazodone under Insomnia, baclofen under Antispasmodic, and gabapentin/pregabalin under Neuromodulation. Infusions, PRN and paralytic groups come first after observations; other category headings are alphabetical.")
         st.caption("Neurologic also includes ocular lubricants under Eye Care/Lubricants, amantadine under Neurorecovery/Neurostimulant, enteral fish oil under Neurorecovery Supplement, and pyridoxine under Antiepileptic Adjunct. Hematology includes ferrous sulfate under Iron Deficiency Anemia, hydroxyurea under Sickle Cell Anemia, and phytonadione under Coagulopathy.")
         st.caption("Respiratory: Airway/Cerebral Steroids, Beta-Agonist, Anticholinergic, Methylxanthine, Corticosteroid, Airway Tone Modulator, Inhaled Corticosteroids, Pulmonary Hypertension, and Antisialorrhea Agents. Cardiovascular: Antiarrhythmics, Antihypertensives, Inotrope Infusions, Vasopressors, Adrenocortical Support, and Vasodilators. Lidocaine is automatic only for an IV infusion. Endocrine Medications is in FEN/GI display choices.")

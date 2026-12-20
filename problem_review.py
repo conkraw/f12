@@ -17,7 +17,7 @@ import re
 from labs import canonical, date_parts, ordered_components
 from cbc import cbc_cards
 from medications import visible
-from medication_groups import is_influenza_antiviral
+from medication_groups import id_display_only
 from fen_gi import effective_section, group_for as gi_group
 from lab_windows import clock, eligible_time, measured
 from ecg import long_qtc, format_ecg
@@ -226,7 +226,7 @@ def suggestions(sheet: dict, as_of: datetime | None = None) -> list[dict]:
     meds = [r for r in sheet.get('medications', []) if _medication_active(r, now)]
     if 'b' not in sheet.get('import_warnings', {}):
         id_meds = [r for r in meds if effective_section(r) == 'Infectious Disease'
-                   and not is_inhaled_tobramycin(r) and not is_influenza_antiviral(r)]
+                   and not is_inhaled_tobramycin(r) and not id_display_only(r)]
         if id_meds:
             names = list(dict.fromkeys(r['name'] for r in id_meds))
             add('sepsis', 'ID-mapped medication: ' + ', '.join(names),

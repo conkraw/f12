@@ -17,11 +17,11 @@ FIXED_HEME_GROUPS = ("iron_deficiency_anemia", "sickle_cell_anemia")
 FIXED_HANDOFF_GROUPS = FIXED_NEURO_GROUPS + FIXED_HEME_GROUPS
 HEME_GROUPS = ("dvt", "antiplatelet", "gcsf", "chemotherapy", "coagulopathy") + FIXED_HEME_GROUPS
 CV_GROUPS = ("antiarrhythmic", "antihypertensive", "inotrope", "vasopressor", "adrenocortical", "vasodilator",
-             "prostaglandin")
+             "prostaglandin", "cv_diuretic")
 RESP_GROUPS = ("airway_clearance", "airway_cerebral_steroid", "airway_tone", "antisialorrhea", "beta_agonist",
                "anticholinergic", "methylxanthine", "corticosteroid", "inhaled_corticosteroid",
                "pulmonary_hypertension", "allergy_immunology", "airway_vasoconstrictor",
-               "leukotriene_receptor_antagonist")
+               "leukotriene_receptor_antagonist", "bronchodilator", "antihistamine")
 # These groups follow the bedside sedation/PRN/paralytic blocks alphabetically.
 NEURO_OTHER_GROUPS = ("adh_analog", "antiepileptic", "antispasmodic",
                       "epidural", "fever", "insomnia", "neuromodulation") + FIXED_NEURO_GROUPS
@@ -50,6 +50,7 @@ MODE_LABELS = {
     "sickle_cell_anemia": "Sickle Cell Anemia",
     "coagulopathy": "Coagulopathy",
     "beta_agonist": "Beta-Agonist", "anticholinergic": "Anticholinergic",
+    "bronchodilator": "Bronchodilators", "antihistamine": "Antihistamine",
     "leukotriene_receptor_antagonist": "Leukotriene receptor antagonist",
     "methylxanthine": "Methylxanthine", "corticosteroid": "Corticosteroid",
     "inhaled_corticosteroid": "Inhaled Corticosteroids", "airway_tone": "Airway Tone Modulator",
@@ -59,7 +60,8 @@ MODE_LABELS = {
     "antisialorrhea": "Antisialorrhea Agents", "antiarrhythmic": "Antiarrhythmics",
     "antihypertensive": "Antihypertensives", "inotrope": "Inotrope Infusions",
     "vasopressor": "Vasopressors", "adrenocortical": "Adrenocortical Support",
-    "vasodilator": "Vasodilators", "prostaglandin": "Prostaglandin Therapy", "other": "No special grouping",
+    "vasodilator": "Vasodilators", "prostaglandin": "Prostaglandin Therapy",
+    "cv_diuretic": "Diuretics", "other": "No special grouping",
 }
 GROUP_NAMES = {key: value for key, value in MODE_LABELS.items() if key not in ("auto", "other")}
 GROUP_SECTIONS = {
@@ -89,6 +91,11 @@ VASODILATORS = ("nitroglycerin", "nitroglycerine", "nicardipine", "nicadipine", 
 IV_ROUTES = {"intravenous", "iv", "intra arterial", "intraarterial", "ia"}
 OSELTAMIVIR = ("oseltamivir", "tamiflu")
 PERAMIVIR = ("peramivir", "rapivab")
+REMDESIVIR = ("remdesivir", "veklury")
+VITAMIN_A = ("vitamin a", "vitamin-a", "vit a", "aquasol a", "retinyl palmitate", "retinyl acetate")
+LEVALBUTEROL = ("levalbuterol", "xopenex")
+CETIRIZINE = ("cetirizine", "cetirzine", "zyrtec", "quzyttir")
+SPIRONOLACTONE = ("spironolactone", "aldactone", "carospir")
 VECURONIUM = ("vecuronium", "norcuron")
 ALPROSTADIL = ("alprostadil", "prostin vr")
 PHYTONADIONE = ("phytonadione", "phytomenadione", "mephyton", "aqua-mephyton",
@@ -99,9 +106,21 @@ def _starts(name: str, names: tuple[str, ...]) -> bool:
     return bool(re.match(r"^(?:" + "|".join(re.escape(n) for n in names) + r")(?=$|[\s(,])", name))
 
 
-def is_influenza_antiviral(row: dict) -> bool:
-    """The handoff ID category is separate from the sepsis review prompt."""
-    return _starts(match_name(row.get("name", "")), OSELTAMIVIR + PERAMIVIR)
+def id_display_only(row: dict) -> bool:
+    """These individual ID orders share a heading without prompting sepsis review."""
+    name = match_name(row.get("name", ""))
+    if _starts(name, OSELTAMIVIR + PERAMIVIR + REMDESIVIR):
+        return True
+    # Vitamin A is grouped here for handoff display only. Keep combination
+    # vitamins, topical products and A&D preparations in their original groups.
+    if not _starts(name, VITAMIN_A):
+        return False
+    if re.search(r"topical|cutaneous|dermal|external|ophthalm|otic|\beyes?\b", _route(row)):
+        return False
+    return not re.search(
+        r"[&+]|\b(?:and|with|plus|multivitamins?|topical|ointment|cream|lotion|ophthalmic|"
+        r"gel|paste|balm|skin|zinc oxide)\b|\b(?:vitamin|vit)[ -]?[bcdek]\d*\b|"
+        r"\ba\s*[,/-]\s*[bcdek]\d*\b", name)
 
 
 def _route(row: dict) -> str:
@@ -194,7 +213,7 @@ def automatic_system_group(row: dict) -> str:
     # Erythromycin retains the user's Prokinetic Agents default.
     if _starts(name, ("micafungin", "fluconazole", "voriconazole", "amphotericin")):
         return "antifungal"
-    if _starts(name, ("acyclovir", "valacyclovir", "aciclovir", "valaciclovir") + OSELTAMIVIR + PERAMIVIR):
+    if _starts(name, ("acyclovir", "valacyclovir", "aciclovir", "valaciclovir")) or id_display_only(row):
         return "antiviral"
     antibiotics = ("cefepime", "ceftriaxone", "cefazolin", "cefotaxime", "ceftazidime",
         "cefuroxime", "cefdinir", "cephalexin", "ceftaroline", "ampicillin",
@@ -215,6 +234,8 @@ def automatic_system_group(row: dict) -> str:
         return "" if _local_form(row, name) else "airway_cerebral_steroid"
     if _starts(name, ("diphenhydramine", "benadryl")):
         return "allergy_immunology"
+    if _starts(name, CETIRIZINE):
+        return "antihistamine"
     # Match racemic products only, not epinephrine/norepinephrine infusions
     # or emergency injections. Existing category overrides take priority.
     racemic = (_starts(name, ("racepinephrine", "racemic epinephrine",
@@ -230,6 +251,8 @@ def automatic_system_group(row: dict) -> str:
         return "leukotriene_receptor_antagonist"
     if _starts(name, ("albuterol",)):
         return "beta_agonist"
+    if _starts(name, LEVALBUTEROL):
+        return "bronchodilator"
     if _starts(name, ("ipratropium", "ipratroppium")):
         return "anticholinergic"
     if _starts(name, ("aminophylline",)):
@@ -263,6 +286,8 @@ def automatic_system_group(row: dict) -> str:
         return "inotrope" if _continuous_iv(row) else ""
     if _starts(name, ALPROSTADIL):
         return "prostaglandin"
+    if _starts(name, SPIRONOLACTONE):
+        return "cv_diuretic"
     if _starts(name, VASOPRESSORS):
         return "vasopressor" if _route(row) in IV_ROUTES else ""
     if _starts(name, ANTIARRHYTHMICS):

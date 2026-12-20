@@ -56,6 +56,10 @@ def empty_group_paths(sheet: dict, rows: list[dict]) -> list[dict]:
             occupied.add(path["parent_id"])
         if path["id"] in paths:
             paths[path["id"]] = path
+    # A cardiac diuretic makes the generic "Diuretics: None" misleading.
+    # Leave actual FEN/GI orders and custom headings intact.
+    if "group:cv_diuretic" in occupied and paths["gi:diuretic"]["name"] == "Diuretics":
+        occupied.add("gi:diuretic")
     result = [deepcopy(p) for ident, p in paths.items() if ident not in occupied]
     for path in result:
         if path["id"] == "gi:prophylaxis" and path["name"] == "GI prophylaxis":

@@ -12,8 +12,9 @@ import uuid
 from medications import DESTINATIONS, OR_PREFIX, _apply_override_default, ignored, is_override_pull, is_bupivacaine, match_name, normalized, visible
 from airway_clearance import (broad_sodium_chloride_rule_applies,
                              is_sodium_chloride_3_percent_nebulizer)
-from medication_groups import (ALPROSTADIL, FIXED_HANDOFF_GROUPS, OSELTAMIVIR, PERAMIVIR, PHYTONADIONE, VECURONIUM,
-                               _starts, automatic_group, fixed_handoff_group)
+from medication_groups import (ALPROSTADIL, CETIRIZINE, FIXED_HANDOFF_GROUPS, LEVALBUTEROL, OSELTAMIVIR,
+                               PERAMIVIR, PHYTONADIONE, SPIRONOLACTONE, VECURONIUM,
+                               _starts, automatic_group, fixed_handoff_group, id_display_only)
 
 SETTINGS_KEYS = {"medication_categories", "medication_category_rules"}
 CATEGORY_SYSTEMS = tuple(x for x in DESTINATIONS if x not in ("Labs", "Ignore"))
@@ -22,7 +23,8 @@ BACKFILLED_BUILTIN_IDS = ("group:epidural", "group:chemotherapy", "group:leukotr
                           "gi:probiotic", "group:adh_analog", "group:airway_clearance", "gi:iv_fluids",
                           "gi:hypocalcemia", "gi:hyponatremia", "gi:zinc_deficiency",
                           "group:prostaglandin", "gi:vitamin_d", "gi:hypokalemia",
-                          "gi:hypomagnesemia", "group:coagulopathy") + tuple(
+                          "gi:hypomagnesemia", "group:coagulopathy", "group:bronchodilator",
+                          "group:antihistamine", "group:cv_diuretic") + tuple(
                               "group:" + group for group in FIXED_HANDOFF_GROUPS)
 
 
@@ -330,7 +332,9 @@ def apply_category_rules(rows: list[dict], settings: dict) -> list[dict]:
         name = match_name(row["name"])
         retain_ignore = (was_ignored and not override and not exact_restore
                          and (saline_nebulizer or requested_group or requested_gi
-                              or _starts(name, ALPROSTADIL + VECURONIUM + PERAMIVIR + OSELTAMIVIR + PHYTONADIONE)
+                              or id_display_only(row)
+                              or _starts(name, ALPROSTADIL + VECURONIUM + PHYTONADIONE
+                                         + LEVALBUTEROL + CETIRIZINE + SPIRONOLACTONE)
                               or supplement_group(row, name)))
         if (target == "system:Ignore" or (not target and (ignored(row) or (rejected_broad_rule and was_ignored)))
                 or retain_ignore):

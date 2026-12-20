@@ -1,31 +1,28 @@
-PICU Handoff v6.162
-Troponin T trends in Cardiovascular
+PICU Handoff v6.163
 
-Install over v6.161
-Extract this ZIP. Upload the five Python files at its top level to the root of
-conkraw/f11 together in one commit. Keep all other app files and settings.
-The tests folder contains optional regression tests. No new dependencies,
-data migrations, or changes to Epic phrases are needed.
-After Streamlit reloads, check that the sidebar shows Version 6.162.
+Installation over v6.162
+Save any in-progress note edits before updating. Extract the ZIP and upload
+the seven top-level Python files together to the root of conkraw/f11 in
+one commit. Leave the remaining files and Streamlit settings in place.
+The tests folder is optional. After Streamlit reloads, check for Version
+6.163. Generate a fresh note or PDF to see the new placement.
 
-How it works
-The app reads TNT5 results from the Section G lab rows. Cardiovascular shows
-Troponin T after NT-proBNP, with one result or an oldest-to-newest series.
-Example with synthetic values
+Automatic handoff placement
+Remdesivir and standalone vitamin A go under Infectious Disease > Antivirals.
+Levalbuterol goes under Respiratory > Bronchodilators.
+Cetirizine and the spelling cetirzine go under Respiratory > Antihistamine.
+Spironolactone goes under Cardiovascular > Diuretics.
 
-Troponin T: 35 (H) [12/15/26 08:00] → 29 (H) [12/15/26 11:00]
+The vitamin A placement is a display preference. It excludes multivitamins,
+A&D combinations and topical vitamin A products. Remdesivir and vitamin A
+do not by themselves trigger the sepsis review prompt. Existing FEN/GI
+diuretics stay in place. When the only diuretic is under Cardiovascular,
+the generic empty Diuretics heading in FEN/GI is suppressed.
 
-The trend uses all included numeric results through the display time.
-The app sorts by date, then by time when all results on that day have times.
-For same-day results with missing times, it assumes Epic listed the newest
-first and reverses the source order. Check this assumption against your Epic
-display. The original rows and their flags and units stay in the lab editor.
-Repeated results are retained even when their values are equal.
+Source orders, doses, hidden orders, override pulls and explicit category
+choices are preserved. If a saved manual rule places a medication elsewhere,
+its category takes priority over the new automatic placement.
 
-Scheduled draws do not count as results. TNT5 does not appear again in
-Lab Results / Trends. A single measurement appears without an arrow.
-The PDF packet test now checks the face page and both room pages, with
-Troponin T shown only for the room that has a result.
-
-To run the new tests in a development checkout with test dependencies
-python -m pytest -q tests/test_tnt5_trends_6162.py tests/test_lab_routing_placement.py
+No new runtime dependencies or changes to the encrypted archive are needed.
+The regression tests use synthetic data. In a development checkout run
+python -m pytest -q tests/test_medication_routing_6163.py
