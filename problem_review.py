@@ -36,6 +36,7 @@ RULES = {
     'BILITOT': 'Hyperbilirubinemia',
     'CALCIUM_HIGH': 'Hypercalcemia', 'PHOS_HIGH': 'Hyperphosphatemia',
     'coagulopathy': 'Coagulopathy',
+    'FIB_LOW': 'Hypofibrinogenemia',
     'QTC': 'Long QTc',
     'malnutrition': 'Malnutrition',
     'growth_weight': 'Growth weight category',
@@ -197,6 +198,32 @@ def _is_high_inr(row: dict | None) -> bool:
     return False
 
 
+def _is_low_fibrinogen(row: dict | None) -> bool:
+    """Apply the requested strict <200 mg/dL fibrinogen problem cutoff.
+
+    Epic rows commonly omit units, in which case the configured mg/dL scale
+    applies. Explicit other units are not converted. The caller selects the
+    latest eligible row before validating the result.
+    """
+    if not row or canonical(row['component']) != 'FIB':
+        return False
+    value = row['value']
+    if not measured(value) or HIGH.search(value):
+        return False
+    parsed = numeric(value)
+    if not parsed:
+        return False
+    comparator, number, units = parsed
+    if number < 0 or any(unit_key(unit) not in ('', 'mg/dl')
+                         for unit in (row.get('unit', ''), units)):
+        return False
+    if comparator == '<':
+        return number <= Decimal('200')
+    if comparator in ('', '≤'):
+        return number < Decimal('200')
+    return False
+
+
 def _medication_active(row: dict, now: datetime) -> bool:
     if not visible(row):
         return False
@@ -339,6 +366,10 @@ def suggestions(sheet: dict, as_of: datetime | None = None) -> list[dict]:
     if _is_high_inr(inr):
         add('coagulopathy', 'INR ' + inr['value'] + ' [' + inr['date'] + '], above 1.5',
             'INR greater than 1.5 review rule. Verify anticoagulant treatment and clinical context.')
+    fibrinogen = latest.get('FIB')
+    if _is_low_fibrinogen(fibrinogen):
+        add('FIB_LOW', 'Fibrinogen ' + fibrinogen['value'] + ' [' + fibrinogen['date'] + '], below 200 mg/dL',
+            'Fibrinogen below 200 mg/dL review rule. Values without units use the configured mg/dL scale. Verify the source and clinical context.')
     if 'g' not in sheet.get('import_warnings', {}):
         rows = [r for r in sheet['labs']['rows'] if r['include'] and canonical(r['component']) == 'CREATININE'
                 and eligible_time(r, now, admission=sheet.get('admission_date', ''))]

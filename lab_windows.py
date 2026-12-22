@@ -260,8 +260,10 @@ def laboratory_data(sheet: dict, as_of: datetime | None = None) -> dict:
     from lysis_labs import lysis_component
     from diagnostic_triggers import toxidrome_evidence
     from lab_calculations import toxicology_card, toxicology_component
+    from digoxin_levels import digoxin_summary
     now = clock(as_of)
     data = deepcopy(sheet['labs'])
+    digoxin_under_medication = bool(digoxin_summary(sheet, now))
     aed_fallback = {row['id']: row for row in aed_lab_rows(sheet, now)}
     # Last actual result across all supplied dates. A new pending or rejected
     # specimen does not hide an older measured endocrine level and its date.
@@ -283,6 +285,8 @@ def laboratory_data(sheet: dict, as_of: datetime | None = None) -> dict:
                 out.append(aed_fallback[row['id']])
             continue
         key = analyte(row['component'])
+        if key == 'DIGOXIN' and digoxin_under_medication:
+            continue  # the latest dated level appears beneath the active drug
         if key in ENDOCRINE:
             if row['id'] not in endocrine_ids:
                 continue

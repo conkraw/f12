@@ -1,4 +1,4 @@
-"""PICU Handoff v6.165 requires INR above 1.5 for automatic coagulopathy prompts."""
+"""PICU Handoff v6.166 adds a fibrinogen problem cutoff and dated digoxin levels."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -61,6 +61,7 @@ from difficult_airway import (empty_airway, validate_airway, collect_airway, air
                               FIELDS as AIRWAY_FIELDS, TEXT_LIMITS as AIRWAY_LIMITS,
                               MASK_OPTIONS, PASSAGE_OPTIONS)
 from labs import validate_labs
+from digoxin_levels import digoxin_anchor, digoxin_summary
 from lab_windows import (cardiac_labs_summary, nitric_oxide_summary, theophylline_summary, id_summary, laboratory_data, window_help,
                          display_clock, clock as display_time)
 from problem_review import (suggestions, empty_review, validate_review, set_decision, limitation_notes,
@@ -2399,6 +2400,8 @@ def main() -> None:
 
 def medication_editor(rows: list[dict], room: str, store: GitHubVault | None) -> None:
     sheet = st.session_state.get("drafts", {}).get(room)
+    digoxin_id = digoxin_anchor(sheet)
+    digoxin_level = digoxin_summary(sheet)
     for number, row in enumerate(rows, 1):
         prefix = "med_draft_" + row["id"] + "_"
         summary, destination = st.columns([3, 1])
@@ -2410,6 +2413,8 @@ def medication_editor(rows: list[dict], room: str, store: GitHubVault | None) ->
                             infusion_entry(row, True, sheet=sheet) + '</div>', unsafe_allow_html=True)
             else:
                 st.text(f"{number}. " + format_medication(row, sheet) + suffix)
+            if row["id"] == digoxin_id and digoxin_level:
+                st.text("  " + digoxin_level)
         with destination:
             placement_picker(row, number, room, store, medication_category_change)
         if supports_infusion_display(row):
@@ -2751,6 +2756,8 @@ def handoff_notes(sheet: dict) -> None:
                 for row in sheet["medications"]:
                     if visible(row) and effective_section(row) == section:
                         st.text(format_medication(row, sheet))
+                        if row["id"] == digoxin_anchor(sheet) and (digoxin_level := digoxin_summary(sheet)):
+                            st.text("  " + digoxin_level)
             if section == "Diagnoses" and demographic_weight_text(sheet["nutrition"], sheet["dosing_weight"]):
                 st.text("----\n" + demographic_weight_text(sheet["nutrition"], sheet["dosing_weight"]))
                 growth_text = growth_measurements_text(sheet)

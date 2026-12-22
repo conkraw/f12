@@ -1,42 +1,78 @@
 {
-  "version": "6.165",
+  "version": "6.166",
   "based_on_version": "6.164",
+  "includes_updates": [
+    "6.165",
+    "6.166"
+  ],
   "repository": "conkraw/f11",
   "base_commit": "6df39c03fc921383bd1e925a05176cdfa03e6978",
   "runtime_files": [
     "app.py",
     "error_store.py",
     "problem_review.py",
-    "note_findings.py"
+    "note_findings.py",
+    "digoxin_levels.py",
+    "categories.py",
+    "labs.py",
+    "lab_windows.py"
   ],
   "test_files": [
     "tests/test_coagulopathy_threshold_6165.py",
+    "tests/test_hypofibrinogenemia_6166.py",
+    "tests/test_digoxin_levels_6166.py",
     "tests/test_labels_colors_groups.py",
     "tests/test_note_findings.py"
   ],
   "validation": {
-    "targeted_tests_passed": 544
+    "focused_and_related_tests_passed": 636,
+    "new_feature_tests_passed": 107,
+    "preexisting_failures_reproduced_on_unchanged_base": 22
   },
   "files": {
     "app.py": {
-      "bytes": 267310,
-      "sha256": "813884bd8ed150b5a2921fc90c861127fc19a711bceebcf13ba14a9f92b3a38d"
+      "bytes": 267722,
+      "sha256": "bf24c4e1384c5edd3fda9c25b0ca3f7353a22e6f70cdd53fe89cf5f605812b7e"
     },
     "error_store.py": {
       "bytes": 9702,
-      "sha256": "b824d82c7f6d83d8e14a55f6c43c93d2864a28937260b9fc598d6f7abdddcd60"
+      "sha256": "2d540f8f833f0aab56f7a51ccc4f94251b07ac346a6984537250e2b9449a4115"
     },
     "problem_review.py": {
-      "bytes": 20686,
-      "sha256": "b0a657bb627169bdc82b7eeb0d8594da20e1681a6a9844124ca0b5c00f66c4d6"
+      "bytes": 21981,
+      "sha256": "2cb71365fea22de6d3c631dd4f0ef23ed8796a54eb52fa529539a613f0723226"
     },
     "note_findings.py": {
       "bytes": 17934,
       "sha256": "f681719bd311bb5d839495aad7f4eba2d591450f30755e2659777b2d9c27ce96"
     },
+    "digoxin_levels.py": {
+      "bytes": 2904,
+      "sha256": "acfdfc13cf27d779649201be013692c262260f156f465b8f3d7e662ce08fed34"
+    },
+    "categories.py": {
+      "bytes": 37040,
+      "sha256": "37cad6b423ea6ead607bfa82267edb0a47125e76f6f518dfe8b4c6da56dbcc19"
+    },
+    "labs.py": {
+      "bytes": 24303,
+      "sha256": "3599bc27a0953cc991538c349aeb4d913822d0104f4de564ffd0fe28b9baf475"
+    },
+    "lab_windows.py": {
+      "bytes": 16211,
+      "sha256": "e191bdde7b04af3e603f1997aacd52e25e2324e6d79f6bf5df0ac50f7be7742a"
+    },
     "tests/test_coagulopathy_threshold_6165.py": {
       "bytes": 5878,
       "sha256": "bf492bf16b448c31385ed85f005a6a10b5fb20b696bf5adf46b6537cfac5e3c4"
+    },
+    "tests/test_hypofibrinogenemia_6166.py": {
+      "bytes": 5146,
+      "sha256": "239850a3f835b1735e1fb00bb5e1ced16ce8216b0c3c380217a944bf9707e2c5"
+    },
+    "tests/test_digoxin_levels_6166.py": {
+      "bytes": 9057,
+      "sha256": "0a58b5984c44db9b934c6b94f87bd17b2ef7d02fdc8ae818670557a4f1d081cf"
     },
     "tests/test_labels_colors_groups.py": {
       "bytes": 12363,
@@ -47,8 +83,8 @@
       "sha256": "bd7d47d5e263ea21c96688b8d3725e4603bca56a5cdc96f45120e548319158bd"
     },
     "README.txt": {
-      "bytes": 1176,
-      "sha256": "b74b82ac45b22a07fb11a0e1169b2f372929b126b2b8ad87047392fc68627419"
+      "bytes": 2564,
+      "sha256": "24e46824c7d876edba3ffd58173a743bc62481195aeddf8cb917c5a59173eb4e"
     }
   }
 }

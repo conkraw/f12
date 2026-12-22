@@ -587,6 +587,9 @@ def medication_blocks(section: str, notes: str, rows: list[dict], sheet: dict | 
                     order=path["order"], rows=[])) if path["parent_id"] else root)
                 bucket.setdefault("observations", []).append(("observation", bm))
     anchor = theophylline_anchor(sheet) if sheet else ""
+    from digoxin_levels import digoxin_anchor, digoxin_summary
+    digoxin_id = digoxin_anchor(sheet) if sheet else ""
+    digoxin_level = digoxin_summary(sheet) if digoxin_id in paths else ""
     counted_medications = set()
     def entries(items):
         blocks = []
@@ -619,6 +622,8 @@ def medication_blocks(section: str, notes: str, rows: list[dict], sheet: dict | 
                 level = theophylline_summary(sheet)
                 if level:
                     blocks.append(("lab", "  " + level))
+            if row["id"] == digoxin_id and digoxin_level:
+                blocks.append(("lab", "  " + digoxin_level))
         return blocks
     if not roots and section != "FEN / GI":
         return ([("notes", notes.rstrip())] if notes.strip() else []) + entries(plain)
