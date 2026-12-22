@@ -169,6 +169,34 @@ def _is_high_sodium(row: dict | None) -> bool:
     return False
 
 
+def _is_high_inr(row: dict | None) -> bool:
+    """Require a measured INR strictly above the configured cutoff of 1.5.
+
+    A high flag is optional. A qualified result must establish that the INR
+    exceeds 1.5, so >1.5 qualifies while ≥1.5 or <2.0 does not.
+    The caller selects the latest eligible row before applying this rule.
+    """
+    if not row or canonical(row['component']) != 'INR':
+        return False
+    value = row['value']
+    if not measured(value) or LOW.search(value):
+        return False
+    parsed = numeric(value)
+    if not parsed:
+        return False
+    comparator, number, units = parsed
+    # INR is a ratio. Explicit incompatible units and status text are not
+    # treated as a measurement, even when accompanied by a high flag.
+    if any(unit_key(unit) not in ('', 'ratio', 'inr')
+           for unit in (row.get('unit', ''), units)):
+        return False
+    if comparator == '>':
+        return number >= Decimal('1.5')
+    if comparator in ('', '≥'):
+        return number > Decimal('1.5')
+    return False
+
+
 def _medication_active(row: dict, now: datetime) -> bool:
     if not visible(row):
         return False
@@ -307,12 +335,10 @@ def suggestions(sheet: dict, as_of: datetime | None = None) -> list[dict]:
         if high_flag(row):
             add(key, label + ' ' + row['value'] + ' [' + row['date'] + '], source marked high',
                 'User-requested high-flag rule. Verify reference range and clinical context.')
-    # PT/INR/aPTT are the coagulation-time screen. A high fibrinogen or an
-    # anti-Xa treatment-monitoring level alone does not establish coagulopathy.
-    coags = [latest[key] for key in ('INR', 'PT', 'PTT') if high_flag(latest.get(key))]
-    if coags:
-        add('coagulopathy', '; '.join(row['component'] + ' ' + row['value'] + ' [' + row['date'] + ']' for row in coags),
-            'High PT/INR/aPTT review rule, not a confirmed diagnosis. Verify anticoagulant treatment, reference ranges and clinical context.')
+    inr = latest.get('INR')
+    if _is_high_inr(inr):
+        add('coagulopathy', 'INR ' + inr['value'] + ' [' + inr['date'] + '], above 1.5',
+            'INR greater than 1.5 review rule. Verify anticoagulant treatment and clinical context.')
     if 'g' not in sheet.get('import_warnings', {}):
         rows = [r for r in sheet['labs']['rows'] if r['include'] and canonical(r['component']) == 'CREATININE'
                 and eligible_time(r, now, admission=sheet.get('admission_date', ''))]

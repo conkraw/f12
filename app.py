@@ -1,4 +1,4 @@
-"""PICU Handoff v6.164 uses 12-point Aptos in progress notes and attestations."""
+"""PICU Handoff v6.165 requires INR above 1.5 for automatic coagulopathy prompts."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,

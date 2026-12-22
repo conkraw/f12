@@ -146,8 +146,7 @@ def test_new_groups_respect_manual_overrides_and_hidden_orders():
     assert '<b>Antifungals</b>' not in html
 
 @pytest.mark.parametrize('component,key', [('CA','CALCIUM_HIGH'), ('CALCIUM','CALCIUM_HIGH'),
-                                         ('PHOS','PHOS_HIGH'), ('INR','coagulopathy'),
-                                         ('PT','coagulopathy'), ('PTT','coagulopathy'), ('APTT','coagulopathy')])
+                                         ('PHOS','PHOS_HIGH'), ('INR','coagulopathy')])
 def test_latest_explicit_high_flags_trigger_requested_prompts(component,key):
     sheet=lab_sheet(component+'\t12 (H)\t11/09/2026')
     assert key in keys(sheet)
@@ -157,25 +156,29 @@ def test_latest_explicit_high_flags_trigger_requested_prompts(component,key):
     assert sheet == before
 
 @pytest.mark.parametrize('value', ['12', '12*', '12 (L)', '12 (H) (L)', '-1 (H)', 'pending', '12 pending (H)'])
-@pytest.mark.parametrize('component,key', [('CA','CALCIUM_HIGH'),('PHOS','PHOS_HIGH'),('INR','coagulopathy')])
+@pytest.mark.parametrize('component,key', [('CA','CALCIUM_HIGH'),('PHOS','PHOS_HIGH')])
 def test_colors_do_not_create_diagnoses_without_valid_high_flag(value,component,key):
     assert key not in keys(lab_sheet(component+'\t'+value+'\t11/09/2026'))
 
-@pytest.mark.parametrize('component,key', [('CA','CALCIUM_HIGH'),('PHOS','PHOS_HIGH'),('INR','coagulopathy')])
-def test_newer_normal_and_invalid_import_suppress_old_prompt(component,key):
-    sheet = lab_sheet(component+'\t10\t11/09/2026\n'+component+'\t12 (H)\t11/08/2026')
+@pytest.mark.parametrize('component,key,normal,high', [
+    ('CA','CALCIUM_HIGH','10','12 (H)'),
+    ('PHOS','PHOS_HIGH','10','12 (H)'),
+    ('INR','coagulopathy','1.5','1.6 (H)'),
+])
+def test_newer_normal_and_invalid_import_suppress_old_prompt(component,key,normal,high):
+    sheet = lab_sheet(component+'\t'+normal+'\t11/09/2026\n'+component+'\t'+high+'\t11/08/2026')
     assert key not in keys(sheet)
-    sheet['labs']['rows'][0]['value'] = '12 (H)'
+    sheet['labs']['rows'][0]['value'] = high
     assert key in keys(sheet)
     sheet['import_warnings'] = {'g': 'Not updated'}
     assert key not in keys(sheet)
 
-@pytest.mark.parametrize('component', ['FIB','HEPLMW','LABHEPA','ANTI-XA'])
-def test_non_coagulation_time_high_alone_does_not_trigger_coagulopathy(component):
+@pytest.mark.parametrize('component', ['PT','PTT','APTT','FIB','HEPLMW','LABHEPA','ANTI-XA'])
+def test_non_inr_high_alone_does_not_trigger_coagulopathy(component):
     assert 'coagulopathy' not in keys(lab_sheet(component+'\t12 (H)\t11/09/2026'))
 
 def test_multiple_coags_one_prompt_and_dismissal_works():
-    sheet = lab_sheet('PT\t16 (H)\t11/09/2026\nINR\t1.4 (H)\t11/09/2026\nPTT\t49 (H)\t11/09/2026')
+    sheet = lab_sheet('PT\t16 (H)\t11/09/2026\nINR\t1.6 (H)\t11/09/2026\nPTT\t49 (H)\t11/09/2026')
     rows = [r for r in suggestions(sheet,NOW) if r['key']=='coagulopathy']
     assert len(rows)==1
     r = rows[0]

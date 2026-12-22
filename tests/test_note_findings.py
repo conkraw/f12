@@ -87,12 +87,18 @@ def test_requested_lab_viral_npo_examples_are_read_only_and_use_catalog_ids():
     ("AST", "120 (H)", "transaminitis"),
     ("ALT", "130 (HH)", "transaminitis"),
     ("INR", "1.7 (H)", "coagulopathy"),
-    ("PT", "19 (HIGH)", "coagulopathy"),
-    ("APTT", "60 (H)", "coagulopathy"),
-    ("FIBRINOGEN", "95 (L)", "coagulopathy"),
 ])
 def test_source_flags_map_to_existing_phrases(component, value, expected):
     assert ids(laboratory((component, value, TODAY))) == {expected}
+
+
+@pytest.mark.parametrize("component,value", [
+    ("PT", "19 (HIGH)"),
+    ("APTT", "60 (H)"),
+    ("FIBRINOGEN", "95 (L)"),
+])
+def test_other_coagulation_flags_do_not_select_coagulopathy_without_high_inr(component, value):
+    assert "coagulopathy" not in ids(laboratory((component, value, TODAY)))
 
 
 @pytest.mark.parametrize("component,value", [("ALBUMIN", "2.1 (L)"), ("ALB", "2.1 g/dL (LOW)")])
@@ -171,7 +177,7 @@ def test_existing_patient_limits_and_starred_cbc_rules_are_reused_without_conver
 
 @pytest.mark.parametrize("value,expected", [("146", True), ("145", False), (">145", True),
                                            ("<150", False), ("146 mg/dL", False)])
-def test_existing_sodium_rule_is_the_only_unconfigured_numeric_cutoff(value, expected):
+def test_existing_sodium_numeric_cutoff_is_preserved(value, expected):
     assert ("hypernatremia" in ids(laboratory(("NA", value, TODAY)))) is expected
 
 

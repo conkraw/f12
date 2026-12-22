@@ -1,22 +1,25 @@
-PICU Handoff v6.164
-12-point Aptos for progress notes and attending attestations
+PICU Handoff v6.165
+Coagulopathy trigger: INR greater than 1.5
 
-Install over v6.163
-Save any in-progress work first. Extract this ZIP. Upload the four top-level
-Python files together to the root of conkraw/f11 in one commit. Keep your
-existing templates, other application files and Streamlit settings.
-The tests folder is optional. This update adds no runtime dependencies.
+Install over v6.164
+Extract this ZIP. Upload all four top-level Python files together to the root
+of conkraw/f11 in one commit. The tests folder is optional.
+This update adds no runtime dependencies. After the app reloads, check for
+Version 6.165 and generate a fresh handoff or note.
 
-After the app reloads, check for Version 6.164. Generate a fresh Word file
-or ZIP from Utilities. Previously downloaded files remain unchanged.
+Behavior
+The automatic Coagulopathy problem and lab-based note suggestion require the
+latest eligible measured INR to be strictly greater than 1.5. An INR of 1.5
+or lower does not trigger the problem, even if the source marks it high.
+Values above 1.5 can trigger the problem without a high flag.
+Missing or unusable INR results do not trigger the problem.
+High PT or PTT and low fibrinogen alone do not trigger it.
 
-How it works
-The app applies 12-point Aptos to Word text, headings, table cells, SmartLink
-placeholders, medication lists, plan phrases and the default paragraph style.
-It preserves emphasis, section order and the existing Epic table dimensions.
-The preview requests Aptos at 12 pt. The preview and Word may substitute a
-font if Aptos is unavailable on the viewing computer. Use the Word download
-for formatted text. Plain text files cannot carry fonts.
+The app uses its existing laboratory inclusion and date-selection rules.
+Source diagnoses and explicit manual note selections remain available.
+Phytonadione keeps its Hematology medication heading.
 
-Epic controls the content and formatting inserted when a phrase expands.
-The app does not edit Epic phrases or change handoff PDF fonts.
+Validation
+544 targeted tests passed across the INR threshold, laboratory problem review,
+source findings, handoff output, generated notes and medication display tests.
+The regression tests use synthetic data.

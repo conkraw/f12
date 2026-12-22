@@ -17,7 +17,7 @@ from lab_windows import clock, eligible_time, measured
 from labs import canonical, date_parts
 from note_medications import build_note_medications
 from pn_orders import dietary_rows_for_display, parenteral_kind
-from problem_review import HIGH, LOW, _is_high_sodium, _is_low, _latest_rows, empty_review, numeric
+from problem_review import HIGH, LOW, _is_high_inr, _is_high_sodium, _is_low, _latest_rows, empty_review, numeric
 from viral import TEXT_ALIASES, _latest_groups, component_key, display_name, result_status
 
 
@@ -163,13 +163,9 @@ def _add_labs(sheet: dict, now: datetime, add, warn) -> None:
         row = latest.get(key)
         if _valid_result(row) and HIGH.search(row["value"]):
             add(candidate, _lab_reason(row, label, "source marked high"))
-    for key in ("INR", "PT", "PTT"):
-        row = latest.get(key)
-        if _valid_result(row) and HIGH.search(row["value"]):
-            add("coagulopathy", _lab_reason(row, key, "source marked high") + " Confirm anticoagulant therapy and the cause before using the coagulopathy plan.")
-    fibrinogen = latest.get("FIB")
-    if _valid_result(fibrinogen) and LOW.search(fibrinogen["value"]):
-        add("coagulopathy", _lab_reason(fibrinogen, "Fibrinogen", "source marked low") + " Confirm the coagulation disorder before using this plan.")
+    inr = latest.get("INR")
+    if _valid_result(inr) and _is_high_inr(inr):
+        add("coagulopathy", _lab_reason(inr, "INR", "above the configured cutoff of 1.5") + " Confirm anticoagulant therapy and the cause before using the coagulopathy plan.")
     # The catalog only contains stress hyperglycemia, acute renal failure and
     # acute liver failure. Isolated glucose/creatinine/bilirubin flags do not
     # establish those specific causes or acuity, so no such rule is invented.
