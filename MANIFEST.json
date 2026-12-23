@@ -1,9 +1,10 @@
 {
-  "version": "6.166",
+  "version": "6.167",
   "based_on_version": "6.164",
   "includes_updates": [
     "6.165",
-    "6.166"
+    "6.166",
+    "6.167"
   ],
   "repository": "conkraw/f11",
   "base_commit": "6df39c03fc921383bd1e925a05176cdfa03e6978",
@@ -15,28 +16,29 @@
     "digoxin_levels.py",
     "categories.py",
     "labs.py",
-    "lab_windows.py"
+    "lab_windows.py",
+    "therapy_monitoring.py"
   ],
   "test_files": [
     "tests/test_coagulopathy_threshold_6165.py",
     "tests/test_hypofibrinogenemia_6166.py",
     "tests/test_digoxin_levels_6166.py",
     "tests/test_labels_colors_groups.py",
-    "tests/test_note_findings.py"
+    "tests/test_note_findings.py",
+    "tests/test_therapy_monitoring_6167.py"
   ],
   "validation": {
-    "focused_and_related_tests_passed": 636,
-    "new_feature_tests_passed": 107,
-    "preexisting_failures_reproduced_on_unchanged_base": 22
+    "isolated_monitoring_test": "passed",
+    "full_integration": "not run"
   },
   "files": {
     "app.py": {
       "bytes": 267722,
-      "sha256": "bf24c4e1384c5edd3fda9c25b0ca3f7353a22e6f70cdd53fe89cf5f605812b7e"
+      "sha256": "b00e15dcef83b2dfe5092032b5f270ead6df316f9d658bdc1e5e18517c38a942"
     },
     "error_store.py": {
       "bytes": 9702,
-      "sha256": "2d540f8f833f0aab56f7a51ccc4f94251b07ac346a6984537250e2b9449a4115"
+      "sha256": "b13579238f4351d3da3fa31d9ad422dd00ae7e5d0aa9ae08fdaa24c7ad5405ca"
     },
     "problem_review.py": {
       "bytes": 21981,
@@ -51,16 +53,20 @@
       "sha256": "acfdfc13cf27d779649201be013692c262260f156f465b8f3d7e662ce08fed34"
     },
     "categories.py": {
-      "bytes": 37040,
-      "sha256": "37cad6b423ea6ead607bfa82267edb0a47125e76f6f518dfe8b4c6da56dbcc19"
+      "bytes": 37208,
+      "sha256": "78fa33d569d95526e5add487f9139bd36421a9a37a079d8477d093a23ee21c6a"
     },
     "labs.py": {
-      "bytes": 24303,
-      "sha256": "3599bc27a0953cc991538c349aeb4d913822d0104f4de564ffd0fe28b9baf475"
+      "bytes": 24356,
+      "sha256": "2135a5297c0bf7487e21ddc65c1853d512d4814159fb72ac65beaa12e6e57cfb"
     },
     "lab_windows.py": {
       "bytes": 16211,
       "sha256": "e191bdde7b04af3e603f1997aacd52e25e2324e6d79f6bf5df0ac50f7be7742a"
+    },
+    "therapy_monitoring.py": {
+      "bytes": 1831,
+      "sha256": "e8a2275171d72f3fa2bb280f59ae188f888ccad9f0892a0be8a857af26b26560"
     },
     "tests/test_coagulopathy_threshold_6165.py": {
       "bytes": 5878,
@@ -82,9 +88,18 @@
       "bytes": 20012,
       "sha256": "bd7d47d5e263ea21c96688b8d3725e4603bca56a5cdc96f45120e548319158bd"
     },
+    "tests/test_therapy_monitoring_6167.py": {
+      "bytes": 1044,
+      "sha256": "56f0418557c3bf370fc1cf1b568ab333fa7802c5b0b79e0ba2c399d6d76a0a6a"
+    },
     "README.txt": {
-      "bytes": 2564,
-      "sha256": "24e46824c7d876edba3ffd58173a743bc62481195aeddf8cb917c5a59173eb4e"
+      "bytes": 3313,
+      "sha256": "121744578925f52e48d4743647294faba55f8bc7de9db28a95eb1e69d24de209"
+    },
+    "apply_diet_monitoring.py": {
+      "bytes": 934,
+      "sha256": "291f86d4222d41819943b0684c82e6845c40929fd5040a325c2586cbf94ce39e"
     }
-  }
+  },
+  "installation_script": "apply_diet_monitoring.py"
 }

@@ -1,3 +1,11 @@
+PICU Handoff v6.167
+
+Copy the nine runtime Python files to the existing repository. For diet-only TPN orders, also run python apply_diet_monitoring.py in the repository root, then commit the modified nutrition_display.py. The installer is not a runtime module.
+
+Propofol: CK, TRIG and lactate trends, oldest to newest, latest date only, across available included measured nonfuture labs. TPN: latest TRIG only. Digoxin retains v6.166 behavior. Prior INR and fibrinogen updates included. Existing laboratory display remains unchanged.
+
+Validation: Python compilation and isolated monitoring selection test. Full application integration and actual Epic paste parsing not tested because the update archive lacks the remaining repository dependencies.
+
 PICU Handoff v6.166
 Hypofibrinogenemia and dated digoxin levels
 

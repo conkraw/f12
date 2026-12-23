@@ -590,6 +590,7 @@ def medication_blocks(section: str, notes: str, rows: list[dict], sheet: dict | 
     from digoxin_levels import digoxin_anchor, digoxin_summary
     digoxin_id = digoxin_anchor(sheet) if sheet else ""
     digoxin_level = digoxin_summary(sheet) if digoxin_id in paths else ""
+    from therapy_monitoring import medication_monitoring
     counted_medications = set()
     def entries(items):
         blocks = []
@@ -624,6 +625,8 @@ def medication_blocks(section: str, notes: str, rows: list[dict], sheet: dict | 
                     blocks.append(("lab", "  " + level))
             if row["id"] == digoxin_id and digoxin_level:
                 blocks.append(("lab", "  " + digoxin_level))
+            for line in medication_monitoring(row, sheet):
+                blocks.append(("lab", "  " + line))
         return blocks
     if not roots and section != "FEN / GI":
         return ([("notes", notes.rstrip())] if notes.strip() else []) + entries(plain)
