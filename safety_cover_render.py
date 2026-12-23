@@ -12,12 +12,12 @@ from print_time import eastern_print_time
 from safety_cover import COVER_COLUMNS, COVER_LEGEND, safety_cover_rows
 
 
-COVER_RENDERER_VERSION = "6.159-face-page-v9"
+COVER_RENDERER_VERSION = "6.169-face-page-v10"
 COVER_TITLE = "PICU Face Page"
 _WIDTH = 792
 _HEIGHT = 612
 _MARGIN = 18
-_COL_WIDTHS = (42, 39, 54, 90, 34, 60, 64, 48, 61, 40, 80, 36, 28, 32, 48)
+_COL_WIDTHS = (38, 37, 54, 78, 34, 31, 54, 60, 48, 61, 37, 80, 36, 28, 32, 48)
 _TABLE_TOP = _HEIGHT - 47
 _TABLE_HEIGHT = _TABLE_TOP - 45
 _PLANS = ((8.5, 9.8, 1.5), (8.5, 9.7, .8), (8, 9.2, .8),

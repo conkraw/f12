@@ -211,14 +211,26 @@ def _one_fio2(values: list[str]) -> str:
     return value if value == "-" else value + "%"
 
 
-def face_respiratory(sheet: dict) -> dict[str, str]:
-    """Return compact support and FiO2 cells without changing the saved sheet."""
+def _set_peep(snapshot: dict | None) -> str:
+    """Read only the selected invasive settings, never a trial or prior mode."""
+    if snapshot and control_family(snapshot["mode"]) in {"PRVC", "VC", "PC"}:
+        return _field(snapshot["values"], "PEEP (cm H2O)")
+    return "-"
+
+
+def face_respiratory(sheet: dict, *, include_peep: bool = False) -> dict[str, str]:
+    """Keep the original two-cell result for callers that do not request PEEP."""
+    cells = {"respiratory_support": "?", "fio2": "?"}
+    if include_peep:
+        cells["peep"] = "?"
     if not isinstance(sheet, dict):
-        return {"respiratory_support": "?", "fio2": "?"}
+        return cells
     warnings = sheet.get("import_warnings") or {}
     if not isinstance(warnings, dict):
-        return {"respiratory_support": "?", "fio2": "?"}
+        return cells
     support, support_values, support_unknown = _support_snapshot(sheet, warnings)
+    if include_peep and not support_unknown:
+        cells["peep"] = _set_peep(sheet.get("ventilation"))
     observed, explicitly_latest, observations_unknown = _vital_fio2(sheet, warnings)
     if observations_unknown:
         fio2 = "?"
@@ -232,4 +244,5 @@ def face_respiratory(sheet: dict) -> dict[str, str]:
         fio2 = _one_fio2(observed + [value for value in support_values if value != "-"])
     else:
         fio2 = _one_fio2(support_values)
-    return {"respiratory_support": support, "fio2": fio2}
+    cells.update(respiratory_support=support, fio2=fio2)
+    return cells

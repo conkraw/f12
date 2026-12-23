@@ -35,6 +35,7 @@ COVER_COLUMNS = (
     ("age", "Age"),
     ("dosing_weight", "Med Dosing Weight"),
     ("respiratory_support", "Resp support"),
+    ("peep", "PEEP"),
     ("fio2", "FiO2"),
     ("airway_size", "Airway"),
     ("central_line", "CVL / Day"),
@@ -48,7 +49,7 @@ COVER_COLUMNS = (
     ("daily_cxr", "Daily CXR"),
 )
 COVER_LEGEND = (
-    "! = CVL day >=10 or CAPD >=9. Day of insertion = Day 1. - = not recorded. ? = unknown. PT/OT = orders.",
+    "! = CVL day >=10 or CAPD >=9. Day of insertion = Day 1. - = not recorded or not applicable. ? = unknown. PT/OT = orders. PEEP in cm H2O for PRVC, VC and PC.",
     "HFNC = L/min. NAVA: level, P = PEEP, E = EPAP. Airway/FiO2/MRSA/RVP = last reported. PPI and Labs show active orders found in the handoff. No includes missing order data.",
 )
 _PPI_NAME = re.compile(
@@ -442,7 +443,7 @@ def safety_cover_rows(sheets: list[dict], printed_at: datetime | None = None) ->
         if not isinstance(sheet, dict) or not isinstance(sheet.get("room"), str) or not sheet["room"].strip():
             raise ValueError("Each safety-cover handoff needs its saved room label.")
         central, foleys, unavailable, unknown = _device_entries(sheet, instant)
-        respiratory = face_respiratory(sheet)
+        respiratory = face_respiratory(sheet, include_peep=True)
         screening = face_screening(sheet, as_of=instant)
         airway_size, airway_history = _airway_size(sheet)
         order = capd_order_status(sheet)
