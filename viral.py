@@ -15,6 +15,7 @@ MAX_ROWS = 500
 ALIASES = {
     "ADENOVIRDNA": "Adenovirus",
     "HUMRHINENRNA": "Rhinovirus/enterovirus",
+    "HUMMETARNA": "HMPV",
     "FLUAVIRUSRNA": "Influenza A",
     "FLUBVIRUSRNA": "Influenza B",
     "PARAFLU1RNA": "Parainfluenza 1",
@@ -37,7 +38,9 @@ TEXT_ALIASES = {
     "influenza a": "Influenza A",
     "influenza b": "Influenza B",
     "sars-cov-2": "SARS-CoV-2",
-    "human metapneumovirus": "Human metapneumovirus",
+    "human metapneumovirus": "HMPV",
+    "human metapneumovirus rna": "HMPV",
+    "hmpv": "HMPV",
 }
 FLAGS = re.compile(r"(?:\s*(?:\((?:A|AB|ABNORMAL|H|L|HH|LL)\)|\[(?:A|AB|ABNORMAL)\]|\*))+$", re.I)
 POSITIVE = {"detected", "positive"}
@@ -95,10 +98,16 @@ def validate_viral_panel(data: dict) -> None:
     _latest_groups(data)
 
 
-def _latest_groups(data: dict) -> list[list[dict]]:
+def _latest_groups(data: dict, *, for_display: bool = False,
+                   issues: list[str] | None = None) -> list[list[dict]]:
     grouped: dict[str, list[dict]] = {}
     for row in data["rows"]:
-        grouped.setdefault(component_key(row["component"]), []).append(row)
+        key = component_key(row["component"])
+        # Keep saved source rows intact. HMPV may be reported under either
+        # the Epic code or a text label on a subsequent panel.
+        if for_display and display_name(row["component"]) == "HMPV":
+            key = "hmpv"
+        grouped.setdefault(key, []).append(row)
     selected = []
     for rows in grouped.values():
         latest_day = max(date_parts(r["date"])[0].date() for r in rows)
@@ -108,6 +117,12 @@ def _latest_groups(data: dict) -> list[list[dict]]:
             recent = [r for r in recent if date_parts(r["date"])[0] == newest]
         statuses = {result_status(r["result"]) for r in recent}
         if "positive" in statuses and len(statuses) > 1:
+            if for_display and display_name(recent[0]["component"]) == "HMPV":
+                # Mixed aliases can exist in an older saved panel. Keep the
+                # original records reviewable and flag a tie on import.
+                if issues is not None:
+                    issues.append("The latest HMPV results conflict. Check collection times in the viral panel.")
+                continue
             raise ValueError("Conflicting latest respiratory viral results have no clear order. Add verified collection times or correct the O block. Nothing was imported.")
         selected.append(recent)
     return selected
@@ -116,11 +131,14 @@ def _latest_groups(data: dict) -> list[list[dict]]:
 def positive_names(data: dict) -> list[str]:
     validate_viral_panel(data)
     names, seen = [], set()
-    for recent in _latest_groups(data):
+    for recent in _latest_groups(data, for_display=True):
         row = next((r for r in recent if r["include"] and result_status(r["result"]) == "positive"), None)
         if row is None:
             continue
         name = row["name"].strip()
+        # Upgrade previous default labels at display time, preserving edits.
+        if display_name(row["component"]) == "HMPV" and display_name(name) == "HMPV":
+            name = "HMPV"
         key = component_key(name)
         if key not in seen:
             names.append(name)
@@ -173,9 +191,12 @@ def parse_viral_panel(block: str) -> ViralResult:
             if len(out.data["rows"]) > MAX_ROWS:
                 raise ValueError("The respiratory viral panel has too many rows. Paste one patient at a time.")
         validate_viral_panel(out.data)
+        if any(r["name"] == "HMPV" for r in out.data["rows"]):
+            _latest_groups(out.data, for_display=True, issues=out.issues)
         if any(result_status(r["result"]) == "unresolved" for r in out.data["rows"]):
             out.issues.append("Some respiratory viral results are pending, inconclusive or unrecognized. Only explicit Detected or Positive results print. Review the retained rows under Labs / Vitals.")
-        if any(r["name"] == r["component"] and result_status(r["result"]) == "positive" for r in out.data["rows"]):
+        if any(r["component"].upper() not in ALIASES and component_key(r["component"]) not in TEXT_ALIASES
+               and result_status(r["result"]) == "positive" for r in out.data["rows"]):
             out.issues.append("A positive respiratory component has no display-name alias. Its source label was kept unchanged and can be edited under Labs / Vitals.")
     except ValueError as exc:
         out.error = str(exc)

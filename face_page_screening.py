@@ -31,7 +31,7 @@ _VIRAL_SHORT_NAMES = {
     "human rhinovirus / enterovirus": "Rhino/entero",
     "rhinovirus": "Rhino", "adenovirus": "Adeno",
     "influenza a": "Flu A", "influenza b": "Flu B",
-    "human metapneumovirus": "hMPV",
+    "human metapneumovirus": "HMPV", "hmpv": "HMPV",
     "respiratory syncytial virus": "RSV", "rsv": "RSV",
     "parainfluenza 1": "PIV1", "parainfluenza 2": "PIV2",
     "parainfluenza 3": "PIV3", "parainfluenza 4": "PIV4",

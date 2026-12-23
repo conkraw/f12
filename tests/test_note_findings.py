@@ -311,7 +311,7 @@ def test_combined_assay_retains_limitation_and_unknown_codes_are_not_reinterpret
     assert {item["id"] for item in result["candidates"]} == {"rhinovirus"}
     assert "does not distinguish" in result["candidates"][0]["reason"]
     assert all(any(label in warning for warning in result["warnings"])
-               for label in ("SARSRNA", "Human metapneumovirus", "Coronavirus OC43"))
+               for label in ("SARSRNA", "HMPV", "Coronavirus OC43"))
     sheet["viral_panel"]["rows"][1]["name"] = "SARS-CoV-2"
     assert "covid19" in ids(sheet)
 

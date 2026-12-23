@@ -1,54 +1,56 @@
 {
-  "version": "6.169",
-  "based_on_version": "6.168",
+  "version": "6.170",
+  "based_on_version": "6.169",
   "repository": "conkraw/f11",
-  "base_commit": "2b25d11e23f0841d028ccf2cb5b091250540a260",
+  "base_commit": "94f3e2d2d4061f02dc3458c3156e5ff7d69e2b42",
   "runtime_files": [
-    "error_store.py",
-    "face_page_respiratory.py",
-    "safety_cover.py",
-    "safety_cover_render.py"
+    "viral.py",
+    "face_page_screening.py",
+    "safety_cover_render.py",
+    "error_store.py"
   ],
   "test_files": [
-    "tests/test_face_peep_6169.py",
-    "tests/test_safety_cover.py"
+    "tests/test_hmpv_6170.py",
+    "tests/test_note_findings.py"
   ],
   "validation": {
-    "peep_tests_passed": 38,
-    "regression_tests_passed": 744,
+    "hmpv_tests_passed": 25,
+    "regression_tests_passed": 915,
     "unchanged_failures": [
       "tests/test_noninvasive.py::test_niv_only_rooms_print_all_and_both_exports",
-      "tests/test_rooms_infusions.py::test_infusion_group_below_neuro_vitals_above_notes_and_other_meds"
+      "tests/test_rooms_infusions.py::test_infusion_group_below_neuro_vitals_above_notes_and_other_meds",
+      "tests/test_viral_panel.py::test_positive_only_room_is_in_print_all_but_negative_only_is_not",
+      "tests/test_viral_panel.py::test_v9_migration_keeps_every_previous_field"
     ]
   },
   "files": {
-    "error_store.py": {
-      "bytes": 9702,
-      "sha256": "d73e4e0f5e8809a0f233ba4d9a8a8f0cc4e3eee6477c61614471678c42cf7c46"
+    "viral.py": {
+      "bytes": 9887,
+      "sha256": "17b54e00aee7b31e90039ca8f653ce8bf6c7bde1c61346e35be53b6913b1fb5d"
     },
-    "face_page_respiratory.py": {
-      "bytes": 9907,
-      "sha256": "3219e293fae8111f409f967b12e7b85faf879e872682b0eeb20c9bd0583879e4"
-    },
-    "safety_cover.py": {
-      "bytes": 22364,
-      "sha256": "f91e338be82dd4cd985cc7c1dbe29c59b32fdf8982f7fc5e0fa822bf87035102"
+    "face_page_screening.py": {
+      "bytes": 6522,
+      "sha256": "d4feab1f2aa9d45db132d84cf0514fbb17cecf8e912d5171852b9ef36bbf90b7"
     },
     "safety_cover_render.py": {
       "bytes": 13794,
-      "sha256": "b4df79cea4b4d8852f6a45f69325d80f161172804d2e0b6e938d426a1cf23a96"
+      "sha256": "56fe1061e54c0bef6aff628bc332a89f1d75340cb22e243ff6bbecbd0be98ad9"
     },
-    "tests/test_face_peep_6169.py": {
-      "bytes": 6039,
-      "sha256": "366322a1a06b3c9cd086d0059bac83e930bf70e67166fb371da2f9b30b9749c0"
+    "error_store.py": {
+      "bytes": 9702,
+      "sha256": "6fd74b1e883d24fcc98c6a490ac76c9089a8a7b5ccbe797aedbb7de067d0a2b5"
     },
-    "tests/test_safety_cover.py": {
-      "bytes": 36152,
-      "sha256": "c703a20dc2ac0e48242accad3447b9232e31d4397498a1ff352d64fcc4d9c310"
+    "tests/test_hmpv_6170.py": {
+      "bytes": 5005,
+      "sha256": "2cf99f9b1fa4172662985df98888319889b75f81956c5dd814e6d3c3c6c9912a"
+    },
+    "tests/test_note_findings.py": {
+      "bytes": 19995,
+      "sha256": "ee172663d933f4beae943093b763aaf659d1b6ea8fa5df7987a1dcf3ab528383"
     },
     "README.txt": {
-      "bytes": 1159,
-      "sha256": "4be5e7b4244ff2f6a68055313af72805e9a5e1129749ae97d57d292bac0596dd"
+      "bytes": 1165,
+      "sha256": "1772b9b98dbc9e57c2b39b614a6ad71600ed14d86ff13909d309063b8973cf1f"
     }
   }
 }
