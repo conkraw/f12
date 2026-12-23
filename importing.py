@@ -10,6 +10,7 @@ from medications import parse_medications
 from infusions import apply_infusion_rules
 from noninvasive import parse_respiratory
 from nitric_oxide import parse_nitric_oxide
+from heliox import parse_heliox
 from labs import parse_labs, is_lactate, is_numeric_lactate
 from vitals import parse_vitals
 from observations import parse_neuro, parse_nutrition
@@ -125,6 +126,7 @@ def import_sections(sheet: dict, text: str, settings: dict, *, respiratory_first
             candidate.pop('level_of_care', None)
         if group == 'cd':
             candidate.pop('nitric_oxide_ppm', None)
+            candidate.pop('heliox_percent', None)
         if group == 'h':
             # Never restore an old shift after a failed new H import, including
             # after acknowledgment of the import warning.
@@ -227,11 +229,17 @@ def import_sections(sheet: dict, text: str, settings: dict, *, respiratory_first
                     candidate["nitric_oxide_ppm"] = no_set
                     if not no_set:
                         out.notices.append("Nitric oxide is listed but its setpoint is missing or conflicting. Check the current setting in Epic.")
+                heliox = parse_heliox(parsed.blocks.get("c"))
+                if heliox is not None:
+                    candidate["heliox_percent"] = heliox
+                    if not heliox:
+                        out.notices.append("Heliox is listed without a clear mixture. Check Heliox Percent in Epic.")
                 source_fields = vent.source_fields
                 candidate['sbs_vent_mode'] = ('' if source_fields.get('on', '').casefold() in ('no', 'off', 'false')
                                               else source_fields.get('mode', ''))
                 out.notices.extend(vent.issues)
-                out.imported.append("respiratory support" if vent.invasive or vent.devices or no_set is not None else "respiratory display cleared")
+                has_support = vent.invasive or vent.devices or no_set is not None or heliox is not None
+                out.imported.append("respiratory support" if has_support else "respiratory display cleared")
             elif letter == "e":
                 vitals = parse_vitals(parsed.blocks[letter])
                 if vitals.error:

@@ -1,105 +1,64 @@
 {
-  "version": "6.167",
-  "based_on_version": "6.164",
-  "includes_updates": [
-    "6.165",
-    "6.166",
-    "6.167"
-  ],
+  "version": "6.168",
+  "based_on_version": "6.167",
   "repository": "conkraw/f11",
-  "base_commit": "6df39c03fc921383bd1e925a05176cdfa03e6978",
+  "base_commit": "4c8490fd5007ea8a7ab6434fe6a89ed0f8c1e902",
   "runtime_files": [
     "app.py",
+    "batching.py",
     "error_store.py",
-    "problem_review.py",
-    "note_findings.py",
-    "digoxin_levels.py",
-    "categories.py",
-    "labs.py",
-    "lab_windows.py",
-    "therapy_monitoring.py"
+    "face_page_respiratory.py",
+    "heliox.py",
+    "importing.py",
+    "models.py"
   ],
   "test_files": [
-    "tests/test_coagulopathy_threshold_6165.py",
-    "tests/test_hypofibrinogenemia_6166.py",
-    "tests/test_digoxin_levels_6166.py",
-    "tests/test_labels_colors_groups.py",
-    "tests/test_note_findings.py",
-    "tests/test_therapy_monitoring_6167.py"
+    "tests/test_heliox_6168.py"
   ],
   "validation": {
-    "isolated_monitoring_test": "passed",
-    "full_integration": "not run"
+    "heliox_tests_passed": 34,
+    "regression_tests_passed": 630,
+    "unchanged_failures": [
+      "tests/test_noninvasive.py::test_niv_only_rooms_print_all_and_both_exports",
+      "tests/test_rooms_infusions.py::test_infusion_group_below_neuro_vitals_above_notes_and_other_meds"
+    ]
   },
   "files": {
     "app.py": {
-      "bytes": 267722,
-      "sha256": "b00e15dcef83b2dfe5092032b5f270ead6df316f9d658bdc1e5e18517c38a942"
+      "bytes": 268254,
+      "sha256": "83b31ddbb4002f5febe9e313e95e7aca77f540a85dcb3db58d12b2de8ecc69d3"
+    },
+    "batching.py": {
+      "bytes": 3839,
+      "sha256": "0ca5dc4099282f3063f867bd2db1861f87b2f262d479217e20895d082d8c08e9"
     },
     "error_store.py": {
       "bytes": 9702,
-      "sha256": "b13579238f4351d3da3fa31d9ad422dd00ae7e5d0aa9ae08fdaa24c7ad5405ca"
+      "sha256": "d01f794f858ae5505b6d1a785e0f93b5adc7c2609ec3f78ec6c9d250a48a12bf"
     },
-    "problem_review.py": {
-      "bytes": 21981,
-      "sha256": "2cb71365fea22de6d3c631dd4f0ef23ed8796a54eb52fa529539a613f0723226"
+    "face_page_respiratory.py": {
+      "bytes": 9444,
+      "sha256": "8f6e0b6ce245bfdd0c1d1b6aa9999b6b1cc803695bcc3e16f13735681b503000"
     },
-    "note_findings.py": {
-      "bytes": 17934,
-      "sha256": "f681719bd311bb5d839495aad7f4eba2d591450f30755e2659777b2d9c27ce96"
+    "heliox.py": {
+      "bytes": 2838,
+      "sha256": "d72a4f4460deae711a78407648eac7c4569ff759d6066c757f71ff48636f4d74"
     },
-    "digoxin_levels.py": {
-      "bytes": 2904,
-      "sha256": "acfdfc13cf27d779649201be013692c262260f156f465b8f3d7e662ce08fed34"
+    "importing.py": {
+      "bytes": 32744,
+      "sha256": "55b72d57d78cf1552e7fef26d5b3cbfe95b7ffd33d313d910f5ed8b9065dede6"
     },
-    "categories.py": {
-      "bytes": 37208,
-      "sha256": "78fa33d569d95526e5add487f9139bd36421a9a37a079d8477d093a23ee21c6a"
+    "models.py": {
+      "bytes": 39306,
+      "sha256": "28e376abb27cdb35a05f088a4e48bbd574001297cab1a025b37d6e5a56ebabc4"
     },
-    "labs.py": {
-      "bytes": 24356,
-      "sha256": "2135a5297c0bf7487e21ddc65c1853d512d4814159fb72ac65beaa12e6e57cfb"
-    },
-    "lab_windows.py": {
-      "bytes": 16211,
-      "sha256": "e191bdde7b04af3e603f1997aacd52e25e2324e6d79f6bf5df0ac50f7be7742a"
-    },
-    "therapy_monitoring.py": {
-      "bytes": 1831,
-      "sha256": "e8a2275171d72f3fa2bb280f59ae188f888ccad9f0892a0be8a857af26b26560"
-    },
-    "tests/test_coagulopathy_threshold_6165.py": {
-      "bytes": 5878,
-      "sha256": "bf492bf16b448c31385ed85f005a6a10b5fb20b696bf5adf46b6537cfac5e3c4"
-    },
-    "tests/test_hypofibrinogenemia_6166.py": {
-      "bytes": 5146,
-      "sha256": "239850a3f835b1735e1fb00bb5e1ced16ce8216b0c3c380217a944bf9707e2c5"
-    },
-    "tests/test_digoxin_levels_6166.py": {
-      "bytes": 9057,
-      "sha256": "0a58b5984c44db9b934c6b94f87bd17b2ef7d02fdc8ae818670557a4f1d081cf"
-    },
-    "tests/test_labels_colors_groups.py": {
-      "bytes": 12363,
-      "sha256": "816b669ef75a45e55a56aece12ecdd58303c5fd47e87969f55fd7af63682b81c"
-    },
-    "tests/test_note_findings.py": {
-      "bytes": 20012,
-      "sha256": "bd7d47d5e263ea21c96688b8d3725e4603bca56a5cdc96f45120e548319158bd"
-    },
-    "tests/test_therapy_monitoring_6167.py": {
-      "bytes": 1044,
-      "sha256": "56f0418557c3bf370fc1cf1b568ab333fa7802c5b0b79e0ba2c399d6d76a0a6a"
+    "tests/test_heliox_6168.py": {
+      "bytes": 7460,
+      "sha256": "5d021ad3c1f59b0f1e4ef3769c5f9223444e37c79d09db144dc88dc395577f43"
     },
     "README.txt": {
-      "bytes": 3313,
-      "sha256": "121744578925f52e48d4743647294faba55f8bc7de9db28a95eb1e69d24de209"
-    },
-    "apply_diet_monitoring.py": {
-      "bytes": 934,
-      "sha256": "291f86d4222d41819943b0684c82e6845c40929fd5040a325c2586cbf94ce39e"
+      "bytes": 1190,
+      "sha256": "2a5c7b880699062d87996ac80cc75dcbc6c35638812731525daeed32d8230d33"
     }
-  },
-  "installation_script": "apply_diet_monitoring.py"
+  }
 }

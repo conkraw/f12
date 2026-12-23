@@ -30,6 +30,7 @@ from medication_groups import validate_group_rules
 from blood_gases import validate_gases
 from cbc import validate_cbc, retic_summary
 from nitric_oxide import validate_nitric_oxide
+from heliox import heliox_summary, validate_heliox
 from output_text import medication_output
 from recurring_orders import validate_orders, orders_text
 from active_orders import validate_active_orders, lab_schedule_text
@@ -137,7 +138,7 @@ def new_vault() -> dict:
 
 
 def validate_sheet(sheet: dict) -> None:
-    if not isinstance(sheet, dict) or set(sheet) - {"anthropometrics", "age_as_of", "hospital_service", "level_of_care", "problem_review", "difficult_airway", "empty_group_layout", "sbs_observations", "sbs_vent_mode", "ecg", "current_shift", "bowel_movement", "ecls", "code_status", "prn", "airway_clearance_devices", "circumferences", "active_orders", "nitric_oxide_ppm"} != {"id", "room", "created_at", "updated_at", "fields", "medications", "ventilation", "noninvasive", "vitals", "labs", "neuro_vitals", "nutrition", "cultures", "dosing_weight", "admission_date", "viral_panel", "blood_gas", "cbc", "recurring_orders", "intake_output", "feeds", "devices", "neuro_devices", "pacemaker", "diet", "import_warnings"}:
+    if not isinstance(sheet, dict) or set(sheet) - {"anthropometrics", "age_as_of", "hospital_service", "level_of_care", "problem_review", "difficult_airway", "empty_group_layout", "sbs_observations", "sbs_vent_mode", "ecg", "current_shift", "bowel_movement", "ecls", "code_status", "prn", "airway_clearance_devices", "circumferences", "active_orders", "nitric_oxide_ppm", "heliox_percent"} != {"id", "room", "created_at", "updated_at", "fields", "medications", "ventilation", "noninvasive", "vitals", "labs", "neuro_vitals", "nutrition", "cultures", "dosing_weight", "admission_date", "viral_panel", "blood_gas", "cbc", "recurring_orders", "intake_output", "feeds", "devices", "neuro_devices", "pacemaker", "diet", "import_warnings"}:
         raise ValidationError("The handoff structure is invalid.")
     if not isinstance(sheet["id"], str) or not re.fullmatch(r"[0-9a-f]{32}", sheet["id"]):
         raise ValidationError("The handoff identifier is invalid.")
@@ -157,6 +158,8 @@ def validate_sheet(sheet: dict) -> None:
         validate_ventilation(sheet["ventilation"])
         if "nitric_oxide_ppm" in sheet:
             validate_nitric_oxide(sheet["nitric_oxide_ppm"])
+        if "heliox_percent" in sheet:
+            validate_heliox(sheet["heliox_percent"])
         validate_noninvasive(sheet["noninvasive"])
         validate_vitals(sheet["vitals"])
         validate_labs(sheet["labs"])
@@ -683,7 +686,7 @@ def respiratory_text(sheet: dict) -> str:
         for d in sheet["noninvasive"]
     )
     has_trial_title = invasive.startswith("CPAP Trial Data\n")
-    parts = (["Vent Settings"] if has_vent and not has_trial_title else []) + [invasive, noninvasive]
+    parts = (["Vent Settings"] if has_vent and not has_trial_title else []) + [invasive, noninvasive, heliox_summary(sheet)]
     support = "\n".join(part for part in parts if part)
     return "\n-----\n".join(part for part in (support, nitric_oxide_summary(sheet)) if part)
 
@@ -694,6 +697,7 @@ def apply_respiratory(sheet: dict, invasive: dict | None, devices: list[dict]) -
     result["ventilation"] = deepcopy(invasive)
     result["noninvasive"] = deepcopy(devices)
     result.pop("nitric_oxide_ppm", None)
+    result.pop("heliox_percent", None)
     result["sbs_vent_mode"] = invasive["mode"] if invasive else ""
     validate_sheet(result)
     return result

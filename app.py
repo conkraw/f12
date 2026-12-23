@@ -1,4 +1,4 @@
-"""PICU Handoff v6.167 adds a fibrinogen problem cutoff and dated digoxin levels."""
+"""PICU Handoff v6.168 includes the selected Heliox mixture in respiratory support."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -32,6 +32,7 @@ import ventilation as ventilation_parser
 from ventilation import LABELS, format_ventilation, validate_ventilation, mode_rule
 from ventilator_modes import display_mode, key as ventilator_mode_key
 from noninvasive import DEVICE_FIELDS, format_noninvasive, validate_noninvasive
+from heliox import heliox_summary
 from importing import import_replacement, SUPPORTED_SECTIONS
 from batching import available_handoffs
 from handoff_reset import cleared_vault, census_was_reset
@@ -2562,6 +2563,13 @@ def remove_nitric_oxide(room: str, sheet_id: str) -> None:
             sheet.pop("nitric_oxide_ppm", None)
 
 
+def remove_heliox(room: str, sheet_id: str) -> None:
+    if require_session():
+        sheet = st.session_state["drafts"].get(room)
+        if sheet and sheet["id"] == sheet_id:
+            sheet.pop("heliox_percent", None)
+
+
 def ventilation_editor(sheet: dict) -> None:
     if sheet["ventilation"] is not None:
         invasive_editor(sheet)
@@ -2570,7 +2578,11 @@ def ventilation_editor(sheet: dict) -> None:
         st.caption("Section C supplies the nitric oxide Set value in ppm. Review METHB in Labs / Vitals.")
         st.button("Remove nitric oxide from handoff", key="remove_no_" + sheet["id"],
                   on_click=remove_nitric_oxide, args=(sheet["room"], sheet["id"]))
-    elif not sheet["ventilation"] and not sheet["noninvasive"]:
+    if "heliox_percent" in sheet:
+        st.text(heliox_summary(sheet))
+        st.button("Remove Heliox from handoff", key="remove_heliox_" + sheet["id"],
+                  on_click=remove_heliox, args=(sheet["room"], sheet["id"]))
+    elif "nitric_oxide_ppm" not in sheet and not sheet["ventilation"] and not sheet["noninvasive"]:
         st.caption("No automatic respiratory-support entries are currently included.")
     for device in sheet["noninvasive"]:
         st.text(format_noninvasive([device]))

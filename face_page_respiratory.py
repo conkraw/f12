@@ -9,6 +9,7 @@ from __future__ import annotations
 from decimal import Decimal
 import re
 
+from heliox import heliox_summary
 from noninvasive import validate_noninvasive
 from ventilation import mode_rule, validate_ventilation
 from ventilator_modes import control_family, spec, strip_setting_marker
@@ -114,6 +115,7 @@ def _support_snapshot(sheet: dict, warnings: dict) -> tuple[str, list[str], bool
     try:
         validate_ventilation(snapshot)
         validate_noninvasive(devices)
+        heliox = heliox_summary(sheet)
     except (ValueError, TypeError, KeyError, AttributeError):
         return "?", [], True
     if snapshot:
@@ -138,6 +140,8 @@ def _support_snapshot(sheet: dict, warnings: dict) -> tuple[str, list[str], bool
         value = sheet.get("sbs_vent_mode", "")
         if value and isinstance(value, str) and value.strip():
             return "?", [], True
+    if heliox:
+        labels.append(heliox)
     return "\n".join(labels) if labels else "-", percentages, False
 
 
