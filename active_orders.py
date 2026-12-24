@@ -498,9 +498,6 @@ def _order_row_text(row: dict) -> str:
             + _duration_suffix(row["duration"], frequency, row["category"]))
 
 
-SCHEDULE_REVIEW_KEY = "  (* Review for de-escalation)"
-
-
 def lab_schedule_text(data: dict | None, *, sheet: dict | None = None) -> str:
     """Render only lab orders in a consistent clinical sequence."""
     validate_active_orders(data)
@@ -511,11 +508,12 @@ def lab_schedule_text(data: dict | None, *, sheet: dict | None = None) -> str:
         return ", ".join(_order_row_text(row) for row in rows)
     from lab_review import ScheduleReview
     review = ScheduleReview(sheet)
-    marks = [review.marked(_short_name(row["name"]), _short_frequency(row["frequency"]),
-                           row["duration"]) for row in rows]
-    text = ", ".join(("*" if mark else "") + _order_row_text(row)
-                     for mark, row in zip(marks, rows))
-    return text + (SCHEDULE_REVIEW_KEY if any(marks) else "")
+    items = []
+    for row in rows:
+        mark = review.marked(_short_name(row["name"]), _short_frequency(row["frequency"]),
+                             row["duration"])
+        items.append(("*" if mark else "") + _order_row_text(row))
+    return ", ".join(items)
 
 
 def _visible_active_orders(sheet: dict | None) -> dict | None:

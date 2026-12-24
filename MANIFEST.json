@@ -1,66 +1,44 @@
 {
-  "version": "6.172",
-  "based_on_version": "6.171",
+  "version": "6.173",
+  "based_on_version": "6.172",
+  "base_commit": "71c6d09b64c73d5568892ad31a794462af083391",
   "repository": "conkraw/f11",
-  "base_commit": "a3cf9bab0d40cb1710428e9255d4e2e6d112d46a",
   "runtime_files": [
     "active_orders.py",
     "app.py",
     "error_store.py",
-    "exports.py",
-    "lab_review.py",
-    "models.py"
+    "exports.py"
   ],
   "test_files": [
-    "tests/test_heparin_review_6172.py",
     "tests/test_lab_review_6172.py"
   ],
   "validation": {
-    "new_tests_passed": 184,
-    "prior_tests_passed": 1062,
-    "unchanged_failures": [
-      "tests/test_noninvasive.py::test_niv_only_rooms_print_all_and_both_exports",
-      "tests/test_rooms_infusions.py::test_infusion_group_below_neuro_vitals_above_notes_and_other_meds",
-      "tests/test_viral_panel.py::test_positive_only_room_is_in_print_all_but_negative_only_is_not",
-      "tests/test_viral_panel.py::test_v9_migration_keeps_every_previous_field"
-    ]
+    "targeted_tests_passed": 235
   },
   "files": {
     "active_orders.py": {
-      "bytes": 27569,
-      "sha256": "4218fe5e60de831733e32175018a251de21429846a76c9471e24a44201afd496"
+      "bytes": 27446,
+      "sha256": "d2ba3be8c2409d1e4cab11291b0af13b70c4e2084404471a991acc2958225555"
     },
     "app.py": {
-      "bytes": 269326,
-      "sha256": "1deff54e79d5f6bf37f881e756ab48ed548204ee5a8a1042082bf36b0995fb54"
+      "bytes": 269330,
+      "sha256": "e841eddb1bd85e9beee8b9c5ee3bc4d6716cf55394a03d9586491fe4f43974d3"
     },
     "error_store.py": {
       "bytes": 9702,
-      "sha256": "080d9024f8bf4c6d864e383c6035d766edb46326774df5a769ed34b3cca743f3"
+      "sha256": "fe68e81615e28a583f42bff4e4b54b450735a0e81ab8db12d692ca294c8f864b"
     },
     "exports.py": {
-      "bytes": 51484,
-      "sha256": "c8fccf042a3751341048dd33dc86570fdc812109c5e19c497a9233af608c720c"
-    },
-    "lab_review.py": {
-      "bytes": 8763,
-      "sha256": "c64b06a7897689d1da9b32d871f9807192a0eda6fe863bd81041bddd9d3c027e"
-    },
-    "models.py": {
-      "bytes": 39319,
-      "sha256": "93a684582c6317df4cb8900e475a22999fff9d6cf02077ecca414fe003f0a73b"
-    },
-    "tests/test_heparin_review_6172.py": {
-      "bytes": 4038,
-      "sha256": "c47c0f6af63ef9b654994c929ba8ea61554678cd913bcda131286860fa4543dd"
+      "bytes": 51064,
+      "sha256": "4a4b1e16f21f23a682701b0cdbc0ad8a0d69ac1fdd08c573df1e1e83158cde95"
     },
     "tests/test_lab_review_6172.py": {
-      "bytes": 10186,
-      "sha256": "e9e9bedfbe545bc0e48038b53628760b0d9550119666f34738b2ac3aca91cbc0"
+      "bytes": 10209,
+      "sha256": "972cfedf7ca1cebc6e2284eeb84c30116963c99227f2761b23e12a45dc735ba7"
     },
     "README.txt": {
-      "bytes": 2607,
-      "sha256": "940d67d8be2da9254dd46f90c5f4fa57d2ada7b561cbac706c39e5ab72046683"
+      "bytes": 311,
+      "sha256": "4157b5ec8aa81c687dd0cbda433f9d94a0a37a05c599362525e1469d71965624"
     }
   }
 }

@@ -65,7 +65,7 @@ def fixed_time():
 def test_exact_bmp_interval(frequency, flag):
     text = schedule(imported(order("Basic Metabolic Panel", frequency)))
     assert text.startswith("*BMP") is flag
-    assert ("Review for de-escalation" in text) is flag
+    assert "de-escalation" not in text.lower()
 
 
 @pytest.mark.parametrize("frequency,flag", [
@@ -182,7 +182,7 @@ def test_failed_sections_do_not_use_stale_data():
                      panel() + lab("INR", "1.0"))
     for key in ("b", "g"):
         sheet["import_warnings"][key] = [diagnostic(key, "section_parse_failed")]
-    assert schedule(sheet) == "CBC QD, *BMP Q12, CMP QD, PT QD  (* Review for de-escalation)"
+    assert schedule(sheet) == "CBC QD, *BMP Q12, CMP QD, PT QD"
     sheet["import_warnings"]["ah"] = [diagnostic("ah", "section_parse_failed")]
     assert fields_with_medications(sheet)["Lab Schedule"] == "Active orders not imported. Review needed."
 
@@ -194,22 +194,23 @@ def test_lab_schedule_editor_and_all_outputs_agree(app, monkeypatch):
     before = deepcopy(sheet)
     plain = "CBC QD, BMP Q12 x 3 days, CMP QD, Mg Q12, PT/INR QD"
     marked = "*CBC QD, *BMP Q12 x 3 days, *CMP QD, Mg Q12, *PT/INR QD"
-    expected = marked + "  (* Review for de-escalation)"
     assert lab_schedule_text(sheet["active_orders"]) == plain
     assert respiratory_imaging_text(sheet) == "CXR QD"
-    assert fields_with_medications(sheet)["Lab Schedule"] == expected
+    assert fields_with_medications(sheet)["Lab Schedule"] == marked
     open_room(app)
     app.set_editor("P4102", sheet)
     equip(app, monkeypatch)
     shown = []
     app.st.text = shown.append
     app.active_orders_editor(app.st.session_state["drafts"]["P4102"])
-    assert shown == [expected]
+    assert shown == [marked]
     for text in (handoff_text(sheet, NOW), handoff_html(sheet, NOW)):
-        assert marked in text and "Review for de-escalation" in text
+        assert marked in text and "de-escalation" not in text.lower()
+    assert "<strong>Lab Schedule:</strong>" in handoff_html(sheet, NOW)
     for data in (handoff_pdf(sheet, NOW), handoffs_pdf([sheet], NOW)):
         text = " ".join(" ".join(page.extract_text() for page in PdfReader(BytesIO(data)).pages).split())
-        assert marked in text and "Review for de-escalation" in text
+        assert marked in text and "de-escalation" not in text.lower()
+        assert "Lab Schedule: " + marked in text
     assert sheet == before
 
 

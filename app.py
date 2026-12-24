@@ -1,4 +1,4 @@
-"""PICU Handoff v6.172 marks lab schedules for de-escalation review."""
+"""PICU Handoff v6.173 displays lab schedule asterisks without a legend."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
