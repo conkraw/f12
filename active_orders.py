@@ -498,13 +498,24 @@ def _order_row_text(row: dict) -> str:
             + _duration_suffix(row["duration"], frequency, row["category"]))
 
 
-def lab_schedule_text(data: dict | None) -> str:
+SCHEDULE_REVIEW_KEY = "  (* Review for de-escalation)"
+
+
+def lab_schedule_text(data: dict | None, *, sheet: dict | None = None) -> str:
     """Render only lab orders in a consistent clinical sequence."""
     validate_active_orders(data)
     if data is None:
         return ""
     rows = sorted(_unique_order_rows(data, "lab"), key=_lab_sort_key)
-    return ", ".join(_order_row_text(row) for row in rows)
+    if not rows or sheet is None:
+        return ", ".join(_order_row_text(row) for row in rows)
+    from lab_review import ScheduleReview
+    review = ScheduleReview(sheet)
+    marks = [review.marked(_short_name(row["name"]), _short_frequency(row["frequency"]),
+                           row["duration"]) for row in rows]
+    text = ", ".join(("*" if mark else "") + _order_row_text(row)
+                     for mark, row in zip(marks, rows))
+    return text + (SCHEDULE_REVIEW_KEY if any(marks) else "")
 
 
 def _visible_active_orders(sheet: dict | None) -> dict | None:

@@ -1,4 +1,4 @@
-"""PICU Handoff v6.171 displays HMPV in the lab and viral panel editors."""
+"""PICU Handoff v6.172 marks lab schedules for de-escalation review."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -3930,7 +3930,7 @@ def active_orders_editor(sheet: dict) -> None:
     if data is None:
         st.info("Include the Active IP Orders report between the ahahah dividers in your SmartPhrase.")
         return
-    text = lab_schedule_text(data)
+    text = lab_schedule_text(data, sheet=sheet)
     if text:
         st.text(text)
     else:

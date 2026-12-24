@@ -578,7 +578,7 @@ def fields_with_medications(sheet: dict, include_lab_text: bool = True) -> dict[
     result[SCHEDULE_TITLE] = (
         "Active orders not imported. Review needed."
         if "ah" in sheet.get("import_warnings", {})
-        else lab_schedule_text(sheet.get("active_orders"))
+        else lab_schedule_text(sheet.get("active_orders"), sheet=sheet)
     )
     from electrolyte_evidence import filtered_electrolyte_diagnoses
     result["Diagnoses"] = filtered_electrolyte_diagnoses(sheet, result["Diagnoses"])

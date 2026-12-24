@@ -11,6 +11,7 @@ from datetime import datetime
 import time
 import re
 from import_review import review_summary
+from active_orders import SCHEDULE_REVIEW_KEY
 from models import SYSTEMS, SCHEDULE_TITLE, fields_with_medications, validate_sheet, automatic_vitals, section_label, respiratory_text, hematology_labs_summary
 from infusions import (neuro_body, cardiovascular_body, hematology_body, is_infusion, infusion_entry,
                        system_body_blocks, render_body_blocks, INFUSION_SECTIONS)
@@ -41,6 +42,12 @@ WIDTHS = (0.13, 0.16, 0.19, 0.14, 0.16, 0.11, 0.11)
 BOTTOM = ("Other Medications", "Lab Results / Trends", SCHEDULE_TITLE)
 ACCESS_FIELDS = ("Airway", "Last Intubation", "Access", "Drains / Tubes")
 
+
+def _band_text(key: str, text: str) -> tuple[str, str]:
+    """Keep the review key in the existing heading to preserve space for orders."""
+    if key == SCHEDULE_TITLE and text.endswith(SCHEDULE_REVIEW_KEY):
+        return key + SCHEDULE_REVIEW_KEY, text.removesuffix(SCHEDULE_REVIEW_KEY)
+    return key, text
 
 
 def display_fields(sheet: dict, include_lab_text: bool = True) -> dict:
@@ -196,8 +203,9 @@ def handoff_html(sheet: dict, printed_at: datetime | None = None, *, save_status
         lab_block = laboratory_html(laboratory_data(sheet), blood_gas=sheet['blood_gas'], cbc=sheet['cbc']) if key == 'Lab Results / Trends' else ''
         if key == 'Lab Results / Trends' and not lab_block and not fields[key].strip():
             continue
-        heading = '' if key == 'Lab Results / Trends' else '<strong>' + escape(key) + ':</strong>'
-        bands.append('<div class="band">' + heading + lab_block + '<span class="content">' + escape(fields[key]) + '</span></div>')
+        label, content = _band_text(key, fields[key])
+        heading = '' if key == 'Lab Results / Trends' else '<strong>' + escape(label) + ':</strong>'
+        bands.append('<div class="band">' + heading + lab_block + '<span class="content">' + escape(content) + '</span></div>')
     extra = '\n'.join(k + ': ' + fields[k] for k in ('Skin / Wounds', 'Tasks', 'Other') if fields[k].strip())
     if extra:
         bands.insert(2, '<div class="band"><strong>Additional notes:</strong> <span class="content">' + escape(extra) + '</span></div>')
@@ -388,7 +396,7 @@ def _make_pdf_plan(sheet: dict, page_width: float, font_size: float, *, tight: b
                 q.extend(paragraphs(render_body_blocks([(kind, item)], True, _clinical_markup), rich=True))
             index += 1
         columns[column_index] = q
-    band_items = [(name, fields[name]) for name in BOTTOM]
+    band_items = [_band_text(name, fields[name]) for name in BOTTOM]
     extra = '\n'.join(name + ': ' + fields[name] for name in ('Skin / Wounds', 'Tasks', 'Other')
                       if fields[name].strip())
     if extra:
