@@ -445,6 +445,8 @@ def display_component(component: str) -> str:
     if aed:
         return AED_LABELS[aed]
     key = canonical(component)
+    if key == 'HUMMETARNA':
+        return 'HMPV'
     if key in ENDOCRINE_LABELS:
         return ENDOCRINE_LABELS[key]
     return 'Anti-Xa (HEPLMW)' if key == 'HEPLMW' else component

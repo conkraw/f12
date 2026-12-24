@@ -1,21 +1,19 @@
 {
-  "version": "6.170",
-  "based_on_version": "6.169",
+  "version": "6.171",
+  "based_on_version": "6.170",
   "repository": "conkraw/f11",
-  "base_commit": "94f3e2d2d4061f02dc3458c3156e5ff7d69e2b42",
+  "base_commit": "f2ac07f2acf18a6f252c273bcc736981c7f8defe",
   "runtime_files": [
-    "viral.py",
-    "face_page_screening.py",
-    "safety_cover_render.py",
+    "app.py",
+    "labs.py",
     "error_store.py"
   ],
   "test_files": [
-    "tests/test_hmpv_6170.py",
-    "tests/test_note_findings.py"
+    "tests/test_hmpv_editor_6171.py"
   ],
   "validation": {
-    "hmpv_tests_passed": 25,
-    "regression_tests_passed": 915,
+    "editor_tests_passed": 17,
+    "regression_tests_passed": 940,
     "unchanged_failures": [
       "tests/test_noninvasive.py::test_niv_only_rooms_print_all_and_both_exports",
       "tests/test_rooms_infusions.py::test_infusion_group_below_neuro_vitals_above_notes_and_other_meds",
@@ -24,33 +22,25 @@
     ]
   },
   "files": {
-    "viral.py": {
-      "bytes": 9887,
-      "sha256": "17b54e00aee7b31e90039ca8f653ce8bf6c7bde1c61346e35be53b6913b1fb5d"
+    "app.py": {
+      "bytes": 269317,
+      "sha256": "27c7d204d7554e2422261b2791dd0163fb7f676222007f075d312dd3bb4d594e"
     },
-    "face_page_screening.py": {
-      "bytes": 6522,
-      "sha256": "d4feab1f2aa9d45db132d84cf0514fbb17cecf8e912d5171852b9ef36bbf90b7"
-    },
-    "safety_cover_render.py": {
-      "bytes": 13794,
-      "sha256": "56fe1061e54c0bef6aff628bc332a89f1d75340cb22e243ff6bbecbd0be98ad9"
+    "labs.py": {
+      "bytes": 24406,
+      "sha256": "7a3c0b88fa684c07f9157224a9b40b439247fbe782ee3ff466c1476834c14197"
     },
     "error_store.py": {
       "bytes": 9702,
-      "sha256": "6fd74b1e883d24fcc98c6a490ac76c9089a8a7b5ccbe797aedbb7de067d0a2b5"
+      "sha256": "2360b5e2d9ed23935be2bf72af416c0e710dd2bbbbe23ad4223818f392268c6a"
     },
-    "tests/test_hmpv_6170.py": {
-      "bytes": 5005,
-      "sha256": "2cf99f9b1fa4172662985df98888319889b75f81956c5dd814e6d3c3c6c9912a"
-    },
-    "tests/test_note_findings.py": {
-      "bytes": 19995,
-      "sha256": "ee172663d933f4beae943093b763aaf659d1b6ea8fa5df7987a1dcf3ab528383"
+    "tests/test_hmpv_editor_6171.py": {
+      "bytes": 3589,
+      "sha256": "cf485233f62745c98f3acb0a685d8c112b58e2465b95c29ee309394feb56689e"
     },
     "README.txt": {
-      "bytes": 1165,
-      "sha256": "1772b9b98dbc9e57c2b39b614a6ad71600ed14d86ff13909d309063b8973cf1f"
+      "bytes": 742,
+      "sha256": "53c132e5dc7be1f50cd47969faf03e436d83997764c343971125780083758cb1"
     }
   }
 }

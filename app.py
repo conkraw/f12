@@ -1,4 +1,4 @@
-"""PICU Handoff v6.168 includes the selected Heliox mixture in respiratory support."""
+"""PICU Handoff v6.171 displays HMPV in the lab and viral panel editors."""
 from __future__ import annotations
 from copy import deepcopy
 from workspace_ui import (WORKSPACE_TABS, COMPACT_STYLES, compact_help, alert_rows,
@@ -86,7 +86,7 @@ from head_circumference import assess_head_circumference, record_age_as_of
 from ideal_body_weight import assess_ideal_body_weight
 from circumferences import circumferences_text
 from cultures import validate_cultures, cultures_text, compact_groups, category_for
-from viral import validate_viral_panel, viral_text
+from viral import display_name as viral_display_name, validate_viral_panel, viral_text
 from microbiology_display import culture_markup, viral_markup
 from pacemaker import (validate_pacemaker, format_pacemaker, pacemaker_text,
                        EDIT_FIELDS as PACER_FIELDS, STATUSES as PACER_STATUSES, normalize_mode, normalize_rate)
@@ -294,6 +294,11 @@ def editor_snapshot(room: str) -> dict:
                 key = prefix + row["id"] + "_" + field
                 if key in ss:
                     value = ss[key]
+                    if (prefix == "viral_" and field == "name" and value == "HMPV"
+                            and viral_display_name(row["component"]) == "HMPV"
+                            and viral_display_name(row["name"]) == "HMPV"):
+                        # Opening an older handoff must not count as an edit.
+                        continue
                     if field == "organisms":
                         value = [line.strip() for line in value.splitlines() if line.strip()]
                     row[field] = value
@@ -721,6 +726,11 @@ def viral_row_change(room: str, row_id: str, field: str, key: str) -> None:
         note(str(exc), "error")
 
 
+def _review_component(component: str) -> str:
+    """Keep other Epic component identifiers as they were in the review rows."""
+    return "HMPV" if viral_display_name(component) == "HMPV" else component
+
+
 def viral_editor(sheet: dict) -> None:
     st.subheader("Rapid Viral Panel")
     data = sheet["viral_panel"]
@@ -736,10 +746,17 @@ def viral_editor(sheet: dict) -> None:
     with st.expander("Edit viral results and display names (" + str(len(data["rows"])) + ")"):
         st.caption("The code-to-name aliases are editable labels. HUMRHINENRNA is displayed as Rhinovirus/enterovirus, without splitting the combined target. Unfamiliar codes remain unchanged.")
         for row in data["rows"]:
-            st.text(row["component"] + " | " + row["result"] + " | " + row["date"])
+            component = _review_component(row["component"])
+            st.text(component + " | " + row["result"] + " | " + row["date"])
             for field, label in (("name", "Display name"), ("result", "Source result"), ("date", "Source date / optional time"), ("include", "Include if positive")):
                 key = "viral_" + row["id"] + "_" + field
-                if key not in st.session_state:
+                if field == "name" and component == "HMPV":
+                    # Existing sessions may still have the previous display label.
+                    current = st.session_state.get(key, row[field])
+                    label_value = _review_component(current)
+                    if key not in st.session_state or label_value != current:
+                        st.session_state[key] = label_value
+                elif key not in st.session_state:
                     st.session_state[key] = row[field]
                 kwargs = dict(key=key, on_change=viral_row_change, args=(sheet["room"], row["id"], field, key))
                 if field == "include":
@@ -1325,7 +1342,7 @@ def labs_vitals_editor(sheet: dict) -> None:
     st.caption("Glucose is in the BMP tree. Mg and phosphorus are below it. Albumin stays in Hepatic. Coagulation, including Anti-Xa (HEPLMW), is immediately below Hepatic in the lab results. CRP and procalcitonin (PROCAL) remain in ID below temperature. The latest eligible THEOPH result prints directly below a visible aminophylline order, once. Without a visible aminophylline order it remains in Respiratory.")
     with st.expander("Edit retained laboratory rows (" + str(len(sheet["labs"]["rows"])) + ")"):
         for row in sheet["labs"]["rows"]:
-            st.text(row["component"] + " | " + row["value"] + " | " + row["date"])
+            st.text(_review_component(row["component"]) + " | " + row["value"] + " | " + row["date"])
             for field, label in (("value", "Result"), ("date", "Source date / optional time"), ("include", "Include in lab selection")):
                 key = "lab_" + row["id"] + "_" + field
                 if key not in st.session_state:
